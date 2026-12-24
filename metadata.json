@@ -1,0 +1,6 @@
+{
+  "name": "RHD",
+  "description": "Top-down tactical action-war mobile game running in immersive landscape mode with a player-following camera.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

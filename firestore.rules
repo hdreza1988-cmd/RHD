@@ -1,0 +1,737 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unspecified paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidPlayerId(id) {
+      return id is string && id.size() == 12 && id.matches('^RHD-[A-Z0-9]{8}$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function allowedWeaponKeys() {
+      return [
+        'PISTOL', 'REVOLVER', 'MP5', 'UZI', 'REMINGTON_870',
+        'SPAS_12', 'AK47', 'M4A1', 'FAMAS', 'M14',
+        'P90', 'M249', 'BARRETT_M82', 'RPG7', 'MINIGUN'
+      ];
+    }
+
+    function allowedGearSlots() {
+      return ['GLOVES', 'CHEST', 'PANTS', 'BOOTS', 'RING', 'SHIRT', 'TROUSERS', 'SHOES'];
+    }
+
+    function allowedGearRarities() {
+      return ['COMMON', 'UNCOMMON', 'RARE', 'EPIC', 'LEGENDARY', 'MYTHIC'];
+    }
+
+    function allowedCommonGearKeys() {
+      return [
+        'GLOVES_COMMON', 'CHEST_COMMON', 'PANTS_COMMON', 'BOOTS_COMMON', 'RING_COMMON',
+        'SHIRT_COMMON', 'TROUSERS_COMMON', 'SHOES_COMMON'
+      ];
+    }
+
+    function isValidGearItemKey(key) {
+      return key is string &&
+        key.matches('^(GLOVES|CHEST|PANTS|BOOTS|RING)_(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY|MYTHIC)$|^(SHIRT|TROUSERS|SHOES)_(COMMON|UNCOMMON|RARE|EPIC|LEGENDARY)$');
+    }
+
+    function isValidEquippedGear(eqMap, invMap) {
+      return eqMap is map &&
+        eqMap.size() <= 5 &&
+        (eqMap.size() == 0 || (
+          eqMap.keys().hasOnly(allowedGearSlots()) &&
+          (!('GLOVES' in eqMap) || (eqMap.GLOVES in allowedGearRarities() && invMap.get('GLOVES_' + eqMap.GLOVES, 0) >= 1)) &&
+          (!('CHEST' in eqMap) || (eqMap.CHEST in allowedGearRarities() && invMap.get('CHEST_' + eqMap.CHEST, 0) >= 1)) &&
+          (!('PANTS' in eqMap) || (eqMap.PANTS in allowedGearRarities() && invMap.get('PANTS_' + eqMap.PANTS, 0) >= 1)) &&
+          (!('BOOTS' in eqMap) || (eqMap.BOOTS in allowedGearRarities() && invMap.get('BOOTS_' + eqMap.BOOTS, 0) >= 1)) &&
+          (!('RING' in eqMap) || (eqMap.RING in allowedGearRarities() && invMap.get('RING_' + eqMap.RING, 0) >= 1)) &&
+          (!('SHIRT' in eqMap) || (eqMap.SHIRT in allowedGearRarities() && invMap.get('SHIRT_' + eqMap.SHIRT, 0) >= 1)) &&
+          (!('TROUSERS' in eqMap) || (eqMap.TROUSERS in allowedGearRarities() && invMap.get('TROUSERS_' + eqMap.TROUSERS, 0) >= 1)) &&
+          (!('SHOES' in eqMap) || (eqMap.SHOES in allowedGearRarities() && invMap.get('SHOES_' + eqMap.SHOES, 0) >= 1))
+        ));
+    }
+
+    function isValidGearInventoryShape(inv) {
+      return inv is map && inv.size() <= 48;
+    }
+
+    function isValidGearItemsList(items) {
+      return items is list && items.size() <= 300;
+    }
+
+    function isValidEquippedGearIds(eqIds) {
+      return eqIds is map &&
+        eqIds.size() <= 5 &&
+        (eqIds.size() == 0 || eqIds.keys().hasOnly(allowedGearSlots()));
+    }
+
+    function isValidWeapons(data, checkWeaponKeys) {
+      return data.unlockedWeapons is list &&
+        data.unlockedWeapons.size() >= 1 &&
+        data.unlockedWeapons.size() <= 15 &&
+        (checkWeaponKeys ? data.unlockedWeapons.hasOnly(allowedWeaponKeys()) : true) &&
+        ('PISTOL' in data.unlockedWeapons) &&
+        data.equippedWeapon is string &&
+        data.equippedWeapon.size() >= 2 && data.equippedWeapon.size() <= 24 &&
+        (data.equippedWeapon in data.unlockedWeapons) &&
+        data.weaponLevels is map &&
+        data.weaponLevels.size() >= 1 &&
+        data.weaponLevels.size() <= 15 &&
+        (checkWeaponKeys ? data.weaponLevels.keys().hasOnly(allowedWeaponKeys()) : true) &&
+        ('PISTOL' in data.weaponLevels) &&
+        data.weaponLevels['PISTOL'] in [1, 2, 3, 4, 5];
+    }
+
+    function isValidArmorsAndBoosts(data) {
+      return data.armorLevels is map &&
+        data.armorLevels.size() <= 3 &&
+        data.permanentBoostLevels is map &&
+        data.permanentBoostLevels.size() <= 2 &&
+        data.reserveMedPacks in [0, 1, 2, 3, 4, 5] &&
+        data.nanoArmorBoosts in [0, 1, 2, 3, 4, 5] &&
+        data.overchargeCells in [0, 1, 2, 3, 4, 5];
+    }
+
+    function isValidGearData(data) {
+      return (!('gearInventory' in data) || isValidGearInventoryShape(data.gearInventory)) &&
+        (!('equippedGear' in data) || isValidEquippedGear(data.equippedGear, data.get('gearInventory', {}))) &&
+        (!('gearItems' in data) || isValidGearItemsList(data.gearItems)) &&
+        (!('equippedGearIds' in data) || isValidEquippedGearIds(data.equippedGearIds));
+    }
+
+    function isValidProgressionFields(data) {
+      return (!('gems' in data) || (data.gems is int && data.gems >= 0 && data.gems <= 100000)) &&
+        (!('totalLifetimeXp' in data) || (data.totalLifetimeXp is int && data.totalLifetimeXp >= 0 && data.totalLifetimeXp <= 5000000)) &&
+        (!('totalLevelsGained' in data) || (data.totalLevelsGained is int && data.totalLevelsGained >= 0 && data.totalLevelsGained <= 200)) &&
+        (!('claimedChapterMilestones' in data) || (data.claimedChapterMilestones is list && data.claimedChapterMilestones.size() <= 10));
+    }
+
+    function isValidProgressAndMeta(data) {
+      return data.unlockedGlobalStage is int && data.unlockedGlobalStage >= 0 && data.unlockedGlobalStage <= 149 &&
+        data.stageStars is map && data.stageStars.size() <= 150 &&
+        data.bestScore is int && data.bestScore >= 0 && data.bestScore <= 50000000 &&
+        data.bestWave is int && data.bestWave >= 1 && data.bestWave <= 150 &&
+        (!('totalPlaytimeSeconds' in data) || (data.totalPlaytimeSeconds is int && data.totalPlaytimeSeconds >= 0 && data.totalPlaytimeSeconds <= 36000000)) &&
+        (!('totalWins' in data) || (data.totalWins is int && data.totalWins >= 0 && data.totalWins <= 1000000)) &&
+        (!('totalLosses' in data) || (data.totalLosses is int && data.totalLosses >= 0 && data.totalLosses <= 1000000)) &&
+        isValidId(data.lastRewardTxnId) &&
+        isValidId(data.lastPurchaseTxnId) &&
+        (!('lastCraftTxnId' in data) || isValidId(data.lastCraftTxnId)) &&
+        (!('lastSalvageTxnId' in data) || isValidId(data.lastSalvageTxnId)) &&
+        (!('vaultInventoryMigrated' in data) || data.vaultInventoryMigrated is bool) &&
+        (!('settings' in data) || isValidSettingsMap(data.settings)) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserProfile(data, checkWeaponKeys) {
+      return data.userId is string && data.userId == request.auth.uid &&
+        isValidPlayerId(data.playerId) &&
+        data.credits is int && data.credits >= 0 && data.credits <= 500000 &&
+        isValidProgressionFields(data) &&
+        isValidWeapons(data, checkWeaponKeys) &&
+        isValidArmorsAndBoosts(data) &&
+        isValidGearData(data) &&
+        isValidProgressAndMeta(data);
+    }
+
+    function isValidUpdateProfile(d) {
+      return d.userId is string && d.userId == request.auth.uid &&
+        isValidPlayerId(d.playerId) &&
+        d.credits is int && d.credits >= 0 && d.credits <= 500000 &&
+        (!('gems' in d) || (d.gems is int && d.gems >= 0 && d.gems <= 100000)) &&
+        (!('totalLifetimeXp' in d) || (d.totalLifetimeXp is int && d.totalLifetimeXp >= 0 && d.totalLifetimeXp <= 5000000)) &&
+        (!('totalLevelsGained' in d) || (d.totalLevelsGained is int && d.totalLevelsGained >= 0 && d.totalLevelsGained <= 200)) &&
+        (!('claimedChapterMilestones' in d) || (d.claimedChapterMilestones is list && d.claimedChapterMilestones.size() <= 10)) &&
+        d.unlockedWeapons is list && d.unlockedWeapons.size() >= 1 &&
+        d.equippedWeapon is string &&
+        d.weaponLevels is map &&
+        d.unlockedGlobalStage is int && d.unlockedGlobalStage >= 0 &&
+        d.updatedAt is timestamp && d.updatedAt <= request.time;
+    }
+
+    function isValidSettingsMap(s) {
+      return s is map &&
+        s.keys().hasAll(['soundEnabled', 'difficulty', 'movementMode', 'shootingMode', 'lastSelectedChapter']) &&
+        s.keys().hasOnly(['soundEnabled', 'difficulty', 'movementMode', 'shootingMode', 'lastSelectedChapter']) &&
+        s.soundEnabled is bool &&
+        s.difficulty in ['RECRUIT', 'VETERAN', 'ELITE'] &&
+        s.movementMode in ['FIXED_JOYSTICK', 'FLOATING_JOYSTICK', 'NO_JOYSTICK'] &&
+        s.shootingMode in ['AUTO', 'MANUAL'] &&
+        s.lastSelectedChapter is int &&
+        s.lastSelectedChapter >= 0 &&
+        s.lastSelectedChapter <= 9;
+    }
+
+    function isStarterProfile(data) {
+      return data.credits == 150 &&
+        (!('gems' in data) || data.gems == 40) &&
+        (!('totalLifetimeXp' in data) || data.totalLifetimeXp == 0) &&
+        (!('totalLevelsGained' in data) || data.totalLevelsGained == 0) &&
+        (!('claimedChapterMilestones' in data) || data.claimedChapterMilestones.size() == 0) &&
+        data.equippedWeapon == 'PISTOL' &&
+        data.unlockedWeapons.size() == 1 &&
+        data.unlockedWeapons[0] == 'PISTOL' &&
+        data.weaponLevels.size() == 1 &&
+        data.weaponLevels['PISTOL'] == 1 &&
+        data.armorLevels.size() == 0 &&
+        data.permanentBoostLevels.size() == 0 &&
+        data.reserveMedPacks == 0 &&
+        data.nanoArmorBoosts == 0 &&
+        data.overchargeCells == 0 &&
+        (!('gearInventory' in data) || data.gearInventory.size() == 0) &&
+        (!('equippedGear' in data) || data.equippedGear.size() == 0) &&
+        (!('gearItems' in data) || data.gearItems.size() == 0) &&
+        (!('equippedGearIds' in data) || data.equippedGearIds.size() == 0) &&
+        data.unlockedGlobalStage == 0 &&
+        data.stageStars.size() == 0 &&
+        data.bestScore == 0 &&
+        data.bestWave == 1 &&
+        (!('totalPlaytimeSeconds' in data) || data.totalPlaytimeSeconds == 0) &&
+        (!('totalWins' in data) || data.totalWins == 0) &&
+        (!('totalLosses' in data) || data.totalLosses == 0) &&
+        data.lastRewardTxnId == 'NONE' &&
+        data.lastPurchaseTxnId == 'NONE' &&
+        (!('lastCraftTxnId' in data) || data.lastCraftTxnId == 'NONE');
+    }
+
+    function matchesCommonGearDrops(inGear, exGear, drops) {
+      return inGear.diff(exGear).affectedKeys().hasOnly(drops.keys()) &&
+        (!('GLOVES_COMMON' in drops) || inGear.get('GLOVES_COMMON', 0) == exGear.get('GLOVES_COMMON', 0) + drops.GLOVES_COMMON) &&
+        (!('CHEST_COMMON' in drops) || inGear.get('CHEST_COMMON', 0) == exGear.get('CHEST_COMMON', 0) + drops.CHEST_COMMON) &&
+        (!('PANTS_COMMON' in drops) || inGear.get('PANTS_COMMON', 0) == exGear.get('PANTS_COMMON', 0) + drops.PANTS_COMMON) &&
+        (!('BOOTS_COMMON' in drops) || inGear.get('BOOTS_COMMON', 0) == exGear.get('BOOTS_COMMON', 0) + drops.BOOTS_COMMON) &&
+        (!('RING_COMMON' in drops) || inGear.get('RING_COMMON', 0) == exGear.get('RING_COMMON', 0) + drops.RING_COMMON) &&
+        (!('SHIRT_COMMON' in drops) || inGear.get('SHIRT_COMMON', 0) == exGear.get('SHIRT_COMMON', 0) + drops.SHIRT_COMMON) &&
+        (!('TROUSERS_COMMON' in drops) || inGear.get('TROUSERS_COMMON', 0) == exGear.get('TROUSERS_COMMON', 0) + drops.TROUSERS_COMMON) &&
+        (!('SHOES_COMMON' in drops) || inGear.get('SHOES_COMMON', 0) == exGear.get('SHOES_COMMON', 0) + drops.SHOES_COMMON);
+    }
+
+    function matchesRewardLedgerData(d, e, ledger, inGear, exGear) {
+      return ledger.creditDelta == (d.credits - e.credits) &&
+        (!('xpDelta' in ledger) || (ledger.xpDelta == (d.get('totalLifetimeXp', 0) - e.get('totalLifetimeXp', 0)))) &&
+        (!('gemDelta' in ledger) || (ledger.gemDelta == (d.get('gems', 40) - e.get('gems', 40)))) &&
+        ledger.stageGlobalIndex <= e.unlockedGlobalStage &&
+        (
+          ledger.starsEarned == 0 ||
+          ledger.reason == 'CHAPTER_MILESTONE' ||
+          d.stageStars[string(ledger.stageGlobalIndex)] in [1, 2, 3]
+        ) &&
+        (
+          (!('gearDrops' in ledger) && inGear == exGear) ||
+          ('gearDrops' in ledger && matchesCommonGearDrops(inGear, exGear, ledger.gearDrops))
+        );
+    }
+
+    function isMissionRewardAction(userId, d, e, affected) {
+      let txnId = d.lastRewardTxnId;
+      let ledgerPath = /databases/$(database)/documents/users/$(userId)/reward_ledger/$(txnId);
+      let inGems = d.get('gems', 40);
+      let exGems = e.get('gems', 40);
+      let inXp = d.get('totalLifetimeXp', 0);
+      let exXp = e.get('totalLifetimeXp', 0);
+      let inMilestones = d.get('claimedChapterMilestones', []);
+      let exMilestones = e.get('claimedChapterMilestones', []);
+      return isValidId(txnId) &&
+        affected.hasOnly([
+          'credits', 'gems', 'totalLifetimeXp', 'totalLevelsGained', 'claimedChapterMilestones',
+          'unlockedGlobalStage', 'stageStars', 'bestScore', 'bestWave',
+          'totalPlaytimeSeconds', 'totalWins', 'totalLosses',
+          'reserveMedPacks', 'nanoArmorBoosts', 'overchargeCells',
+          'gearInventory', 'gearItems', 'lastRewardTxnId', 'updatedAt'
+        ]) &&
+        d.credits >= e.credits && (d.credits - e.credits) <= 12000 &&
+        inGems >= exGems && (inGems - exGems) <= 250 &&
+        inXp >= exXp && (inXp - exXp) <= 12000 &&
+        d.get('totalLevelsGained', 0) >= e.get('totalLevelsGained', 0) &&
+        inMilestones.size() >= exMilestones.size() &&
+        inMilestones.size() <= exMilestones.size() + 1 &&
+        inMilestones.hasAll(exMilestones) &&
+        d.unlockedGlobalStage >= e.unlockedGlobalStage &&
+        d.unlockedGlobalStage <= e.unlockedGlobalStage + 1 &&
+        d.stageStars.size() >= e.stageStars.size() &&
+        d.stageStars.size() <= e.stageStars.size() + 1 &&
+        d.bestScore >= e.bestScore &&
+        d.bestWave >= e.bestWave &&
+        (!('totalPlaytimeSeconds' in d) || (d.totalPlaytimeSeconds is int && d.totalPlaytimeSeconds >= e.get('totalPlaytimeSeconds', 0) && (d.totalPlaytimeSeconds - e.get('totalPlaytimeSeconds', 0)) <= 7200)) &&
+        (!('totalWins' in d) || (d.totalWins is int && d.totalWins >= e.get('totalWins', 0) && d.totalWins <= e.get('totalWins', 0) + 1)) &&
+        (!('totalLosses' in d) || (d.totalLosses is int && d.totalLosses >= e.get('totalLosses', 0) && d.totalLosses <= e.get('totalLosses', 0) + 1)) &&
+        d.reserveMedPacks <= e.reserveMedPacks &&
+        d.nanoArmorBoosts <= e.nanoArmorBoosts &&
+        d.overchargeCells <= e.overchargeCells &&
+        (!('gearItems' in d) || isValidGearItemsList(d.gearItems)) &&
+        existsAfter(ledgerPath) &&
+        matchesRewardLedgerData(d, e, getAfter(ledgerPath).data, d.get('gearInventory', {}), e.get('gearInventory', {}));
+    }
+
+    function matchesArmoryUnlockWeapon(ledger, inGear, exGear) {
+      return ledger.actionType == 'UNLOCK_WEAPON' &&
+        inGear == exGear &&
+        ledger.itemKey in allowedWeaponKeys() &&
+        !(ledger.itemKey in existing().weaponLevels) &&
+        !(ledger.itemKey in existing().unlockedWeapons) &&
+        incoming().unlockedWeapons.size() == existing().unlockedWeapons.size() + 1 &&
+        incoming().unlockedWeapons.hasAll(existing().unlockedWeapons) &&
+        (ledger.itemKey in incoming().unlockedWeapons) &&
+        incoming().weaponLevels.size() == existing().weaponLevels.size() + 1 &&
+        incoming().weaponLevels.diff(existing().weaponLevels).affectedKeys().hasOnly([ledger.itemKey]) &&
+        incoming().weaponLevels[ledger.itemKey] == 1 &&
+        ledger.newLevelOrCount == 1;
+    }
+
+    function matchesArmoryUpgradeWeapon(ledger, inGear, exGear) {
+      return ledger.actionType == 'UPGRADE_WEAPON' &&
+        inGear == exGear &&
+        ledger.itemKey in allowedWeaponKeys() &&
+        ledger.itemKey in existing().weaponLevels &&
+        incoming().unlockedWeapons == existing().unlockedWeapons &&
+        incoming().weaponLevels.diff(existing().weaponLevels).affectedKeys().hasOnly([ledger.itemKey]) &&
+        incoming().weaponLevels[ledger.itemKey] == existing().weaponLevels[ledger.itemKey] + 1 &&
+        incoming().weaponLevels[ledger.itemKey] in [2, 3, 4, 5] &&
+        ledger.newLevelOrCount == incoming().weaponLevels[ledger.itemKey];
+    }
+
+    function matchesArmoryUpgradeArmor(ledger, inGear, exGear) {
+      return ledger.actionType == 'UPGRADE_ARMOR' &&
+        inGear == exGear &&
+        ledger.itemKey in ['KEVLAR_CARRIER', 'REACTIVE_PLATING', 'SHIELD_CAPACITOR'] &&
+        incoming().unlockedWeapons == existing().unlockedWeapons &&
+        incoming().weaponLevels == existing().weaponLevels &&
+        incoming().armorLevels.diff(existing().armorLevels).affectedKeys().hasOnly([ledger.itemKey]) &&
+        incoming().armorLevels[ledger.itemKey] == ledger.newLevelOrCount &&
+        ledger.newLevelOrCount == ((ledger.itemKey in existing().armorLevels ? existing().armorLevels[ledger.itemKey] : 0) + 1);
+    }
+
+    function matchesArmoryPermanentBoost(ledger, inGear, exGear) {
+      return ledger.actionType == 'BUY_PERMANENT_BOOST' &&
+        inGear == exGear &&
+        ledger.itemKey in ['COMBAT_VITALITY', 'MED_STIM_REGEN'] &&
+        incoming().unlockedWeapons == existing().unlockedWeapons &&
+        incoming().weaponLevels == existing().weaponLevels &&
+        incoming().permanentBoostLevels.diff(existing().permanentBoostLevels).affectedKeys().hasOnly([ledger.itemKey]) &&
+        incoming().permanentBoostLevels[ledger.itemKey] == ledger.newLevelOrCount &&
+        ledger.newLevelOrCount == ((ledger.itemKey in existing().permanentBoostLevels ? existing().permanentBoostLevels[ledger.itemKey] : 0) + 1);
+    }
+
+    function matchesArmoryConsumable(ledger, inGear, exGear) {
+      return ledger.actionType == 'BUY_CONSUMABLE' &&
+        inGear == exGear &&
+        ledger.itemKey in ['AUTO_MEDKIT', 'NANO_SHIELD_PACK', 'OVERCHARGE_CELL'] &&
+        incoming().unlockedWeapons == existing().unlockedWeapons &&
+        incoming().weaponLevels == existing().weaponLevels &&
+        incoming().armorLevels == existing().armorLevels &&
+        incoming().permanentBoostLevels == existing().permanentBoostLevels;
+    }
+
+    function matchesArmoryBuyGear(ledger, inGear, exGear) {
+      return ledger.actionType == 'BUY_GEAR' &&
+        ledger.itemKey in allowedCommonGearKeys() &&
+        (
+          (ledger.itemKey == 'GLOVES_COMMON' && ledger.cost == 50) ||
+          (ledger.itemKey == 'CHEST_COMMON' && ledger.cost == 55) ||
+          (ledger.itemKey == 'PANTS_COMMON' && ledger.cost == 55) ||
+          (ledger.itemKey == 'BOOTS_COMMON' && ledger.cost == 50) ||
+          (ledger.itemKey == 'SHIRT_COMMON' && ledger.cost == 55) ||
+          (ledger.itemKey == 'TROUSERS_COMMON' && ledger.cost == 55) ||
+          (ledger.itemKey == 'SHOES_COMMON' && ledger.cost == 50) ||
+          (ledger.itemKey == 'RING_COMMON' && ledger.cost == 60)
+        ) &&
+        ledger.newLevelOrCount == 1 &&
+        incoming().unlockedWeapons == existing().unlockedWeapons &&
+        incoming().weaponLevels == existing().weaponLevels &&
+        incoming().armorLevels == existing().armorLevels &&
+        incoming().permanentBoostLevels == existing().permanentBoostLevels &&
+        inGear.diff(exGear).affectedKeys().hasOnly([ledger.itemKey]) &&
+        inGear[ledger.itemKey] == exGear.get(ledger.itemKey, 0) + 1;
+    }
+
+    function matchesArmoryUpgradeGear(d, e, ledger, inGear, exGear) {
+      return ledger.actionType == 'UPGRADE_GEAR' &&
+        isValidGearItemKey(ledger.itemKey) &&
+        ledger.newLevelOrCount >= 2 && ledger.newLevelOrCount <= 40 &&
+        inGear == exGear &&
+        d.unlockedWeapons == e.unlockedWeapons &&
+        d.weaponLevels == e.weaponLevels &&
+        d.armorLevels == e.armorLevels &&
+        d.permanentBoostLevels == e.permanentBoostLevels &&
+        ('gearItems' in d) && isValidGearItemsList(d.gearItems);
+    }
+
+    function matchesArmoryBuySetCrate(d, e, ledger) {
+      return ledger.actionType == 'BUY_SET_CRATE' &&
+        ledger.cost == 0 &&
+        ledger.get('gemCost', 0) >= 1 && ledger.get('gemCost', 0) <= 500 &&
+        ledger.newLevelOrCount == 1 &&
+        d.unlockedWeapons == e.unlockedWeapons &&
+        d.weaponLevels == e.weaponLevels &&
+        d.armorLevels == e.armorLevels &&
+        d.permanentBoostLevels == e.permanentBoostLevels &&
+        ('gearItems' in d) && isValidGearItemsList(d.gearItems);
+    }
+
+    function matchesArmoryLedgerData(d, e, ledger, inGear, exGear) {
+      let action = ledger.actionType;
+      return ledger.cost == (e.credits - d.credits) &&
+        ledger.get('gemCost', 0) == (e.get('gems', 40) - d.get('gems', 40)) &&
+        (
+          action == 'UNLOCK_WEAPON' ? matchesArmoryUnlockWeapon(ledger, inGear, exGear) :
+          action == 'UPGRADE_WEAPON' ? matchesArmoryUpgradeWeapon(ledger, inGear, exGear) :
+          action == 'UPGRADE_ARMOR' ? matchesArmoryUpgradeArmor(ledger, inGear, exGear) :
+          action == 'BUY_PERMANENT_BOOST' ? matchesArmoryPermanentBoost(ledger, inGear, exGear) :
+          action == 'BUY_CONSUMABLE' ? matchesArmoryConsumable(ledger, inGear, exGear) :
+          action == 'BUY_GEAR' ? matchesArmoryBuyGear(ledger, inGear, exGear) :
+          action == 'UPGRADE_GEAR' ? matchesArmoryUpgradeGear(d, e, ledger, inGear, exGear) :
+          action == 'BUY_SET_CRATE' ? matchesArmoryBuySetCrate(d, e, ledger) :
+          false
+        );
+    }
+
+    function isStorePurchaseAction(userId, d, e, affected) {
+      let txnId = d.lastPurchaseTxnId;
+      let ledgerPath = /databases/$(database)/documents/users/$(userId)/armory_ledger/$(txnId);
+      let creditCost = e.credits - d.credits;
+      let gemCost = e.get('gems', 40) - d.get('gems', 40);
+      return isValidId(txnId) &&
+        affected.hasOnly([
+          'credits', 'gems', 'unlockedWeapons', 'equippedWeapon', 'weaponLevels',
+          'armorLevels', 'permanentBoostLevels', 'reserveMedPacks',
+          'nanoArmorBoosts', 'overchargeCells', 'gearInventory', 'gearItems',
+          'lastPurchaseTxnId', 'updatedAt'
+        ]) &&
+        creditCost >= 0 && creditCost <= 1500 &&
+        gemCost >= 0 && gemCost <= 500 &&
+        (creditCost >= 45 || gemCost >= 1) &&
+        d.reserveMedPacks <= e.reserveMedPacks + 1 &&
+        d.nanoArmorBoosts <= e.nanoArmorBoosts + 1 &&
+        d.overchargeCells <= e.overchargeCells + 1 &&
+        (!('gearItems' in d) || isValidGearItemsList(d.gearItems)) &&
+        existsAfter(ledgerPath) &&
+        matchesArmoryLedgerData(d, e, getAfter(ledgerPath).data, d.get('gearInventory', {}), e.get('gearInventory', {}));
+    }
+
+    function matchesCombineCraftKeys(d, inGear, exGear, srcKey, dstKey) {
+      return (srcKey in exGear) &&
+        exGear[srcKey] is int &&
+        exGear[srcKey] >= 3 &&
+        inGear.diff(exGear).affectedKeys().hasOnly([srcKey, dstKey]) &&
+        (
+          (!(srcKey in inGear) && exGear[srcKey] == 3) ||
+          (srcKey in inGear && inGear[srcKey] == exGear[srcKey] - 3)
+        ) &&
+        (dstKey in inGear) &&
+        inGear[dstKey] == exGear.get(dstKey, 0) + 1 &&
+        (!('equippedGear' in d) || isValidEquippedGear(d.equippedGear, inGear));
+    }
+
+    function matchesCombineLedgerData(d, ledger, inGear, exGear) {
+      return matchesCombineCraftKeys(
+        d,
+        inGear,
+        exGear,
+        ledger.slot + '_' + ledger.sourceRarity,
+        ledger.slot + '_' + ledger.targetRarity
+      );
+    }
+
+    function isCombineGearAction(userId, d, e, affected) {
+      let txnId = d.lastCraftTxnId;
+      let ledgerPath = /databases/$(database)/documents/users/$(userId)/craft_ledger/$(txnId);
+      return isValidId(txnId) &&
+        affected.hasOnly([
+          'gearInventory', 'gearItems', 'equippedGear', 'equippedGearIds', 'lastCraftTxnId', 'updatedAt'
+        ]) &&
+        (!('gearItems' in d) || isValidGearItemsList(d.gearItems)) &&
+        (!('equippedGearIds' in d) || isValidEquippedGearIds(d.equippedGearIds)) &&
+        existsAfter(ledgerPath) &&
+        matchesCombineLedgerData(d, getAfter(ledgerPath).data, d.get('gearInventory', {}), e.get('gearInventory', {}));
+    }
+
+    function isEquipOrConsumeAction(d, e, affected) {
+      return affected.hasOnly([
+          'equippedWeapon', 'equippedGear', 'equippedGearIds',
+          'reserveMedPacks', 'nanoArmorBoosts', 'overchargeCells', 'updatedAt'
+        ]) &&
+        d.equippedWeapon in e.unlockedWeapons &&
+        (!('equippedGear' in d) || isValidEquippedGear(d.equippedGear, e.get('gearInventory', {}))) &&
+        (!('equippedGearIds' in d) || isValidEquippedGearIds(d.equippedGearIds)) &&
+        d.reserveMedPacks <= e.reserveMedPacks &&
+        d.nanoArmorBoosts <= e.nanoArmorBoosts &&
+        d.overchargeCells <= e.overchargeCells;
+    }
+
+    function isSettingsUpdateAction(d, affected) {
+      return affected.hasOnly(['settings', 'updatedAt']) &&
+        isValidSettingsMap(d.settings);
+    }
+
+    function isValidRewardLedger(data) {
+      return data.keys().hasAll([
+          'userId', 'stageGlobalIndex', 'creditDelta', 'starsEarned', 'score', 'reason', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'stageGlobalIndex', 'creditDelta', 'xpDelta', 'gemDelta',
+          'starsEarned', 'score', 'reason', 'gearDrops', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.stageGlobalIndex is int && data.stageGlobalIndex >= 0 && data.stageGlobalIndex <= 149 &&
+        data.creditDelta is int && data.creditDelta >= 0 && data.creditDelta <= 12000 &&
+        (!('xpDelta' in data) || (data.xpDelta is int && data.xpDelta >= 0 && data.xpDelta <= 12000)) &&
+        (!('gemDelta' in data) || (data.gemDelta is int && data.gemDelta >= 0 && data.gemDelta <= 250)) &&
+        data.starsEarned in [0, 1, 2, 3] &&
+        data.score is int && data.score >= 0 && data.score <= 50000000 &&
+        data.reason in ['MISSION_CHECKPOINT', 'STAGE_CLEAR', 'MISSION_END', 'CHAPTER_MILESTONE'] &&
+        (!('gearDrops' in data) || (
+          data.gearDrops is map &&
+          data.gearDrops.size() >= 1 &&
+          data.gearDrops.size() <= 5 &&
+          data.gearDrops.keys().hasOnly(allowedCommonGearKeys()) &&
+          (!('GLOVES_COMMON' in data.gearDrops) || (data.gearDrops['GLOVES_COMMON'] is int && data.gearDrops['GLOVES_COMMON'] >= 1 && data.gearDrops['GLOVES_COMMON'] <= 20)) &&
+          (!('CHEST_COMMON' in data.gearDrops) || (data.gearDrops['CHEST_COMMON'] is int && data.gearDrops['CHEST_COMMON'] >= 1 && data.gearDrops['CHEST_COMMON'] <= 20)) &&
+          (!('PANTS_COMMON' in data.gearDrops) || (data.gearDrops['PANTS_COMMON'] is int && data.gearDrops['PANTS_COMMON'] >= 1 && data.gearDrops['PANTS_COMMON'] <= 20)) &&
+          (!('BOOTS_COMMON' in data.gearDrops) || (data.gearDrops['BOOTS_COMMON'] is int && data.gearDrops['BOOTS_COMMON'] >= 1 && data.gearDrops['BOOTS_COMMON'] <= 20)) &&
+          (!('SHIRT_COMMON' in data.gearDrops) || (data.gearDrops['SHIRT_COMMON'] is int && data.gearDrops['SHIRT_COMMON'] >= 1 && data.gearDrops['SHIRT_COMMON'] <= 20)) &&
+          (!('TROUSERS_COMMON' in data.gearDrops) || (data.gearDrops['TROUSERS_COMMON'] is int && data.gearDrops['TROUSERS_COMMON'] >= 1 && data.gearDrops['TROUSERS_COMMON'] <= 20)) &&
+          (!('SHOES_COMMON' in data.gearDrops) || (data.gearDrops['SHOES_COMMON'] is int && data.gearDrops['SHOES_COMMON'] >= 1 && data.gearDrops['SHOES_COMMON'] <= 20)) &&
+          (!('RING_COMMON' in data.gearDrops) || (data.gearDrops['RING_COMMON'] is int && data.gearDrops['RING_COMMON'] >= 1 && data.gearDrops['RING_COMMON'] <= 20))
+        )) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidArmoryLedger(data) {
+      return data.keys().hasAll([
+          'userId', 'actionType', 'itemKey', 'cost', 'newLevelOrCount', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'actionType', 'itemKey', 'cost', 'gemCost', 'newLevelOrCount', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.actionType in [
+          'UNLOCK_WEAPON', 'UPGRADE_WEAPON', 'UPGRADE_ARMOR', 'BUY_PERMANENT_BOOST',
+          'BUY_CONSUMABLE', 'BUY_GEAR', 'UPGRADE_GEAR', 'BUY_SET_CRATE'
+        ] &&
+        data.itemKey is string && data.itemKey.size() >= 2 && data.itemKey.size() <= 48 &&
+        data.cost is int && data.cost >= 0 && data.cost <= 1500 &&
+        (!('gemCost' in data) || (data.gemCost is int && data.gemCost >= 0 && data.gemCost <= 500)) &&
+        (data.cost >= 45 || data.get('gemCost', 0) >= 1) &&
+        data.newLevelOrCount is int && data.newLevelOrCount >= 1 && data.newLevelOrCount <= 40 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isValidCraftLedger(data) {
+      return data.keys().hasAll([
+          'userId', 'slot', 'sourceRarity', 'targetRarity', 'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'slot', 'sourceRarity', 'targetRarity', 'preservedLevel', 'craftedSetId', 'createdAt'
+        ]) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.slot in allowedGearSlots() &&
+        (
+          (data.sourceRarity == 'COMMON' && data.targetRarity == 'UNCOMMON') ||
+          (data.sourceRarity == 'UNCOMMON' && data.targetRarity == 'RARE') ||
+          (data.sourceRarity == 'RARE' && data.targetRarity == 'EPIC') ||
+          (data.sourceRarity == 'EPIC' && data.targetRarity == 'LEGENDARY') ||
+          (data.sourceRarity == 'LEGENDARY' && data.targetRarity == 'MYTHIC')
+        ) &&
+        (!('preservedLevel' in data) || (data.preservedLevel is int && data.preservedLevel >= 1 && data.preservedLevel <= 40)) &&
+        (!('craftedSetId' in data) || data.craftedSetId in ['VANGUARD', 'AEGIS', 'PHANTOM', 'SENTINEL']) &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    // Immutable unique Player ID lock registry (strictly prevents duplicate Player IDs)
+    match /player_ids/{playerId} {
+      allow get: if isSignedIn() && isValidPlayerId(playerId) &&
+        (resource == null || resource.data.ownerUid == request.auth.uid);
+      allow list: if false;
+      allow create: if isSignedIn() &&
+        isValidPlayerId(playerId) &&
+        incoming().keys().hasAll(['playerId', 'ownerUid', 'createdAt']) &&
+        incoming().keys().hasOnly(['playerId', 'ownerUid', 'createdAt']) &&
+        incoming().playerId == playerId &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+        existsAfter(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.playerId == playerId;
+      allow update, delete: if false;
+    }
+
+    function isValidSalvageLedger(data) {
+      return data.keys().hasAll(['userId', 'creditDelta', 'salvagedCount', 'createdAt']) &&
+        data.keys().hasOnly(['userId', 'creditDelta', 'salvagedCount', 'createdAt']) &&
+        data.userId is string && data.userId == request.auth.uid &&
+        data.creditDelta is int && data.creditDelta >= 0 && data.creditDelta <= 10000 &&
+        data.salvagedCount is int && data.salvagedCount >= 1 && data.salvagedCount <= 200 &&
+        data.createdAt is timestamp && data.createdAt <= request.time;
+    }
+
+    function isSalvageAction(userId, d, e, affected) {
+      let txnId = d.lastSalvageTxnId;
+      let ledgerPath = /databases/$(database)/documents/users/$(userId)/salvage_ledger/$(txnId);
+      return isValidId(txnId) &&
+        affected.hasOnly([
+          'credits', 'gearInventory', 'gearItems', 'equippedGear', 'equippedGearIds',
+          'lastSalvageTxnId', 'updatedAt'
+        ]) &&
+        d.credits >= e.credits && (d.credits - e.credits) <= 10000 &&
+        (!('gearInventory' in d) || isValidGearInventoryShape(d.gearInventory)) &&
+        (!('gearItems' in d) || isValidGearItemsList(d.gearItems)) &&
+        (!('equippedGearIds' in d) || isValidEquippedGearIds(d.equippedGearIds)) &&
+        existsAfter(ledgerPath) &&
+        getAfter(ledgerPath).data.creditDelta == (d.credits - e.credits);
+    }
+
+    function isValidInventoryItemDoc(data, userId, itemId) {
+      return data.keys().hasAll([
+          'userId', 'id', 'category', 'itemKey', 'rarity', 'level', 'isLocked', 'createdAtMs', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'userId', 'id', 'category', 'itemKey', 'displayName', 'subtitle',
+          'rarity', 'level', 'slot', 'setId', 'isLocked', 'createdAtMs', 'updatedAt'
+        ]) &&
+        data.userId is string && data.userId == userId &&
+        data.id is string && data.id == itemId &&
+        data.category in ['EQUIPMENT', 'WEAPONS', 'UPGRADE_MATERIALS', 'RESOURCES', 'CONSUMABLES', 'COLLECTIBLES'] &&
+        data.itemKey is string && data.itemKey.size() >= 1 && data.itemKey.size() <= 64 &&
+        (!('displayName' in data) || (data.displayName is string && data.displayName.size() <= 80)) &&
+        (!('subtitle' in data) || (data.subtitle is string && data.subtitle.size() <= 160)) &&
+        data.rarity in allowedGearRarities() &&
+        data.level is int && data.level >= 1 && data.level <= 40 &&
+        (!('slot' in data) || data.slot in ['GLOVES', 'CHEST', 'PANTS', 'BOOTS', 'RING']) &&
+        (!('setId' in data) || data.setId in ['VANGUARD', 'AEGIS', 'PHANTOM', 'SENTINEL']) &&
+        data.isLocked is bool &&
+        data.createdAtMs is int && data.createdAtMs >= 0 &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isVaultMigrationFlagAction(d, affected) {
+      return affected.hasOnly(['vaultInventoryMigrated', 'updatedAt']) &&
+        d.vaultInventoryMigrated == true;
+    }
+
+    function isValidUserUpdate(userId, d, e) {
+      let affected = d.diff(e).affectedKeys();
+      return d.userId == e.userId &&
+        d.playerId == e.playerId &&
+        d.createdAt == e.createdAt &&
+        isValidUpdateProfile(d) &&
+        (
+          ('lastRewardTxnId' in affected) ? isMissionRewardAction(userId, d, e, affected) :
+          ('lastPurchaseTxnId' in affected) ? isStorePurchaseAction(userId, d, e, affected) :
+          ('lastCraftTxnId' in affected) ? isCombineGearAction(userId, d, e, affected) :
+          ('lastSalvageTxnId' in affected) ? isSalvageAction(userId, d, e, affected) :
+          ('vaultInventoryMigrated' in affected) ? isVaultMigrationFlagAction(d, affected) :
+          ('settings' in affected) ? isSettingsUpdateAction(d, affected) :
+          isEquipOrConsumeAction(d, e, affected)
+        );
+    }
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        incoming().keys().hasAll([
+          'userId', 'playerId', 'credits', 'equippedWeapon', 'unlockedWeapons', 'weaponLevels',
+          'armorLevels', 'permanentBoostLevels', 'reserveMedPacks', 'nanoArmorBoosts',
+          'overchargeCells', 'unlockedGlobalStage', 'stageStars', 'bestScore',
+          'bestWave', 'lastRewardTxnId', 'lastPurchaseTxnId', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'playerId', 'credits', 'gems', 'totalLifetimeXp', 'totalLevelsGained',
+          'claimedChapterMilestones', 'equippedWeapon', 'unlockedWeapons', 'weaponLevels',
+          'armorLevels', 'permanentBoostLevels', 'reserveMedPacks', 'nanoArmorBoosts',
+          'overchargeCells', 'gearInventory', 'equippedGear', 'gearItems', 'equippedGearIds',
+          'vaultInventoryMigrated', 'unlockedGlobalStage', 'stageStars', 'bestScore', 'bestWave',
+          'totalPlaytimeSeconds', 'totalWins', 'totalLosses', 'settings', 'lastRewardTxnId',
+          'lastPurchaseTxnId', 'lastCraftTxnId', 'lastSalvageTxnId', 'createdAt', 'updatedAt'
+        ]) &&
+        isValidUserProfile(incoming(), true) &&
+        isStarterProfile(incoming()) &&
+        existsAfter(/databases/$(database)/documents/player_ids/$(incoming().playerId)) &&
+        getAfter(/databases/$(database)/documents/player_ids/$(incoming().playerId)).data.ownerUid == userId &&
+        getAfter(/databases/$(database)/documents/player_ids/$(incoming().playerId)).data.playerId == incoming().playerId;
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserUpdate(userId, request.resource.data, resource.data);
+
+      allow delete: if false;
+
+      match /inventory_items/{itemId} {
+        allow get: if isOwner(userId) && isValidId(itemId);
+        allow list: if isOwner(userId);
+        allow create, update: if isOwner(userId) &&
+          isValidId(itemId) &&
+          isValidInventoryItemDoc(incoming(), userId, itemId);
+        allow delete: if isOwner(userId) &&
+          isValidId(itemId) &&
+          resource.data.get('isLocked', false) == false;
+      }
+
+      match /reward_ledger/{txnId} {
+        allow get: if isOwner(userId) && isValidId(txnId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(txnId) &&
+          isValidRewardLedger(incoming()) &&
+          getAfter(/databases/$(database)/documents/users/$(userId)).data.lastRewardTxnId == txnId;
+        allow update, delete: if false;
+      }
+
+      match /armory_ledger/{txnId} {
+        allow get: if isOwner(userId) && isValidId(txnId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(txnId) &&
+          isValidArmoryLedger(incoming()) &&
+          getAfter(/databases/$(database)/documents/users/$(userId)).data.lastPurchaseTxnId == txnId;
+        allow update, delete: if false;
+      }
+
+      match /craft_ledger/{txnId} {
+        allow get: if isOwner(userId) && isValidId(txnId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(txnId) &&
+          isValidCraftLedger(incoming()) &&
+          getAfter(/databases/$(database)/documents/users/$(userId)).data.lastCraftTxnId == txnId;
+        allow update, delete: if false;
+      }
+
+      match /salvage_ledger/{txnId} {
+        allow get: if isOwner(userId) && isValidId(txnId);
+        allow list: if isOwner(userId);
+        allow create: if isOwner(userId) &&
+          isValidId(txnId) &&
+          isValidSalvageLedger(incoming()) &&
+          getAfter(/databases/$(database)/documents/users/$(userId)).data.lastSalvageTxnId == txnId;
+        allow update, delete: if false;
+      }
+    }
+  }
+}

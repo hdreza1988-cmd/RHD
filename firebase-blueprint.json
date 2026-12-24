@@ -1,0 +1,448 @@
+{
+  "entities": {
+    "UserPlayerProfile": {
+      "title": "UserPlayerProfile",
+      "description": "Authenticated player's authoritative economy, armory inventory, unique playerId, and campaign progression stored under /users/{userId}.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Firebase Auth UID of the owning player (immutable)."
+        },
+        "playerId": {
+          "type": "string",
+          "description": "Globally unique immutable tactical Player ID matching ^RHD-[A-Z0-9]{8}$."
+        },
+        "credits": {
+          "type": "integer",
+          "description": "Current in-game currency balance (0..500000)."
+        },
+        "gems": {
+          "type": "integer",
+          "description": "Permanent premium-tier earnable currency balance (0..100000)."
+        },
+        "totalLifetimeXp": {
+          "type": "integer",
+          "description": "Cumulative lifetime XP governing Player Level 1..60 (0..5000000)."
+        },
+        "totalLevelsGained": {
+          "type": "integer",
+          "description": "Monotonic count of Player Level increases achieved."
+        },
+        "claimedChapterMilestones": {
+          "type": "array",
+          "description": "Chapter indices (0..9) whose one-time mastery rewards have been claimed."
+        },
+        "equippedWeapon": {
+          "type": "string",
+          "enum": [
+            "PISTOL", "REVOLVER", "MP5", "UZI", "REMINGTON_870",
+            "SPAS_12", "AK47", "M4A1", "FAMAS", "M14",
+            "P90", "M249", "BARRETT_M82", "RPG7", "MINIGUN"
+          ],
+          "description": "Single active weapon equipped for combat; must exist in unlockedWeapons."
+        },
+        "unlockedWeapons": {
+          "type": "array",
+          "description": "List of owned weapon enum keys (1..15 entries; always includes PISTOL)."
+        },
+        "weaponLevels": {
+          "type": "object",
+          "description": "Map of owned WeaponType name to upgrade tier (1..5)."
+        },
+        "armorLevels": {
+          "type": "object",
+          "description": "Map of ArmorUpgradeKind name to upgrade tier (0..5)."
+        },
+        "permanentBoostLevels": {
+          "type": "object",
+          "description": "Map of permanent HealthBoostKind name to upgrade tier (0..5)."
+        },
+        "reserveMedPacks": {
+          "type": "integer",
+          "description": "Owned reserve med-pack consumables (0..5)."
+        },
+        "nanoArmorBoosts": {
+          "type": "integer",
+          "description": "Owned nano armor boost consumables (0..5)."
+        },
+        "overchargeCells": {
+          "type": "integer",
+          "description": "Owned overcharge cell consumables (0..5)."
+        },
+        "gearInventory": {
+          "type": "object",
+          "description": "Normalized equipment stack summary mapping GearSlot_GearRarity keys to non-negative counts."
+        },
+        "equippedGear": {
+          "type": "object",
+          "description": "Currently equipped GearRarity per GearSlot (GLOVES, CHEST, PANTS, BOOTS, RING); legacy names migrated automatically."
+        },
+        "gearItems": {
+          "type": "array",
+          "description": "Unique equipment piece records carrying id, slot, rarity (COMMON..MYTHIC), independent level, and setId."
+        },
+        "equippedGearIds": {
+          "type": "object",
+          "description": "Currently equipped GearItemInstance id per GearSlot."
+        },
+        "unlockedGlobalStage": {
+          "type": "integer",
+          "description": "Highest unlocked global stage index (0..149)."
+        },
+        "stageStars": {
+          "type": "object",
+          "description": "Map of global stage index string ('0'..'149') to star rating (1..3)."
+        },
+        "bestScore": {
+          "type": "integer",
+          "description": "Highest lifetime mission score."
+        },
+        "bestWave": {
+          "type": "integer",
+          "description": "Highest stage/wave milestone reached (1..150)."
+        },
+        "totalPlaytimeSeconds": {
+          "type": "integer",
+          "description": "Cumulative active gameplay time in seconds (monotonic)."
+        },
+        "totalWins": {
+          "type": "integer",
+          "description": "Total stages cleared (victory count)."
+        },
+        "totalLosses": {
+          "type": "integer",
+          "description": "Total failed missions (defeat count)."
+        },
+        "settings": {
+          "type": "object",
+          "description": "Player's saved audio, difficulty, control modes, and last chapter preferences restored across app updates and reinstalls."
+        },
+        "lastRewardTxnId": {
+          "type": "string",
+          "description": "ID of latest atomic reward_ledger entry (or 'NONE' at creation)."
+        },
+        "lastPurchaseTxnId": {
+          "type": "string",
+          "description": "ID of latest atomic armory_ledger entry (or 'NONE' at creation)."
+        },
+        "lastCraftTxnId": {
+          "type": "string",
+          "description": "ID of latest atomic craft_ledger 3-to-1 equipment combination entry (or 'NONE' at creation)."
+        },
+        "lastSalvageTxnId": {
+          "type": "string",
+          "description": "ID of latest atomic salvage_ledger entry (or 'NONE' at creation)."
+        },
+        "vaultInventoryMigrated": {
+          "type": "boolean",
+          "description": "Whether legacy inline gear records have been mirrored into /inventory_items."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() upon profile creation (immutable)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp() on every update."
+        }
+      },
+      "required": [
+        "userId",
+        "playerId",
+        "credits",
+        "equippedWeapon",
+        "unlockedWeapons",
+        "weaponLevels",
+        "armorLevels",
+        "permanentBoostLevels",
+        "reserveMedPacks",
+        "nanoArmorBoosts",
+        "overchargeCells",
+        "unlockedGlobalStage",
+        "stageStars",
+        "bestScore",
+        "bestWave",
+        "lastRewardTxnId",
+        "lastPurchaseTxnId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "PlayerIdReservation": {
+      "title": "PlayerIdReservation",
+      "description": "Immutable unique Player ID ownership reservation preventing duplicate Player IDs across accounts.",
+      "type": "object",
+      "properties": {
+        "playerId": {
+          "type": "string",
+          "description": "Reserved unique Player ID matching document ID (^RHD-[A-Z0-9]{8}$)."
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID that claimed this Player ID."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "playerId",
+        "ownerUid",
+        "createdAt"
+      ]
+    },
+    "RewardLedgerEntry": {
+      "title": "RewardLedgerEntry",
+      "description": "Immutable append-only audit entry paired atomically with mission credit payouts, gear drops, and stage clears.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID matching parent userId."
+        },
+        "stageGlobalIndex": {
+          "type": "integer",
+          "description": "Global stage index where reward was earned (0..149)."
+        },
+        "creditDelta": {
+          "type": "integer",
+          "description": "Credits awarded in this batch (0..12000)."
+        },
+        "xpDelta": {
+          "type": "integer",
+          "description": "Optional XP awarded in this batch (0..12000)."
+        },
+        "gemDelta": {
+          "type": "integer",
+          "description": "Optional Gems awarded in this batch (0..250)."
+        },
+        "starsEarned": {
+          "type": "integer",
+          "description": "Stars earned on clear (0 for mid-mission checkpoint, 1..3 on clear)."
+        },
+        "score": {
+          "type": "integer",
+          "description": "Mission score at checkpoint/clear (0..50000000)."
+        },
+        "reason": {
+          "type": "string",
+          "enum": ["MISSION_CHECKPOINT", "STAGE_CLEAR", "MISSION_END", "CHAPTER_MILESTONE"],
+          "description": "Source of reward."
+        },
+        "gearDrops": {
+          "type": "object",
+          "description": "Optional map of Common GearSlot_COMMON keys to drop counts awarded in combat."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "stageGlobalIndex",
+        "creditDelta",
+        "starsEarned",
+        "score",
+        "reason",
+        "createdAt"
+      ]
+    },
+    "ArmoryLedgerEntry": {
+      "title": "ArmoryLedgerEntry",
+      "description": "Immutable append-only audit entry paired atomically with store purchases, equipment upgrades, set supply crates, and weapon/armor upgrades.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID matching parent userId."
+        },
+        "actionType": {
+          "type": "string",
+          "enum": [
+            "UNLOCK_WEAPON",
+            "UPGRADE_WEAPON",
+            "UPGRADE_ARMOR",
+            "BUY_PERMANENT_BOOST",
+            "BUY_CONSUMABLE",
+            "BUY_GEAR",
+            "UPGRADE_GEAR",
+            "BUY_SET_CRATE"
+          ],
+          "description": "Store transaction category."
+        },
+        "itemKey": {
+          "type": "string",
+          "description": "Weapon, armor, health boost, equipment, or set crate key."
+        },
+        "cost": {
+          "type": "integer",
+          "description": "Credits spent in this purchase (0..1500)."
+        },
+        "gemCost": {
+          "type": "integer",
+          "description": "Optional Gems spent in this transaction (0..500)."
+        },
+        "newLevelOrCount": {
+          "type": "integer",
+          "description": "Resulting tier or unit increment (1..40)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "actionType",
+        "itemKey",
+        "cost",
+        "newLevelOrCount",
+        "createdAt"
+      ]
+    },
+    "CraftLedgerEntry": {
+      "title": "CraftLedgerEntry",
+      "description": "Immutable append-only audit entry paired atomically with 3-to-1 equipment rarity combinations.",
+      "type": "object",
+      "properties": {
+        "userId": {
+          "type": "string",
+          "description": "Owner UID matching parent userId."
+        },
+        "slot": {
+          "type": "string",
+          "enum": ["GLOVES", "CHEST", "PANTS", "BOOTS", "RING", "SHIRT", "TROUSERS", "SHOES"],
+          "description": "Equipment slot combined."
+        },
+        "sourceRarity": {
+          "type": "string",
+          "enum": ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY"],
+          "description": "Source rarity tier (3 pieces consumed)."
+        },
+        "targetRarity": {
+          "type": "string",
+          "enum": ["UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"],
+          "description": "Next rarity tier crafted (1 piece gained)."
+        },
+        "preservedLevel": {
+          "type": "integer",
+          "description": "Transferred level computed deterministically from the 3 consumed items (1..40)."
+        },
+        "craftedSetId": {
+          "type": "string",
+          "enum": ["VANGUARD", "AEGIS", "PHANTOM", "SENTINEL"],
+          "description": "Inherited Equipment Set of the crafted item."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp set via FieldValue.serverTimestamp()."
+        }
+      },
+      "required": [
+        "userId",
+        "slot",
+        "sourceRarity",
+        "targetRarity",
+        "createdAt"
+      ]
+    },
+    "InventoryItemDocument": {
+      "title": "InventoryItemDocument",
+      "description": "Individual unique-ID item entry stored in /users/{userId}/inventory_items/{itemId} for genuinely unlimited paginated inventory storage across all 6 categories.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "id": { "type": "string" },
+        "category": {
+          "type": "string",
+          "enum": ["EQUIPMENT", "WEAPONS", "UPGRADE_MATERIALS", "RESOURCES", "CONSUMABLES", "COLLECTIBLES"]
+        },
+        "itemKey": { "type": "string" },
+        "displayName": { "type": "string" },
+        "subtitle": { "type": "string" },
+        "rarity": {
+          "type": "string",
+          "enum": ["COMMON", "UNCOMMON", "RARE", "EPIC", "LEGENDARY", "MYTHIC"]
+        },
+        "level": { "type": "integer" },
+        "slot": {
+          "type": "string",
+          "enum": ["GLOVES", "CHEST", "PANTS", "BOOTS", "RING"]
+        },
+        "setId": {
+          "type": "string",
+          "enum": ["VANGUARD", "AEGIS", "PHANTOM", "SENTINEL"]
+        },
+        "isLocked": { "type": "boolean" },
+        "createdAtMs": { "type": "integer" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "id", "category", "itemKey", "rarity", "level", "isLocked", "createdAtMs", "updatedAt"]
+    },
+    "SalvageLedgerEntry": {
+      "title": "SalvageLedgerEntry",
+      "description": "Immutable append-only audit entry paired atomically with item dismantle/salvage.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "creditDelta": { "type": "integer" },
+        "salvagedCount": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "creditDelta", "salvagedCount", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": {
+        "$ref": "#/entities/UserPlayerProfile"
+      },
+      "description": "Authenticated player's authoritative economy, unique playerId, armory inventory, equipment set, and campaign progression."
+    },
+    "/player_ids/{playerId}": {
+      "schema": {
+        "$ref": "#/entities/PlayerIdReservation"
+      },
+      "description": "Immutable global Player ID registry guaranteeing zero duplicate Player IDs."
+    },
+    "/users/{userId}/inventory_items/{itemId}": {
+      "schema": {
+        "$ref": "#/entities/InventoryItemDocument"
+      },
+      "description": "Unbounded UID-isolated subcollection storing unique-ID inventory items with cursor-based pagination."
+    },
+    "/users/{userId}/reward_ledger/{txnId}": {
+      "schema": {
+        "$ref": "#/entities/RewardLedgerEntry"
+      },
+      "description": "Immutable audit ledger of all credit rewards, gear drops, and stage clears."
+    },
+    "/users/{userId}/armory_ledger/{txnId}": {
+      "schema": {
+        "$ref": "#/entities/ArmoryLedgerEntry"
+      },
+      "description": "Immutable audit ledger of all Store purchases and upgrades."
+    },
+    "/users/{userId}/craft_ledger/{txnId}": {
+      "schema": {
+        "$ref": "#/entities/CraftLedgerEntry"
+      },
+      "description": "Immutable audit ledger of all 3-to-1 equipment rarity combinations."
+    },
+    "/users/{userId}/salvage_ledger/{txnId}": {
+      "schema": {
+        "$ref": "#/entities/SalvageLedgerEntry"
+      },
+      "description": "Immutable audit ledger of all item dismantle/salvage actions."
+    }
+  }
+}

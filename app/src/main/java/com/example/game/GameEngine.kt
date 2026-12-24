@@ -1,0 +1,3016 @@
+package com.example.game
+
+import kotlin.math.PI
+import kotlin.math.abs
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.hypot
+import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+class GameEngine {
+    val worldWidth = MapBuilder.WORLD_WIDTH
+    val worldHeight = MapBuilder.WORLD_HEIGHT
+
+    var difficulty: Difficulty = Difficulty.VETERAN
+        private set
+    var shootingMode: ShootingControlMode = ShootingControlMode.AUTO
+    var graphicsPreset: GraphicsPreset = GraphicsPreset.HIGH
+        private set
+    var adaptiveProfile: AdaptivePerformanceProfile =
+        AdaptivePerformanceProfile.forPresetAndTier(graphicsPreset, adaptiveEnabled = true, trimTier = 0)
+        private set
+    var armoryState: ArmoryState = ArmoryState()
+    var activeReserveMedPacks: Int = 0
+        private set
+    private var pendingCreditDelta = 0
+    private var pendingXpDelta = 0
+    private var pendingGemDelta = 0
+    private var pendingMedPackConsumed = 0
+    private var pendingNanoBoostConsumed = 0
+    private var pendingOverchargeConsumed = 0
+    private val pendingGearDrops = mutableMapOf<String, Int>()
+    private val pendingGearInstances = mutableListOf<GearItemInstance>()
+    private val pendingSupplyDrops = mutableListOf<InventoryItemInstance>()
+    private val earnedGearDrops = mutableMapOf<String, Int>()
+    private var isFirstClearRun = true
+    var earnedCredits: Int = 0
+        private set
+    var earnedXp: Int = 0
+        private set
+    var earnedGems: Int = 0
+        private set
+    var runLevelsGained: Int = 0
+        private set
+    private var startRunLevel: Int = 1
+
+    var currentStage: StageSpec = CampaignData.getStage(0)
+        private set
+    var currentChapter: ChapterSpec = CampaignData.getChapter(0)
+        private set
+
+    var activeMap: GeneratedBattlefieldMap = MapBuilder.buildMap(CampaignData.getStage(0))
+        private set
+    var groundPatches: List<GroundPatch> = activeMap.groundPatches
+        private set
+    var concretePads: List<ConcretePad> = activeMap.pads
+        private set
+    var barbedWireStrips: List<BarbedWireStrip> = activeMap.barbedWireStrips
+        private set
+    var mapLanes: List<MapLane> = activeMap.lanes
+        private set
+    var mapFloorZones: List<FloorZone> = activeMap.floorZones
+        private set
+    var mapEnvProps: List<EnvProp> = activeMap.envProps
+        private set
+    var mapLandmarks: List<MapLandmark> = activeMap.landmarks
+        private set
+    val obstacles: MutableList<Obstacle> = mutableListOf()
+    val scorchDecals: MutableList<ScorchDecal> = mutableListOf()
+    val smokePlumes: MutableList<SmokePlume> = mutableListOf()
+    val ambientDust: MutableList<AmbientDust> = mutableListOf()
+    val shellCasings: MutableList<ShellCasing> = mutableListOf()
+    val enemies: MutableList<EnemyEntity> = mutableListOf()
+    val bullets: MutableList<Bullet> = mutableListOf()
+    val grenades: MutableList<GrenadeEntity> = mutableListOf()
+    val mortars: MutableList<MortarStrike> = mutableListOf()
+    val explosions: MutableList<ExplosionEffect> = mutableListOf()
+    val spawnFlares: MutableList<SpawnFlare> = mutableListOf()
+    val particles: MutableList<Particle> = mutableListOf()
+    val floatingTexts: MutableList<FloatingText> = mutableListOf()
+    val pickups: MutableList<Pickup> = mutableListOf()
+
+    var player: PlayerState = PlayerState(activeMap.playerSpawnX, activeMap.playerSpawnY)
+        private set
+
+    // Auto-aim nearest enemy target tracking
+    var lockedEnemyId: Int? = null
+        private set
+    var lockedEnemyX: Float = 0f
+        private set
+    var lockedEnemyY: Float = 0f
+        private set
+    var lockedEnemyDistance: Float = 9999f
+        private set
+
+    // Continuous world clock for animated environment & cinema VFX
+    var worldTime: Float = 0f
+        private set
+    var explosionLightFlash: Float = 0f
+        private set
+
+    // Chapter 1 — Stage 1 reconnaissance & fog-of-war state (strictly null on Stages 2..150)
+    var stage1Exploration: Stage1ExplorationState? = null
+        private set
+    private var seededStage1DiscoveredSectors: Set<String> = emptySet()
+
+    fun seedStage1DiscoveredSectors(sectorIds: Set<String>) {
+        seededStage1DiscoveredSectors = sectorIds.toSet()
+        stage1Exploration?.seedPersistedIds(sectorIds)
+    }
+
+    fun currentStage1PersistedDiscoveredSectors(): Set<String> =
+        stage1Exploration?.persistedDiscoveredIds?.toSet() ?: seededStage1DiscoveredSectors
+
+    // Camera follows player with smooth spring damping & subtle aim look-ahead
+    var cameraX: Float = activeMap.playerSpawnX
+        private set
+    var cameraY: Float = activeMap.playerSpawnY
+        private set
+    var viewportWidth: Float = 1280f
+    var viewportHeight: Float = 720f
+    var worldScale: Float = 1.0f
+
+    var shakeIntensity: Float = 0f
+        private set
+    var shakeOffsetX: Float = 0f
+        private set
+    var shakeOffsetY: Float = 0f
+        private set
+    var damageVignette: Float = 0f
+        private set
+
+    // Touch inputs normalized [-1..1]
+    var moveInputX: Float = 0f
+    var moveInputY: Float = 0f
+    var aimInputX: Float = 0f
+    var aimInputY: Float = 0f
+    var isFiringInput: Boolean = false
+
+    // Match stats
+    var score: Int = 0
+        private set
+    var bestScore: Int = 0
+    var wave: Int = 1
+        private set
+    var kills: Int = 0
+        private set
+    var combo: Int = 0
+        private set
+    var maxCombo: Int = 0
+        private set
+    var comboTimer: Float = 0f
+        private set
+    private val maxComboTime = 3.6f
+
+    var shotsFired: Int = 0
+        private set
+    var shotsHit: Int = 0
+        private set
+    var isPlayerDying: Boolean = false
+        private set
+    var deathSequenceTimer: Float = 0f
+        private set
+    private val deathSequenceDuration: Float = 1.65f
+    val deathAnimProgress: Float
+        get() = when {
+            isGameOver -> 1f
+            isPlayerDying -> (deathSequenceTimer / 1.15f).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    var isGameOver: Boolean = false
+        private set
+    var isPlayerCelebrating: Boolean = false
+        private set
+    var victorySequenceTimer: Float = 0f
+        private set
+    private val victorySequenceDuration: Float = 1.75f
+    private var victoryBurstIndex: Int = 0
+    val victoryAnimProgress: Float
+        get() = when {
+            isStageClear -> 1f
+            isPlayerCelebrating -> (victorySequenceTimer / victorySequenceDuration).coerceIn(0f, 1f)
+            else -> 0f
+        }
+    var isStageClear: Boolean = false
+        private set
+    var earnedStars: Int = 0
+        private set
+    var isNewBest: Boolean = false
+        private set
+
+    // Stage timing & 4-wave schedule (8 min total; waves at 0:00, 2:00, 4:00, 6:00)
+    private val stageDurationSeconds = 480f
+    private val waveTriggerTimes = floatArrayOf(0f, 120f, 240f, 360f)
+    private var stageElapsedSeconds = 0f
+    private var currentWaveNumber = 1 // 1..4
+    private var waveEnemyCounts = DifficultyProgression.waveEnemyCountsForStage(0)
+    private var waveSpawnedCounts = IntArray(4)
+    private var enemiesToSpawnInWave: Int = 0
+    private var pendingBossesInStage: Int = 0
+    private var bossPendingInCurrentWave: Boolean = false
+    private var spawnTimer: Float = 0f
+    private var waveBreakTimer: Float = 0f
+
+    fun waveSpawnedCount(waveNumber: Int): Int =
+        waveSpawnedCounts.getOrElse(waveNumber - 1) { 0 }
+
+    // Mission archetype telemetry & tracking
+    var hvtKills: Int = 0
+        private set
+    var hvtTargetCount: Int = 0
+        private set
+    private var pendingHvtsInWave: Int = 0
+    private var waveHvtQuotas = intArrayOf(0, 0, 0, 0)
+    var failureReason: String? = null
+        private set
+    var waveBannerText: String? = null
+        private set
+    var waveBannerTimer: Float = 0f
+        private set
+    private val waveBannerDuration = 2.4f
+
+    private var nextEnemyId = 1
+    private var nextPickupId = 1
+    private var hitStopTimer = 0f
+    private var frameTick = 0L
+
+    private var spawnPoints: List<Pair<Float, Float>> = activeMap.enemySpawnPoints
+    private val soundQueue = ArrayDeque<GameSoundEvent>()
+    private data class PendingExplosion(
+        val x: Float,
+        val y: Float,
+        val radius: Float,
+        val damage: Float,
+        val fromPlayer: Boolean
+    )
+    private val pendingExplosions = ArrayDeque<PendingExplosion>()
+    private var isProcessingExplosions = false
+    private val rng = Random(System.currentTimeMillis())
+
+    init {
+        reset(difficulty)
+    }
+
+    fun drainSounds(): List<GameSoundEvent> {
+        if (soundQueue.isEmpty()) return emptyList()
+        val list = soundQueue.toList()
+        soundQueue.clear()
+        return list
+    }
+
+    data class RunEconomyDelta(
+        val creditsEarned: Int,
+        val xpEarned: Int = 0,
+        val gemsEarned: Int = 0,
+        val medPacksUsed: Int,
+        val nanoBoostsUsed: Int,
+        val overchargeCellsUsed: Int,
+        val gearDrops: Map<String, Int> = emptyMap(),
+        val gearItemDrops: List<GearItemInstance> = emptyList(),
+        val supplyItemDrops: List<InventoryItemInstance> = emptyList()
+    )
+
+    fun drainEconomyDelta(): RunEconomyDelta? {
+        if (pendingCreditDelta == 0 &&
+            pendingXpDelta == 0 &&
+            pendingGemDelta == 0 &&
+            pendingMedPackConsumed == 0 &&
+            pendingNanoBoostConsumed == 0 &&
+            pendingOverchargeConsumed == 0 &&
+            pendingGearDrops.isEmpty() &&
+            pendingGearInstances.isEmpty() &&
+            pendingSupplyDrops.isEmpty()
+        ) return null
+        val d = RunEconomyDelta(
+            creditsEarned = pendingCreditDelta,
+            xpEarned = pendingXpDelta,
+            gemsEarned = pendingGemDelta,
+            medPacksUsed = pendingMedPackConsumed,
+            nanoBoostsUsed = pendingNanoBoostConsumed,
+            overchargeCellsUsed = pendingOverchargeConsumed,
+            gearDrops = pendingGearDrops.toMap(),
+            gearItemDrops = pendingGearInstances.toList(),
+            supplyItemDrops = pendingSupplyDrops.toList()
+        )
+        pendingCreditDelta = 0
+        pendingXpDelta = 0
+        pendingGemDelta = 0
+        pendingMedPackConsumed = 0
+        pendingNanoBoostConsumed = 0
+        pendingOverchargeConsumed = 0
+        pendingGearDrops.clear()
+        pendingGearInstances.clear()
+        pendingSupplyDrops.clear()
+        return d
+    }
+
+    fun applyArmoryUpdate(updated: ArmoryState, instantBoost: HealthBoostKind? = null) {
+        val prevMaxHp = player.maxHp
+        val prevMaxShield = player.maxShield
+        val prevMaxGrenades = player.maxGrenades
+        val prevWeapon = armoryState.equippedWeapon
+        val prevMagSizes = IntArray(WeaponType.entries.size) { idx ->
+            armoryState.effectiveMagSize(WeaponType.entries[idx])
+        }
+        armoryState = updated
+
+        val newMaxHp = updated.maxHp()
+        val newMaxShield = updated.maxShield()
+        val newMaxGrenades = updated.maxGrenadeCapacity()
+        player.maxHp = newMaxHp
+        player.maxShield = newMaxShield
+        player.maxGrenades = newMaxGrenades
+        if (newMaxHp > prevMaxHp) {
+            player.hp = min(newMaxHp, player.hp + (newMaxHp - prevMaxHp))
+        } else if (player.hp > newMaxHp) {
+            player.hp = newMaxHp
+        }
+        if (newMaxShield > prevMaxShield) {
+            player.shield = min(newMaxShield, player.shield + (newMaxShield - prevMaxShield))
+        } else if (player.shield > newMaxShield) {
+            player.shield = newMaxShield
+        }
+        if (newMaxGrenades > prevMaxGrenades) {
+            player.grenades = (player.grenades + (newMaxGrenades - prevMaxGrenades)).coerceAtMost(newMaxGrenades)
+        } else if (player.grenades > newMaxGrenades) {
+            player.grenades = newMaxGrenades
+        }
+
+        if (updated.equippedWeapon != prevWeapon && updated.isWeaponUnlocked(updated.equippedWeapon)) {
+            player.weapon = updated.equippedWeapon
+            player.reloadTimer = 0f
+            player.burstRemaining = 0
+            player.burstTimer = 0f
+            player.rapidHitStacks = 0
+            player.rapidHitTimer = 0f
+        }
+        WeaponType.entries.forEach { w ->
+            val maxMag = updated.effectiveMagSize(w)
+            val oldMax = prevMagSizes[w.ordinal]
+            if (maxMag > oldMax) {
+                player.ammoInMag[w.ordinal] = (player.ammoInMag[w.ordinal] + (maxMag - oldMax)).coerceAtMost(maxMag)
+            } else if (player.ammoInMag[w.ordinal] > maxMag) {
+                player.ammoInMag[w.ordinal] = maxMag
+            }
+        }
+        activeReserveMedPacks = updated.reserveMedPacks
+
+        when (instantBoost) {
+            HealthBoostKind.NANO_SHIELD_PACK -> {
+                player.shield = min(player.maxShield, player.shield + 45f)
+                player.collectAnimTimer = 0.62f
+                player.collectAnimKind = 2
+                addFloatingText(player.x, player.y - 36f, "+45 ARMOR BOOST", 3)
+            }
+            HealthBoostKind.OVERCHARGE_CELL -> {
+                player.overchargeTimer = max(player.overchargeTimer, 10f)
+                player.setCurrentAmmo(updated.effectiveMagSize(player.weapon))
+                player.collectAnimTimer = 0.62f
+                player.collectAnimKind = 3
+                addFloatingText(player.x, player.y - 36f, "OVERCHARGE 10s!", 1)
+            }
+            HealthBoostKind.AUTO_MEDKIT -> {
+                if (player.hp < player.maxHp * 0.85f) {
+                    player.hp = min(player.maxHp, player.hp + 50f)
+                    player.collectAnimTimer = 0.62f
+                    player.collectAnimKind = 1
+                    addFloatingText(player.x, player.y - 36f, "+50 MED-BOOST", 2)
+                }
+            }
+            else -> Unit
+        }
+    }
+
+    private fun emitSound(event: GameSoundEvent) {
+        if (soundQueue.size < 16) soundQueue.addLast(event)
+    }
+
+    fun reset(selectedDifficulty: Difficulty) {
+        startStage(currentStage, selectedDifficulty)
+    }
+
+    fun startStage(stage: StageSpec, selectedDifficulty: Difficulty, isFirstClear: Boolean = true) {
+        difficulty = selectedDifficulty
+        currentStage = stage
+        currentChapter = CampaignData.getChapter(stage.chapterIndex)
+        isFirstClearRun = isFirstClear
+
+        activeMap = MapBuilder.buildMap(stage)
+        groundPatches = activeMap.groundPatches
+        concretePads = activeMap.pads
+        barbedWireStrips = activeMap.barbedWireStrips
+        mapLanes = activeMap.lanes
+        mapFloorZones = activeMap.floorZones
+        mapEnvProps = activeMap.envProps
+        mapLandmarks = activeMap.landmarks
+        spawnPoints = activeMap.enemySpawnPoints
+        obstacles.clear()
+        obstacles.addAll(activeMap.obstacles)
+        scorchDecals.clear()
+        smokePlumes.clear()
+        initAmbientDust()
+        shellCasings.clear()
+        enemies.clear()
+        bullets.clear()
+        grenades.clear()
+        mortars.clear()
+        explosions.clear()
+        spawnFlares.clear()
+        particles.clear()
+        floatingTexts.clear()
+        pickups.clear()
+        soundQueue.clear()
+        pendingExplosions.clear()
+        isProcessingExplosions = false
+        pendingCreditDelta = 0
+        pendingXpDelta = 0
+        pendingGemDelta = 0
+        pendingMedPackConsumed = 0
+        pendingNanoBoostConsumed = 0
+        pendingOverchargeConsumed = 0
+        pendingGearDrops.clear()
+        pendingGearInstances.clear()
+        pendingSupplyDrops.clear()
+        earnedGearDrops.clear()
+        earnedCredits = 0
+        earnedXp = 0
+        earnedGems = 0
+        startRunLevel = armoryState.playerLevel
+        runLevelsGained = 0
+
+        val startWeapon = if (armoryState.isWeaponUnlocked(armoryState.equippedWeapon)) {
+            armoryState.equippedWeapon
+        } else {
+            WeaponType.PISTOL
+        }
+        val mags = IntArray(WeaponType.entries.size) { idx ->
+            armoryState.effectiveMagSize(WeaponType.entries[idx])
+        }
+        val startMaxHp = armoryState.maxHp()
+        val startMaxShield = armoryState.maxShield()
+        val startGrenades = armoryState.startingGrenades()
+        val startMaxGrenades = armoryState.maxGrenadeCapacity()
+        var startShield = armoryState.startingShield()
+        var startOvercharge = 0f
+
+        if (armoryState.nanoArmorBoosts > 0 && startShield < startMaxShield) {
+            startShield = min(startMaxShield, startShield + 45f)
+            pendingNanoBoostConsumed = 1
+        }
+        if (armoryState.overchargeCells > 0) {
+            startOvercharge = 10f
+            pendingOverchargeConsumed = 1
+        }
+        activeReserveMedPacks = armoryState.reserveMedPacks
+
+        player = PlayerState(
+            x = activeMap.playerSpawnX,
+            y = activeMap.playerSpawnY,
+            hp = startMaxHp,
+            maxHp = startMaxHp,
+            shield = startShield,
+            maxShield = startMaxShield,
+            grenades = startGrenades,
+            maxGrenades = startMaxGrenades,
+            weapon = startWeapon,
+            ammoInMag = mags,
+            overchargeTimer = startOvercharge
+        )
+        player.bodyAngle = player.aimAngle
+        stage1Exploration = if (stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1) {
+            Stage1ExplorationState.create(
+                spawnX = activeMap.playerSpawnX,
+                spawnY = activeMap.playerSpawnY,
+                obstacles = obstacles,
+                persistedIds = seededStage1DiscoveredSectors
+            )
+        } else {
+            null
+        }
+        lockedEnemyId = null
+        lockedEnemyDistance = 9999f
+        explosionLightFlash = 0f
+        worldTime = 0f
+        cameraX = player.x
+        cameraY = player.y
+        shakeIntensity = 0f
+        shakeOffsetX = 0f
+        shakeOffsetY = 0f
+        damageVignette = 0f
+
+        moveInputX = 0f
+        moveInputY = 0f
+        aimInputX = 0f
+        aimInputY = 0f
+        isFiringInput = false
+
+        score = 0
+        wave = stage.stageNumber
+        kills = 0
+        combo = 0
+        maxCombo = 0
+        comboTimer = 0f
+        shotsFired = 0
+        shotsHit = 0
+        isPlayerDying = false
+        deathSequenceTimer = 0f
+        isPlayerCelebrating = false
+        victorySequenceTimer = 0f
+        victoryBurstIndex = 0
+        isGameOver = false
+        isStageClear = false
+        earnedStars = 0
+        isNewBest = false
+        failureReason = null
+        hitStopTimer = 0f
+        frameTick = 0L
+
+        // Stage-dependent 4-wave enemy budget (starts at 48 / 12 per wave on Stage 1)
+        waveEnemyCounts = DifficultyProgression.waveEnemyCountsForStage(stage)
+        waveSpawnedCounts = IntArray(4)
+
+        stageElapsedSeconds = 0f
+        currentWaveNumber = 0
+        pendingBossesInStage = stage.bossCount
+        bossPendingInCurrentWave = false
+        enemiesToSpawnInWave = 0
+        waveBreakTimer = 0f
+
+        // Mission archetype tracking reset
+        hvtKills = 0
+        hvtTargetCount = stage.hvtTargetCount
+        waveHvtQuotas = DifficultyProgression.waveHvtQuotas(stage.hvtTargetCount)
+        pendingHvtsInWave = 0
+
+        // Wave 1 begins at the 0:00 mark with first enemy attack entry strictly at 1.0s
+        launchWave(1, initialSpawnDelay = 1.0f)
+    }
+
+    private fun waveHpScale(waveNum: Int): Float =
+        DifficultyProgression.waveHpScale(waveNum)
+
+    private fun waveDamageScale(waveNum: Int): Float =
+        DifficultyProgression.waveDamageScale(waveNum)
+
+    private fun waveSpeedScale(waveNum: Int): Float =
+        DifficultyProgression.waveSpeedScale(waveNum)
+
+    private fun waveCooldownScale(waveNum: Int): Float =
+        DifficultyProgression.waveCooldownScale(waveNum)
+
+    private fun maxActiveForWave(waveNum: Int): Int {
+        val baseMaxActive = DifficultyProgression.maxActiveForWave(
+            stage = currentStage,
+            waveNum = waveNum,
+            bossActiveNow = enemies.any { it.kind.isBoss }
+        )
+        return if (currentStage.missionType == MissionType.HOLDOUT) {
+            min(baseMaxActive + 2, DifficultyProgression.MAX_ACTIVE_ENEMIES_HARD_CAP)
+        } else {
+            baseMaxActive
+        }
+    }
+
+    private fun spawnIntervalForWave(waveNum: Int): Float {
+        // Controlled randomized entry interval (±18%)
+        val jitter = 0.82f + rng.nextFloat() * 0.36f
+        val baseInterval = DifficultyProgression.spawnIntervalForWave(currentStage, waveNum, difficulty, jitter)
+        return if (currentStage.missionType == MissionType.HOLDOUT) {
+            baseInterval * 0.80f // 20% faster spawn pacing for holdout
+        } else {
+            baseInterval
+        }
+    }
+
+    private fun launchWave(waveNum: Int, initialSpawnDelay: Float = 0.55f) {
+        currentWaveNumber = waveNum
+        wave = waveNum
+        enemiesToSpawnInWave = waveEnemyCounts[(waveNum - 1).coerceIn(0, 3)]
+        bossPendingInCurrentWave = (waveNum == 4 && pendingBossesInStage > 0)
+        pendingHvtsInWave += waveHvtQuotas.getOrElse(waveNum - 1) { 0 }
+        spawnTimer = initialSpawnDelay
+
+        if (waveNum > 1) {
+            // Tactical resupply between escalating waves (Holdout has rationed supply)
+            val isHoldout = currentStage.missionType == MissionType.HOLDOUT
+            val hpGain = if (isHoldout) 10f else 22f
+            val shieldGain = if (isHoldout) 12f else 22f
+            player.hp = min(player.maxHp, player.hp + hpGain)
+            player.shield = min(player.maxShield, player.shield + shieldGain)
+            if (!isHoldout || waveNum % 2 == 0) {
+                player.grenades = min(player.maxGrenades, player.grenades + 1)
+            }
+            val resupplyText = if (isHoldout) "+RATIONED SUPPLY" else "+SUPPLY DROP"
+            addFloatingText(player.x, player.y - 36f, resupplyText, 2)
+        }
+
+        val tierLabel = when (waveNum) {
+            1 -> "TIER I"
+            2 -> "TIER II"
+            3 -> "TIER III"
+            else -> "TIER IV"
+        }
+        waveBannerText = when {
+            waveNum == 4 && currentStage.isBossStage -> {
+                val bTitle = currentStage.bossName.ifBlank { "LV.${currentStage.bossLevel} BOSS" }.uppercase()
+                "WAVE 4/4 • $tierLabel • $bTitle"
+            }
+            currentStage.missionType == MissionType.HOLDOUT ->
+                "WAVE $waveNum/4 • $tierLabel • PERIMETER ASSAULT"
+            currentStage.missionType == MissionType.PRIORITY_TARGET && pendingHvtsInWave > 0 ->
+                "WAVE $waveNum/4 • $tierLabel • HVT INBOUND"
+            currentStage.missionType == MissionType.SURVIVAL ->
+                "WAVE $waveNum/4 • $tierLabel • EXTRACTION HOLD"
+            waveNum == 1 ->
+                "WAVE 1/4 • $tierLabel • CONTACT IN 1s"
+            else ->
+                "WAVE $waveNum/4 • $tierLabel • STRONGER FORCES"
+        }
+        waveBannerTimer = waveBannerDuration
+        emitSound(GameSoundEvent.WAVE_START)
+    }
+
+    fun applyGraphicsPreset(preset: GraphicsPreset) {
+        if (graphicsPreset == preset) return
+        graphicsPreset = preset
+        adaptiveProfile = AdaptivePerformanceProfile.forPresetAndTier(
+            preset = preset,
+            adaptiveEnabled = adaptiveProfile.adaptiveEnabled,
+            trimTier = if (adaptiveProfile.adaptiveEnabled) adaptiveProfile.trimTier else 0
+        )
+        enforceAdaptiveCaps()
+    }
+
+    fun applyAdaptiveProfile(profile: AdaptivePerformanceProfile) {
+        val synced = if (profile.preset == graphicsPreset) {
+            profile
+        } else {
+            AdaptivePerformanceProfile.forPresetAndTier(
+                preset = graphicsPreset,
+                adaptiveEnabled = profile.adaptiveEnabled,
+                trimTier = profile.trimTier
+            )
+        }
+        if (adaptiveProfile == synced) return
+        adaptiveProfile = synced
+        enforceAdaptiveCaps()
+    }
+
+    private fun enforceAdaptiveCaps() {
+        initAmbientDust()
+        while (particles.size > adaptiveProfile.effectiveMaxParticles) particles.removeAt(0)
+        while (smokePlumes.size > adaptiveProfile.effectiveMaxSmokePlumes) smokePlumes.removeAt(0)
+        while (shellCasings.size > adaptiveProfile.effectiveMaxShellCasings) shellCasings.removeAt(0)
+        while (scorchDecals.size > adaptiveProfile.effectiveMaxScorchDecals) scorchDecals.removeAt(0)
+    }
+
+    private fun initAmbientDust() {
+        ambientDust.clear()
+        val count = adaptiveProfile.effectiveAmbientDustCount
+        if (count <= 0) return
+        val emberCut = (count * 0.28f).toInt().coerceAtLeast(1)
+        repeat(count) { idx ->
+            val isEmber = idx < emberCut
+            ambientDust += AmbientDust(
+                nx = rng.nextFloat(),
+                ny = rng.nextFloat(),
+                speedX = (if (isEmber) -0.09f else -0.045f) - rng.nextFloat() * 0.05f,
+                speedY = (if (isEmber) -0.035f else 0.018f) + rng.nextFloat() * 0.025f,
+                size = if (isEmber) 2.6f + rng.nextFloat() * 2.5f else 2.2f + rng.nextFloat() * 4.5f,
+                alpha = if (isEmber) 0.55f + rng.nextFloat() * 0.35f else 0.16f + rng.nextFloat() * 0.2f,
+                isEmber = isEmber
+            )
+        }
+    }
+
+    // Single-weapon loadout during gameplay: players equip their chosen weapon in the Armory.
+    // This triggers a tactical reload of the equipped weapon if ammo isn't full.
+    fun switchWeapon() {
+        reloadWeapon()
+    }
+
+    fun reloadWeapon() {
+        if (isGameOver || isPlayerDying || isPlayerCelebrating || player.reloadTimer > 0f) return
+        val maxMag = armoryState.effectiveMagSize(player.weapon)
+        if (player.currentAmmo() >= maxMag) return
+        player.burstRemaining = 0
+        player.burstTimer = 0f
+        player.reloadTimer = armoryState.effectiveReloadTime(player.weapon)
+        emitSound(GameSoundEvent.RELOAD)
+    }
+
+    fun triggerDash() {
+        if (isGameOver || isPlayerDying || isPlayerCelebrating || player.dashCooldown > 0f || player.dashTimer > 0f) return
+        val mag = hypot(moveInputX, moveInputY)
+        if (mag > 0.15f) {
+            player.dashDirX = moveInputX / mag
+            player.dashDirY = moveInputY / mag
+        } else {
+            player.dashDirX = cos(player.aimAngle)
+            player.dashDirY = sin(player.aimAngle)
+        }
+        player.dashTimer = 0.19f
+        player.dashCooldown = armoryState.dashCooldownSeconds()
+        player.invulnTimer = max(player.invulnTimer, 0.28f)
+        emitSound(GameSoundEvent.DASH)
+
+        repeat(10) {
+            val a = atan2(-player.dashDirY, -player.dashDirX) + (rng.nextFloat() - 0.5f) * 1.1f
+            val spd = 80f + rng.nextFloat() * 140f
+            particles += Particle(
+                x = player.x,
+                y = player.y,
+                vx = cos(a) * spd,
+                vy = sin(a) * spd,
+                life = 0.35f + rng.nextFloat() * 0.2f,
+                maxLife = 0.55f,
+                size = 7f + rng.nextFloat() * 6f,
+                kind = 1
+            )
+        }
+    }
+
+    fun throwGrenade() {
+        if (isGameOver || isPlayerDying || isPlayerCelebrating || player.grenades <= 0) return
+        player.grenades--
+        val speed = 490f
+        val dirX = cos(player.aimAngle)
+        val dirY = sin(player.aimAngle)
+        grenades += GrenadeEntity(
+            x = player.x + dirX * 22f,
+            y = player.y + dirY * 22f,
+            vx = dirX * speed + player.vx * 0.25f,
+            vy = dirY * speed + player.vy * 0.25f,
+            z = 16f,
+            vz = 260f,
+            fuse = 1.15f,
+            maxFuse = 1.15f
+        )
+        emitSound(GameSoundEvent.GRENADE_THROW)
+    }
+
+    fun step(rawDt: Float) {
+        if (isGameOver || isStageClear) return
+        val dt = rawDt.coerceIn(0f, 0.05f)
+        frameTick++
+        worldTime += dt
+
+        if (isPlayerDying) {
+            deathSequenceTimer += dt
+            val worldDt = dt * 0.35f
+            updateParticlesAndDecals(worldDt)
+            updateExplosions(worldDt)
+            updateShake(dt)
+            // Ease camera smoothly onto the fallen player so the death animation stays centered
+            val camSmooth = 1f - kotlin.math.exp(-6.5f * dt)
+            cameraX += (player.x - cameraX) * camSmooth
+            cameraY += (player.y - cameraY) * camSmooth
+            damageVignette = max(0.58f, damageVignette - dt * 0.45f)
+            if (deathSequenceTimer >= deathSequenceDuration) {
+                isPlayerDying = false
+                isGameOver = true
+            }
+            return
+        }
+
+        if (isPlayerCelebrating) {
+            victorySequenceTimer += dt
+            player.idlePhase += dt * 3.0f
+            player.collectAnimTimer = max(player.collectAnimTimer, 0.5f)
+            updateParticlesAndDecals(dt * 0.78f)
+            updateExplosions(dt * 0.7f)
+            updateShake(dt)
+            // Ease camera smoothly onto the victorious player
+            val camSmooth = 1f - kotlin.math.exp(-5.8f * dt)
+            cameraX += (player.x - cameraX) * camSmooth
+            cameraY += (player.y - cameraY) * camSmooth
+            damageVignette = max(0f, damageVignette - dt * 2.5f)
+            explosionLightFlash = max(0f, explosionLightFlash - dt * 2.2f)
+
+            // Staggered golden celebratory firework bursts around the player
+            val burstTimes = floatArrayOf(0.05f, 0.42f, 0.85f, 1.28f)
+            while (victoryBurstIndex < burstTimes.size && victorySequenceTimer >= burstTimes[victoryBurstIndex]) {
+                val angle = victoryBurstIndex * 1.6f + 0.4f
+                val dist = if (victoryBurstIndex == 0) 0f else 68f + (victoryBurstIndex % 2) * 32f
+                spawnVictoryBurst(
+                    player.x + cos(angle) * dist,
+                    player.y + sin(angle) * dist,
+                    isCenter = victoryBurstIndex == 0
+                )
+                victoryBurstIndex++
+            }
+
+            if (victorySequenceTimer >= victorySequenceDuration) {
+                isPlayerCelebrating = false
+                finalizeStageClear()
+            }
+            return
+        }
+
+        stageElapsedSeconds += dt
+
+        // Strict 8-minute survival timer: stay alive until 0:00 to win the stage!
+        if (stageElapsedSeconds >= stageDurationSeconds) {
+            stageElapsedSeconds = stageDurationSeconds
+            if (currentStage.missionType == MissionType.PRIORITY_TARGET && hvtKills < hvtTargetCount) {
+                failureReason = "HVTs ESCAPED"
+                isGameOver = true
+                addShake(8f)
+                return
+            }
+            completeCurrentStage()
+            return
+        }
+
+        if (hitStopTimer > 0f) {
+            hitStopTimer -= dt
+            updateCamera(dt)
+            updateShake(dt)
+            return
+        }
+
+        updateWaveDirector(dt)
+        updatePlayer(dt)
+        updateEnemies(dt)
+        updateBullets(dt)
+        updateGrenades(dt)
+        updateMortars(dt)
+        updateExplosions(dt)
+        updatePickups(dt)
+        updateParticlesAndDecals(dt)
+        updateTimers(dt)
+        updateCamera(dt)
+        updateShake(dt)
+    }
+
+    private fun updateTimers(dt: Float) {
+        if (comboTimer > 0f) {
+            comboTimer -= dt
+            if (comboTimer <= 0f) {
+                combo = 0
+                comboTimer = 0f
+            }
+        }
+        if (waveBannerTimer > 0f) {
+            waveBannerTimer = max(0f, waveBannerTimer - dt)
+            if (waveBannerTimer == 0f) waveBannerText = null
+        }
+        if (damageVignette > 0f) {
+            damageVignette = max(0f, damageVignette - dt * 1.9f)
+        }
+        if (explosionLightFlash > 0f) {
+            explosionLightFlash = max(0f, explosionLightFlash - dt * 2.8f)
+        }
+        for (i in obstacles.indices) {
+            val o = obstacles[i]
+            if (o.hitFlash > 0f) o.hitFlash = max(0f, o.hitFlash - dt * 6f)
+        }
+    }
+
+    private fun updateWaveDirector(dt: Float) {
+        // Escalate waves strictly at 2:00, 4:00, and 6:00 marks
+        if (currentWaveNumber < 4) {
+            val nextWaveTrigger = waveTriggerTimes[currentWaveNumber]
+            if (stageElapsedSeconds >= nextWaveTrigger) {
+                launchWave(currentWaveNumber + 1, initialSpawnDelay = 0.5f)
+            }
+        }
+
+        // Boss deploys promptly at the 6:00 mark on boss stages (5, 10, 15) within Wave 4's enemy budget
+        if (bossPendingInCurrentWave && currentWaveNumber == 4 && enemiesToSpawnInWave > 0) {
+            val bossKind = when (currentStage.bossLevel) {
+                1 -> EnemyKind.BOSS_L1
+                2 -> EnemyKind.BOSS_L2
+                else -> EnemyKind.BOSS_L3
+            }
+            val arenaDist = hypot(activeMap.bossArenaCenterX - player.x, activeMap.bossArenaCenterY - player.y)
+            val (bx, by) = if (arenaDist > 420f) {
+                activeMap.bossArenaCenterX to activeMap.bossArenaCenterY
+            } else {
+                pickRandomEntryPoint()
+            }
+            spawnEnemyAt(bossKind, currentWaveNumber, bx, by)
+            spawnFlares += SpawnFlare(bx, by, life = 1.9f, maxLife = 1.9f, radius = 92f)
+            waveSpawnedCounts[currentWaveNumber - 1]++
+            enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+            bossPendingInCurrentWave = false
+            pendingBossesInStage = (pendingBossesInStage - 1).coerceAtLeast(0)
+        }
+
+        // Controlled single & squad drops strictly bounded by stage active cap and remaining wave budget
+        spawnTimer -= dt
+        val maxActive = maxActiveForWave(currentWaveNumber)
+        val allowedNow = min(enemiesToSpawnInWave, (maxActive - enemies.size).coerceAtLeast(0))
+        if (spawnTimer <= 0f && allowedNow > 0) {
+            val squadRule = DifficultyProgression.squadDropRule(currentStage, currentWaveNumber)
+            val isSquadDrop = squadRule.maxGroupSize >= 2 && allowedNow >= 2 && rng.nextFloat() < squadRule.chance
+            val groupSize = if (isSquadDrop) {
+                (2 + rng.nextInt(squadRule.maxGroupSize - 1)).coerceAtMost(allowedNow)
+            } else {
+                1
+            }
+
+            val (anchorX, anchorY) = pickRandomEntryPoint()
+            if (groupSize >= 2) {
+                spawnFlares += SpawnFlare(anchorX, anchorY, life = 1.55f, maxLife = 1.55f, radius = 72f)
+                repeat(groupSize) { idx ->
+                    val angle = (idx.toFloat() / groupSize) * (2f * PI.toFloat()) + rng.nextFloat() * 0.6f
+                    val spread = 34f + rng.nextFloat() * 28f
+                    val ex = (anchorX + cos(angle) * spread).coerceIn(70f, worldWidth - 70f)
+                    val ey = (anchorY + sin(angle) * spread).coerceIn(70f, worldHeight - 70f)
+                    spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, ex, ey)
+                    waveSpawnedCounts[currentWaveNumber - 1]++
+                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                }
+            } else {
+                spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, anchorX, anchorY)
+                waveSpawnedCounts[currentWaveNumber - 1]++
+                enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+            }
+            spawnTimer = spawnIntervalForWave(currentWaveNumber)
+        }
+
+        // Clear stage immediately once all 4 waves (and boss if present) have entered and been defeated
+        if (currentWaveNumber == 4 && !bossPendingInCurrentWave && enemiesToSpawnInWave <= 0 && enemies.isEmpty()) {
+            when (currentStage.missionType) {
+                MissionType.PRIORITY_TARGET -> {
+                    if (hvtKills >= hvtTargetCount) {
+                        completeCurrentStage()
+                    }
+                }
+                else -> {
+                    completeCurrentStage()
+                }
+            }
+        }
+    }
+
+    private fun pickRandomEntryPoint(): Pair<Float, Float> {
+        // Filter out spawn locations too close to the player, then pick randomly
+        val farPoints = spawnPoints.filter { (sx, sy) ->
+            hypot(sx - player.x, sy - player.y) > 460f
+        }
+        val pool = if (farPoints.isNotEmpty()) farPoints else spawnPoints
+        val (sx, sy) = pool[rng.nextInt(pool.size)]
+        val jitterX = (rng.nextFloat() - 0.5f) * 140f
+        val jitterY = (rng.nextFloat() - 0.5f) * 140f
+        return (sx + jitterX).coerceIn(75f, worldWidth - 75f) to
+            (sy + jitterY).coerceIn(75f, worldHeight - 75f)
+    }
+
+    private fun completeCurrentStage() {
+        if (isStageClear || isPlayerCelebrating || isPlayerDying || isGameOver) return
+        // Begin battlefield victory celebration animation before presenting the victory screen
+        isPlayerCelebrating = true
+        victorySequenceTimer = 0f
+        victoryBurstIndex = 0
+        moveInputX = 0f
+        moveInputY = 0f
+        aimInputX = 0f
+        aimInputY = 0f
+        isFiringInput = false
+        player.vx = 0f
+        player.vy = 0f
+        player.burstRemaining = 0
+        player.muzzleFlashTimer = 0f
+        player.reloadTimer = 0f
+        player.collectAnimTimer = 0.64f
+        player.collectAnimKind = 4
+        lockedEnemyId = null
+        // Clear hazards so victory stays completely safe
+        bullets.removeAll { !it.fromPlayer }
+        mortars.clear()
+        spawnFlares.clear()
+        for (e in enemies) {
+            spawnVictoryBurst(e.x, e.y, isCenter = false)
+        }
+        enemies.clear()
+        explosionLightFlash = 0.65f
+        addShake(7.0f)
+
+        // Precompute rewards immediately so HudSnapshot reflects accurate totals
+        score += (currentStage.rewardScore * difficulty.scoreMultiplier).toInt()
+        val replayCreditMult = if (isFirstClearRun) 1f else ProgressionSystem.REPLAY_CREDIT_MULTIPLIER
+        val payout = (ArmoryState.stageClearCreditReward(currentStage, difficulty) * replayCreditMult).toInt()
+        val xpPayout = ProgressionSystem.stageClearXpReward(currentStage, difficulty, isFirstClearRun)
+        val gemPayout = ProgressionSystem.stageClearGemReward(currentStage, difficulty, isFirstClearRun)
+        earnedCredits += payout
+        pendingCreditDelta += payout
+        earnedXp += xpPayout
+        pendingXpDelta += xpPayout
+        earnedGems += gemPayout
+        pendingGemDelta += gemPayout
+        runLevelsGained = (ProgressionSystem.stateFromLifetimeXp(
+            armoryState.totalLifetimeXp + earnedXp.toLong()
+        ).level - startRunLevel).coerceAtLeast(0)
+        grantRandomCommonGear(
+            count = if (currentStage.isBossStage || rng.nextFloat() < 0.35f) 2 else 1,
+            floatX = player.x,
+            floatY = player.y - 48f
+        )
+        if (score > bestScore) {
+            bestScore = score
+            isNewBest = true
+        }
+        val hpRatio = player.hp / player.maxHp
+        val acc = if (shotsFired > 0) shotsHit.toFloat() / shotsFired else 1f
+        earnedStars = when {
+            hpRatio >= 0.72f || (hpRatio >= 0.50f && acc >= 0.62f) -> 3
+            hpRatio >= 0.40f -> 2
+            else -> 1
+        }
+        emitSound(GameSoundEvent.WAVE_START)
+    }
+
+    private fun finalizeStageClear() {
+        isStageClear = true
+    }
+
+    private fun spawnVictoryBurst(x: Float, y: Float, isCenter: Boolean) {
+        val count = graphicsPreset.scaledCount(if (isCenter) 26 else 16)
+        repeat(count) { i ->
+            val a = rng.nextFloat() * (2f * PI.toFloat())
+            val spd = (if (isCenter) 90f else 65f) + rng.nextFloat() * 210f
+            val kind = when (i % 3) {
+                0 -> 6 // glowing golden ember
+                1 -> 0 // crisp amber spark
+                else -> 5 // emerald celebratory burst
+            }
+            particles += Particle(
+                x = x,
+                y = y,
+                vx = cos(a) * spd,
+                vy = sin(a) * spd,
+                life = 0.65f + rng.nextFloat() * 0.55f,
+                maxLife = 1.2f,
+                size = (if (isCenter) 6.5f else 5.0f) + rng.nextFloat() * 5.0f,
+                kind = kind
+            )
+        }
+        explosions += ExplosionEffect(
+            x = x,
+            y = y,
+            maxRadius = if (isCenter) 135f else 85f,
+            duration = 0.58f,
+            isHeavy = false
+        )
+        explosionLightFlash = max(explosionLightFlash, if (isCenter) 0.5f else 0.25f)
+        emitSound(GameSoundEvent.PICKUP)
+    }
+
+    private fun grantRandomCommonGear(count: Int, floatX: Float, floatY: Float) {
+        val slots = GearSlot.entries
+        val favoredSet = ProgressionSystem.favoredSetForChapter(currentStage.chapterIndex)
+        val allSets = GearSetId.entries
+        repeat(count.coerceAtLeast(0)) { idx ->
+            val slot = slots[rng.nextInt(slots.size)]
+            val setId = if (rng.nextFloat() < 0.70f) favoredSet else allSets[rng.nextInt(allSets.size)]
+            val key = GearCatalog.itemKey(slot, GearRarity.COMMON)
+            val instance = GearItemInstance(
+                id = GearCatalog.newInstanceId("drp"),
+                slot = slot,
+                rarity = GearRarity.COMMON,
+                level = 1,
+                setId = setId
+            )
+            pendingGearDrops[key] = (pendingGearDrops[key] ?: 0) + 1
+            earnedGearDrops[key] = (earnedGearDrops[key] ?: 0) + 1
+            pendingGearInstances += instance
+            addFloatingText(
+                x = floatX,
+                y = floatY - idx * 18f,
+                text = "+1 ${setId.shortTag} ${slot.displayName}",
+                colorType = 3
+            )
+        }
+        if (count > 0) {
+            player.collectAnimTimer = 0.64f
+            player.collectAnimKind = 4
+            grantRandomSupplyDrop(floatX = floatX, floatY = floatY - 12f)
+        }
+    }
+
+    private fun grantRandomSupplyDrop(floatX: Float, floatY: Float, bossTier: Int = 0) {
+        val pool = if (bossTier > 0) {
+            listOf(
+                InventorySupplyDef.BOSS_EMBLEM,
+                InventorySupplyDef.COMMANDER_SIGIL,
+                InventorySupplyDef.REACTIVE_FIBER,
+                InventorySupplyDef.PLASMA_CORE,
+                InventorySupplyDef.TACTICAL_CHIP
+            )
+        } else {
+            listOf(
+                InventorySupplyDef.TACTICAL_ALLOY,
+                InventorySupplyDef.REACTIVE_FIBER,
+                InventorySupplyDef.SALVAGE_SCRAP,
+                InventorySupplyDef.PRECISION_CELL,
+                InventorySupplyDef.SECTOR_DOG_TAG,
+                InventorySupplyDef.VANGUARD_MEDALLION
+            )
+        }
+        val def = pool[rng.nextInt(pool.size)]
+        val entry = InventoryCatalog.createSupplyItem(def = def)
+        pendingSupplyDrops += entry
+        addFloatingText(
+            x = floatX,
+            y = floatY - 18f,
+            text = "+1 ${def.displayName}",
+            colorType = 3
+        )
+    }
+
+    private fun pickEnemyKindForStage(waveNum: Int): EnemyKind =
+        DifficultyProgression.pickEnemyKind(currentStage, waveNum, rng)
+
+    private fun spawnEnemyAt(kind: EnemyKind, waveTier: Int, x: Float, y: Float) {
+        val tier = waveTier.coerceIn(1, 4)
+        val bossHpMult = if (kind.isBoss) DifficultyProgression.bossHpMultiplier(currentStage) else 1f
+        val bossCdMult = if (kind.isBoss) DifficultyProgression.bossCooldownMultiplier(currentStage) else 1f
+        val isHvt = !kind.isBoss && pendingHvtsInWave > 0 &&
+            (enemiesToSpawnInWave <= pendingHvtsInWave || rng.nextFloat() < 0.45f)
+        if (isHvt) {
+            pendingHvtsInWave--
+        }
+        val hvtHpMult = if (isHvt) 1.25f else 1f
+        val maxHp = kind.baseHp * currentStage.enemyHpScale * difficulty.enemyHpScale * waveHpScale(tier) * bossHpMult * hvtHpMult
+        var sx = x.coerceIn(70f, worldWidth - 70f)
+        var sy = y.coerceIn(70f, worldHeight - 70f)
+        if (!kind.flies) {
+            resolveCircleObstacles(sx, sy, kind.radius) { nx, ny ->
+                sx = nx
+                sy = ny
+            }
+        }
+        enemies += EnemyEntity(
+            id = nextEnemyId++,
+            kind = kind,
+            x = sx,
+            y = sy,
+            hp = maxHp,
+            maxHp = maxHp,
+            fireTimer = (0.65f + rng.nextFloat() * kind.fireCooldown * 0.65f) * waveCooldownScale(tier) * bossCdMult,
+            strafeSign = if (rng.nextBoolean()) 1f else -1f,
+            strafeTimer = 1.2f + rng.nextFloat() * 1.8f,
+            waveTier = tier,
+            specialTimer = rng.nextFloat() * 6.28f,
+            isPriorityTarget = isHvt
+        )
+        if (isHvt) {
+            spawnFlares += SpawnFlare(x, y, life = 1.6f, maxLife = 1.6f, radius = 64f)
+        }
+    }
+
+    private fun updatePlayer(dt: Float) {
+        player.fireTimer = max(0f, player.fireTimer - dt)
+        player.muzzleFlashTimer = max(0f, player.muzzleFlashTimer - dt)
+        player.dashCooldown = max(0f, player.dashCooldown - dt)
+        player.recoilOffset = max(0f, player.recoilOffset - dt * 28f)
+        player.hitFlash = max(0f, player.hitFlash - dt * 5f)
+        player.invulnTimer = max(0f, player.invulnTimer - dt)
+        player.timeSinceLastHit += dt
+        player.idlePhase += dt
+        player.shootAnimTimer = max(0f, player.shootAnimTimer - dt)
+        player.collectAnimTimer = max(0f, player.collectAnimTimer - dt)
+        player.hurtAnimTimer = max(0f, player.hurtAnimTimer - dt)
+        if (player.overchargeTimer > 0f) {
+            player.overchargeTimer = max(0f, player.overchargeTimer - dt)
+        }
+        if (player.rapidHitTimer > 0f) {
+            player.rapidHitTimer -= dt
+            if (player.rapidHitTimer <= 0f) {
+                player.rapidHitTimer = 0f
+                player.rapidHitStacks = 0
+            }
+        }
+        // Passive health regen from Med-Stim Injector upgrade
+        val hpRegen = armoryState.hpRegenPerSec()
+        if (hpRegen > 0f && player.hp < player.maxHp) {
+            player.hp = min(player.maxHp, player.hp + hpRegen * dt)
+        }
+        // Passive armor regen from Shield Capacitor upgrade after 4s out of combat
+        val shRegen = armoryState.shieldRegenPerSec()
+        if (shRegen > 0f && player.timeSinceLastHit >= 4f && player.shield < player.maxShield) {
+            player.shield = min(player.maxShield, player.shield + shRegen * dt)
+        }
+
+        // Movement & dash
+        if (player.dashTimer > 0f) {
+            player.dashTimer -= dt
+            val dashSpeed = 760f
+            player.vx = player.dashDirX * dashSpeed
+            player.vy = player.dashDirY * dashSpeed
+            if (rng.nextFloat() < 0.6f) {
+                particles += Particle(
+                    x = player.x,
+                    y = player.y,
+                    vx = (rng.nextFloat() - 0.5f) * 35f,
+                    vy = (rng.nextFloat() - 0.5f) * 35f,
+                    life = 0.22f,
+                    maxLife = 0.22f,
+                    size = 9f,
+                    kind = 1
+                )
+            }
+        } else {
+            val speedBoost = if (player.overchargeTimer > 0f) 1.22f else 1f
+            val weaponMobility = when (player.weapon) {
+                WeaponType.MP5, WeaponType.UZI, WeaponType.P90 -> 318f
+                WeaponType.PISTOL -> 312f
+                WeaponType.MINIGUN -> 266f
+                else -> 290f
+            }
+            val maxSpeed = weaponMobility * speedBoost * armoryState.moveSpeedMultiplier()
+            val mag = hypot(moveInputX, moveInputY)
+            val normX = if (mag > 1f) moveInputX / mag else moveInputX
+            val normY = if (mag > 1f) moveInputY / mag else moveInputY
+            val targetVx = normX * maxSpeed
+            val targetVy = normY * maxSpeed
+            val accel = 1f - kotlin.math.exp(-16f * dt)
+            player.vx += (targetVx - player.vx) * accel
+            player.vy += (targetVy - player.vy) * accel
+        }
+
+        player.x += player.vx * dt
+        player.y += player.vy * dt
+        resolveCircleObstacles(player.x, player.y, player.radius) { nx, ny ->
+            player.x = nx
+            player.y = ny
+        }
+        player.x = player.x.coerceIn(player.radius + 16f, worldWidth - player.radius - 16f)
+        player.y = player.y.coerceIn(player.radius + 16f, worldHeight - player.radius - 16f)
+
+        val moveSpeed = hypot(player.vx, player.vy)
+        val targetBlend = if (moveSpeed > 22f) (moveSpeed / 215f).coerceIn(0f, 1f) else 0f
+        val blendStep = 1f - kotlin.math.exp(-10.5f * dt)
+        player.moveBlend += (targetBlend - player.moveBlend) * blendStep
+        if (moveSpeed > 25f) {
+            player.walkPhase += dt * (moveSpeed / 30f)
+        }
+        if (moveSpeed > 35f) {
+            val moveAngle = atan2(player.vy, player.vx)
+            player.bodyAngle = lerpAngle(player.bodyAngle, moveAngle, (dt * 14f).coerceAtMost(1f))
+        } else {
+            player.bodyAngle = lerpAngle(player.bodyAngle, player.aimAngle, (dt * 6f).coerceAtMost(1f))
+        }
+
+        // Auto-aim strictly limited to enemies inside the current weapon's upgraded firing range
+        val maxRange = armoryState.effectiveRange(player.weapon)
+        var nearest: EnemyEntity? = null
+        var bestDist = Float.MAX_VALUE
+        for (e in enemies) {
+            val d = hypot(e.x - player.x, e.y - player.y)
+            if (d <= maxRange && d < bestDist) {
+                bestDist = d
+                nearest = e
+            }
+        }
+
+        if (nearest != null) {
+            lockedEnemyId = nearest.id
+            lockedEnemyX = nearest.x
+            lockedEnemyY = nearest.y
+            lockedEnemyDistance = bestDist
+            val targetAngle = atan2(nearest.y - player.y, nearest.x - player.x)
+            player.aimAngle = lerpAngle(player.aimAngle, targetAngle, (dt * 18f).coerceAtMost(1f))
+        } else {
+            lockedEnemyId = null
+            lockedEnemyDistance = 9999f
+            if (moveSpeed > 50f) {
+                val targetAngle = atan2(player.vy, player.vx)
+                player.aimAngle = lerpAngle(player.aimAngle, targetAngle, (dt * 10f).coerceAtMost(1f))
+            }
+        }
+
+        // Stage 1 only: fog-of-war reveal & Recon Beacon discovery rewards
+        stage1Exploration?.let { exploration ->
+            val events = exploration.update(player.x, player.y, dt)
+            for (ev in events) {
+                seededStage1DiscoveredSectors = exploration.persistedDiscoveredIds.toSet()
+                val scoreBonus = if (ev.isFirstEver) 250 else 100
+                score += scoreBonus
+                pickups += Pickup(
+                    id = nextPickupId++,
+                    x = (ev.sector.x + 58f).coerceIn(80f, worldWidth - 80f),
+                    y = (ev.sector.y + 34f).coerceIn(80f, worldHeight - 80f),
+                    kind = ev.sector.spec.pickupKind
+                )
+                if (ev.isFirstEver) {
+                    earnedCredits += ev.sector.spec.rewardCredits
+                    pendingCreditDelta += ev.sector.spec.rewardCredits
+                    earnedXp += ev.sector.spec.rewardXp
+                    pendingXpDelta += ev.sector.spec.rewardXp
+                }
+                if (ev.allSectorsFoundBonus) {
+                    val bonusCr = 50
+                    val bonusXp = 60
+                    earnedCredits += bonusCr
+                    pendingCreditDelta += bonusCr
+                    earnedXp += bonusXp
+                    pendingXpDelta += bonusXp
+                    grantRandomCommonGear(count = 1, floatX = player.x, floatY = player.y - 54f)
+                }
+                runLevelsGained = (ProgressionSystem.stateFromLifetimeXp(
+                    armoryState.totalLifetimeXp + earnedXp.toLong()
+                ).level - startRunLevel).coerceAtLeast(0)
+                addFloatingText(
+                    x = player.x,
+                    y = player.y - 42f,
+                    text = if (ev.isFirstEver) "RECON +${ev.sector.spec.rewardCredits}CR +${ev.sector.spec.rewardXp}XP" else "${ev.sector.spec.name} +$scoreBonus",
+                    colorType = 3
+                )
+                emitSound(GameSoundEvent.PICKUP)
+            }
+        }
+
+        // Automatic reloading
+        if (player.reloadTimer > 0f) {
+            player.reloadTimer -= dt
+            if (player.reloadTimer <= 0f) {
+                player.reloadTimer = 0f
+                player.setCurrentAmmo(armoryState.effectiveMagSize(player.weapon))
+            }
+            return
+        }
+
+        // Continue active FAMAS 3-round hyperburst rounds cleanly
+        if (player.burstRemaining > 0 && player.dashTimer <= 0f) {
+            player.burstTimer -= dt
+            if (player.burstTimer <= 0f) {
+                if (player.currentAmmo() > 0) {
+                    player.burstRemaining--
+                    player.burstTimer = 0.055f
+                    fireSingleRound(startNewBurst = false)
+                } else {
+                    player.burstRemaining = 0
+                }
+            }
+        }
+
+        // Firing control: AUTO fires when locked inside weapon range; MANUAL fires whenever Fire button is held
+        val hasTargetInRange = nearest != null && bestDist <= maxRange
+        val shouldFire = when (shootingMode) {
+            ShootingControlMode.AUTO -> hasTargetInRange
+            ShootingControlMode.MANUAL -> isFiringInput
+        }
+        if (shouldFire && player.fireTimer <= 0f && player.dashTimer <= 0f && player.burstRemaining == 0) {
+            if (player.currentAmmo() > 0) {
+                fireSingleRound(startNewBurst = true)
+            } else {
+                player.reloadTimer = armoryState.effectiveReloadTime(player.weapon)
+                emitSound(GameSoundEvent.RELOAD)
+            }
+        }
+    }
+
+    private fun fireSingleRound(startNewBurst: Boolean) {
+        val w = player.weapon
+        val overcharged = player.overchargeTimer > 0f
+        val effDmg = armoryState.effectiveDamage(w) * (if (overcharged) 1.35f else 1f)
+        val baseInterval = armoryState.effectiveFireInterval(w)
+        // Uzi Bullet Storm ramps fire rate up to +25% on sustained hits
+        val stormFactor = if (w == WeaponType.UZI) 1f - player.rapidHitStacks * 0.05f else 1f
+        val effInterval = (baseInterval * stormFactor).coerceAtLeast(0.032f)
+        val effRange = armoryState.effectiveRange(w)
+
+        player.setCurrentAmmo(player.currentAmmo() - 1)
+        player.shotCounter++
+        if (startNewBurst && w == WeaponType.FAMAS && player.currentAmmo() > 0) {
+            player.burstRemaining = min(2, player.currentAmmo())
+            player.burstTimer = 0.055f
+        }
+        player.fireTimer = if (overcharged) effInterval * 0.68f else effInterval
+        player.muzzleFlashTimer = if (w == WeaponType.RPG7) 0.14f else 0.065f
+        player.recoilOffset = min(9f, w.recoilShake * 1.1f)
+        player.shootAnimTimer = min(0.28f, 0.16f + w.recoilShake * 0.015f)
+        addShake(w.recoilShake * 0.72f)
+
+        val dirX = cos(player.aimAngle)
+        val dirY = sin(player.aimAngle)
+        val muzzleX = player.x + dirX * 32f - dirY * 6f
+        val muzzleY = player.y + dirY * 32f + dirX * 6f
+
+        val bulletColorType = when {
+            w == WeaponType.RPG7 -> 10
+            w == WeaponType.SPAS_12 -> 9
+            w == WeaponType.BARRETT_M82 -> 4
+            w == WeaponType.M14 || w == WeaponType.P90 || overcharged -> 3
+            else -> 0
+        }
+        val bulletRadius = when (w) {
+            WeaponType.RPG7 -> 6.8f
+            WeaponType.BARRETT_M82 -> 5.6f
+            WeaponType.REVOLVER, WeaponType.M14 -> 4.6f
+            WeaponType.REMINGTON_870, WeaponType.SPAS_12 -> 4.2f
+            WeaponType.M249, WeaponType.MINIGUN -> 4.0f
+            else -> 3.8f
+        }
+
+        // MP5 Burst Stabilizer: every 3rd shot is pinpoint with +10% velocity
+        val isMp5Pinpoint = w == WeaponType.MP5 && (player.shotCounter % 3 == 0)
+        val spreadRad = if (isMp5Pinpoint) 0f else armoryState.effectiveSpreadRad(w)
+        val speedBonus = if (isMp5Pinpoint) 1.10f else 1f
+        val effBulletSpeed = armoryState.effectiveBulletSpeed(w)
+
+        val pierce = when (w) {
+            WeaponType.BARRETT_M82 -> 4
+            WeaponType.REVOLVER, WeaponType.MINIGUN -> 1
+            else -> 0
+        }
+        val explosiveRadius = if (w == WeaponType.RPG7) 120f else 0f
+        val armorBonus = when (w) {
+            WeaponType.P90 -> 1.40f
+            WeaponType.REVOLVER -> 1.30f
+            else -> 1f
+        }
+        val critChance = armoryState.effectiveCritChance(w)
+        val critMult = armoryState.effectiveCritMultiplier(w)
+
+        repeat(w.pellets) {
+            val spread = (rng.nextFloat() - 0.5f) * spreadRad
+            val shotAngle = player.aimAngle + spread
+            val speed = effBulletSpeed * speedBonus * (0.94f + rng.nextFloat() * 0.12f)
+            bullets += Bullet(
+                x = muzzleX,
+                y = muzzleY,
+                prevX = muzzleX,
+                prevY = muzzleY,
+                vx = cos(shotAngle) * speed,
+                vy = sin(shotAngle) * speed,
+                damage = effDmg,
+                fromPlayer = true,
+                life = (effRange / speed) + 0.15f,
+                colorType = bulletColorType,
+                radius = bulletRadius,
+                pierceRemaining = pierce,
+                explosiveRadius = explosiveRadius,
+                armorBonusMult = armorBonus,
+                shieldBypass = (w == WeaponType.P90 || w == WeaponType.BARRETT_M82),
+                burnDps = if (w == WeaponType.SPAS_12) 10f else 0f,
+                slowDuration = if (w == WeaponType.M249) 1.8f else 0f,
+                stunDuration = if (w == WeaponType.AK47) 0.28f else 0f,
+                knockbackMult = when (w) {
+                    WeaponType.REMINGTON_870 -> 4.5f
+                    WeaponType.MINIGUN -> 1.5f
+                    else -> 1f
+                },
+                critChance = critChance,
+                critMultiplier = critMult,
+                triggerMicroShockwave = (w == WeaponType.BARRETT_M82),
+                grantsStormStack = (w == WeaponType.UZI),
+                originX = player.x,
+                originY = player.y,
+                maxRange = effRange
+            )
+            shotsFired++
+        }
+
+        // Shell casing ejection (skip RPG-7 & disabled when effectiveMaxShellCasings == 0)
+        if (w != WeaponType.RPG7 && adaptiveProfile.effectiveMaxShellCasings > 0) {
+            val rightX = -dirY
+            val rightY = dirX
+            val ejectSpeed = 85f + rng.nextFloat() * 65f
+            shellCasings += ShellCasing(
+                x = player.x + rightX * 10f + dirX * 10f,
+                y = player.y + rightY * 10f + dirY * 10f,
+                vx = rightX * ejectSpeed + (rng.nextFloat() - 0.5f) * 35f,
+                vy = rightY * ejectSpeed + (rng.nextFloat() - 0.5f) * 35f,
+                angle = rng.nextFloat() * 6.28f,
+                spin = (rng.nextFloat() - 0.5f) * 18f,
+                life = 4.5f,
+                isShotgun = w.isShotgun
+            )
+            while (shellCasings.size > adaptiveProfile.effectiveMaxShellCasings) shellCasings.removeAt(0)
+        }
+
+        emitSound(
+            when (w) {
+                WeaponType.REMINGTON_870, WeaponType.SPAS_12, WeaponType.BARRETT_M82, WeaponType.RPG7, WeaponType.REVOLVER ->
+                    GameSoundEvent.SHOTGUN_SHOT
+                WeaponType.MP5, WeaponType.UZI, WeaponType.P90, WeaponType.MINIGUN ->
+                    GameSoundEvent.SMG_SHOT
+                else -> GameSoundEvent.RIFLE_SHOT
+            }
+        )
+
+        if (player.currentAmmo() <= 0) {
+            player.burstRemaining = 0
+            player.reloadTimer = armoryState.effectiveReloadTime(w)
+            emitSound(GameSoundEvent.RELOAD)
+        }
+    }
+
+    private fun updateEnemies(dt: Float) {
+        // First apply Dragon's Breath burn DoT and decrement slow/stun status timers safely in reverse
+        for (i in enemies.size - 1 downTo 0) {
+            if (i !in enemies.indices) continue
+            val e = enemies[i]
+            if (e.slowTimer > 0f) e.slowTimer = max(0f, e.slowTimer - dt)
+            if (e.stunTimer > 0f) e.stunTimer = max(0f, e.stunTimer - dt)
+            if (e.burnTimer > 0f) {
+                e.burnTimer = max(0f, e.burnTimer - dt)
+                if (particles.size < 280 && rng.nextFloat() < 0.35f) {
+                    particles += Particle(
+                        x = e.x + (rng.nextFloat() - 0.5f) * e.kind.radius,
+                        y = e.y + (rng.nextFloat() - 0.5f) * e.kind.radius,
+                        vx = (rng.nextFloat() - 0.5f) * 20f,
+                        vy = -40f - rng.nextFloat() * 30f,
+                        life = 0.25f,
+                        maxLife = 0.25f,
+                        size = 4.5f,
+                        kind = 6
+                    )
+                }
+                damageEnemy(i, e.burnDps * dt, 0f, 0f, showFloatingText = false)
+            }
+        }
+
+        val count = enemies.size
+        for (i in 0 until count) {
+            if (i !in enemies.indices) break
+            val e = enemies[i]
+            if (e.hp <= 0f) continue
+            if (e.hitFlash > 0f) e.hitFlash = max(0f, e.hitFlash - dt * 6f)
+            if (e.muzzleFlashTimer > 0f) e.muzzleFlashTimer = max(0f, e.muzzleFlashTimer - dt)
+            // AK-47 Stagger Impact briefly freezes movement & attack windup
+            if (e.stunTimer > 0f) {
+                e.vx *= 0.80f
+                e.vy *= 0.80f
+                continue
+            }
+
+            val dx = player.x - e.x
+            val dy = player.y - e.y
+            val dist = max(1f, hypot(dx, dy))
+            val dirX = dx / dist
+            val dirY = dy / dist
+            val targetAngle = atan2(dy, dx)
+
+            e.aimAngle = lerpAngle(
+                e.aimAngle,
+                targetAngle,
+                dt * (if (e.kind.isBoss) 2.2f + e.kind.bossLevel * 0.35f else 6.5f)
+            )
+
+            e.strafeTimer -= dt
+            if (e.strafeTimer <= 0f) {
+                e.strafeSign = -e.strafeSign
+                e.strafeTimer = 1.4f + rng.nextFloat() * 2.0f
+            }
+
+            // Desired steering vector
+            var steerX = 0f
+            var steerY = 0f
+            val pref = e.kind.preferredRange
+            if (e.kind == EnemyKind.BOMBER) {
+                // Kamikaze bomber charges directly at player
+                steerX += dirX * 1.4f
+                steerY += dirY * 1.4f
+            } else if (dist > pref + 45f) {
+                steerX += dirX
+                steerY += dirY
+            } else if (dist < pref - 80f && e.kind != EnemyKind.FLANKER && e.kind != EnemyKind.PYRO) {
+                steerX -= dirX * 0.65f
+                steerY -= dirY * 0.65f
+            }
+
+            // Tactical flanking strafe
+            val strafeFactor = when (e.kind) {
+                EnemyKind.FLANKER -> 0.92f
+                EnemyKind.DRONE -> 0.85f
+                EnemyKind.PYRO -> 0.55f
+                EnemyKind.RIFLEMAN -> 0.45f
+                EnemyKind.SHIELD_CAPTAIN -> 0.30f
+                EnemyKind.HEAVY -> 0.25f
+                EnemyKind.ROCKETEER -> 0.22f
+                EnemyKind.SNIPER -> 0.18f
+                EnemyKind.MORTAR -> 0.2f
+                EnemyKind.BOMBER -> 0.12f
+                EnemyKind.BOSS_L1, EnemyKind.BOSS_L2, EnemyKind.BOSS_L3 -> 0.32f
+            }
+            steerX += -dirY * e.strafeSign * strafeFactor
+            steerY += dirX * e.strafeSign * strafeFactor
+
+            // Separation from other enemies so squads fan out naturally
+            for (j in 0 until count) {
+                if (i == j) continue
+                val other = enemies[j]
+                val sdx = e.x - other.x
+                val sdy = e.y - other.y
+                val minDist = e.kind.radius + other.kind.radius + 18f
+                val dSq = sdx * sdx + sdy * sdy
+                if (dSq > 0.01f && dSq < minDist * minDist) {
+                    val d = sqrt(dSq)
+                    val push = (minDist - d) / minDist
+                    steerX += (sdx / d) * push * 2.2f
+                    steerY += (sdy / d) * push * 2.2f
+                }
+            }
+
+            // Shield Captain rallies nearby allies (+18% movement speed)
+            var rallied = false
+            if (!e.kind.isBoss && e.kind != EnemyKind.SHIELD_CAPTAIN) {
+                for (j in 0 until count) {
+                    val ally = enemies[j]
+                    if (ally.kind == EnemyKind.SHIELD_CAPTAIN && hypot(ally.x - e.x, ally.y - e.y) < 190f) {
+                        rallied = true
+                        break
+                    }
+                }
+            }
+
+            val steerMag = hypot(steerX, steerY)
+            if (steerMag > 0.01f) {
+                val rallyBoost = if (rallied) 1.18f else 1f
+                val dashBoost = if (e.kind == EnemyKind.FLANKER && e.chargeTimer > 0f) 1.85f else 1f
+                val holdStill = if (e.kind == EnemyKind.SNIPER && e.chargeTimer > 0f) 0.15f else 1f
+                val slowMult = if (e.slowTimer > 0f) 0.65f else 1f
+                val tierSpeed = e.kind.speed * waveSpeedScale(e.waveTier) * rallyBoost * dashBoost * holdStill * slowMult
+                val targetVx = (steerX / steerMag) * tierSpeed
+                val targetVy = (steerY / steerMag) * tierSpeed
+                val blend = 1f - kotlin.math.exp(-8f * dt)
+                e.vx += (targetVx - e.vx) * blend
+                e.vy += (targetVy - e.vy) * blend
+            }
+
+            e.x += e.vx * dt
+            e.y += e.vy * dt
+            // Flying Drones hover cleanly over ground cover obstacles
+            if (!e.kind.flies) {
+                resolveCircleObstacles(e.x, e.y, e.kind.radius) { nx, ny ->
+                    e.x = nx
+                    e.y = ny
+                }
+            }
+            e.x = e.x.coerceIn(e.kind.radius + 12f, worldWidth - e.kind.radius - 12f)
+            e.y = e.y.coerceIn(e.kind.radius + 12f, worldHeight - e.kind.radius - 12f)
+
+            val spd = hypot(e.vx, e.vy)
+            if (spd > 18f) {
+                e.walkPhase += dt * (spd / 28f)
+                e.bodyAngle = lerpAngle(e.bodyAngle, atan2(e.vy, e.vx), dt * 6f)
+            }
+            if (e.kind == EnemyKind.DRONE) {
+                e.specialTimer += dt * 16f
+            } else if (e.kind == EnemyKind.SHIELD_CAPTAIN) {
+                e.specialTimer += dt * 3f
+            } else if (e.kind == EnemyKind.FLANKER && e.chargeTimer > 0f) {
+                e.chargeTimer = max(0f, e.chargeTimer - dt)
+            }
+
+            // Bomber suicide detonation check when close to player
+            if (e.kind == EnemyKind.BOMBER && e.hp > 0f) {
+                e.chargeTimer += dt * (if (dist < 140f) 12f else 5f)
+                if (dist < 56f) {
+                    val blastDmg = 26f * currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                    e.hp = -999f
+                    triggerExplosion(e.x, e.y, 116f, blastDmg, false)
+                }
+            }
+
+            // Close-range melee push damage properly scaled by stage, difficulty, and boss progression
+            val minPlayerDist = e.kind.radius + player.radius
+            if (dist < minPlayerDist && e.hp > 0f) {
+                val overlap = minPlayerDist - dist
+                val pushX = dirX * overlap * 0.5f
+                val pushY = dirY * overlap * 0.5f
+                e.x -= pushX
+                e.y -= pushY
+                player.x += pushX
+                player.y += pushY
+                val contactBase = if (e.kind.isBoss) {
+                    (14f + e.kind.bossLevel * 3.5f) * DifficultyProgression.bossDamageMultiplier(currentStage)
+                } else {
+                    8f
+                }
+                damagePlayer(contactBase * currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier))
+            }
+
+            // Damaged boss billows continuous thick dark smoke plumes
+            if (e.kind.isBoss && e.hp < e.maxHp * 0.6f && rng.nextFloat() < dt * 9f) {
+                smokePlumes += SmokePlume(
+                    x = e.x + (rng.nextFloat() - 0.5f) * 32f,
+                    y = e.y + (rng.nextFloat() - 0.5f) * 32f,
+                    vx = -22f + (rng.nextFloat() - 0.5f) * 14f,
+                    vy = -34f + (rng.nextFloat() - 0.5f) * 14f,
+                    radius = 12f + rng.nextFloat() * 9f,
+                    growRate = 24f,
+                    life = 1.15f,
+                    maxLife = 1.15f,
+                    isDark = true
+                )
+            }
+
+            if (e.hp <= 0f) continue
+
+            // Sniper laser-lock charge telegraph before firing piercing slug
+            if (e.kind == EnemyKind.SNIPER && e.chargeTimer > 0f) {
+                e.chargeTimer -= dt
+                if (e.chargeTimer <= 0f) {
+                    fireEnemyShot(
+                        e,
+                        angleOffset = 0f,
+                        speed = 860f,
+                        dmg = 20f,
+                        colorType = 4,
+                        radius = 5.5f,
+                        life = 1.5f
+                    )
+                    addShake(2.6f)
+                    e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * waveCooldownScale(e.waveTier)
+                }
+                continue
+            }
+
+            // Unique weapon & special attack logic per enemy model
+            e.fireTimer -= dt
+            if (e.burstRemaining > 0) {
+                e.burstTimer -= dt
+                if (e.burstTimer <= 0f) {
+                    fireEnemyShot(e)
+                    e.burstRemaining--
+                    e.burstTimer = 0.13f
+                }
+            } else if (e.fireTimer <= 0f && dist < 860f) {
+                val cdScale = waveCooldownScale(e.waveTier)
+                val bossCdMult = if (e.kind.isBoss) DifficultyProgression.bossCooldownMultiplier(currentStage) else 1f
+                val bossDmgMult = if (e.kind.isBoss) DifficultyProgression.bossDamageMultiplier(currentStage) else 1f
+                val mortarDmg = 28f * currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier) * bossDmgMult
+                when (e.kind) {
+                    EnemyKind.RIFLEMAN -> {
+                        // Special: 3-round aimed rifle burst
+                        e.burstRemaining = 3
+                        e.burstTimer = 0f
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * cdScale
+                    }
+                    EnemyKind.FLANKER -> {
+                        // Special: Lateral dash + twin-shot tracer burst
+                        e.chargeTimer = 0.28f
+                        fireEnemyShot(e, angleOffset = -0.07f, speed = 510f, dmg = 8.5f)
+                        fireEnemyShot(e, angleOffset = 0.07f, speed = 510f, dmg = 8.5f)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale
+                    }
+                    EnemyKind.HEAVY -> {
+                        // Special: 5-round sweeping suppressor volley
+                        repeat(5) { k ->
+                            fireEnemyShot(e, angleOffset = (k - 2) * 0.14f, speed = 435f, dmg = 10f)
+                        }
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                    }
+                    EnemyKind.MORTAR -> {
+                        // Special: Predictive artillery strike with clear telegraph duration
+                        val leadX = (player.x + player.vx * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
+                            .coerceIn(80f, worldWidth - 80f)
+                        val leadY = (player.y + player.vy * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
+                            .coerceIn(80f, worldHeight - 80f)
+                        mortars += MortarStrike(
+                            x = leadX,
+                            y = leadY,
+                            timer = 1.65f,
+                            duration = 1.65f,
+                            radius = 104f,
+                            damage = mortarDmg
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.7f) * cdScale
+                    }
+                    EnemyKind.SNIPER -> {
+                        // Special: 0.95s laser-lock telegraph before high-speed piercing rail slug
+                        e.chargeTimer = 0.95f
+                    }
+                    EnemyKind.PYRO -> {
+                        // Special: Short-range incendiary flame cone (5 fiery jets)
+                        if (dist < 290f) {
+                            repeat(5) { k ->
+                                val offset = (k - 2) * 0.14f + (rng.nextFloat() - 0.5f) * 0.08f
+                                fireEnemyShot(
+                                    e,
+                                    angleOffset = offset,
+                                    speed = 300f + rng.nextFloat() * 70f,
+                                    dmg = 6f,
+                                    colorType = 5,
+                                    radius = 8.5f,
+                                    life = 0.60f
+                                )
+                            }
+                        }
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale
+                    }
+                    EnemyKind.BOMBER -> Unit // Handled by volatile proximity charge
+                    EnemyKind.DRONE -> {
+                        // Special: 4-way spinning plasma cross volley
+                        val phase = e.specialTimer * 0.35f
+                        repeat(4) { k ->
+                            val offset = phase + k * (PI.toFloat() / 2f)
+                            fireEnemyShot(
+                                e,
+                                angleOffset = offset,
+                                speed = 370f,
+                                dmg = 9.5f,
+                                colorType = 6,
+                                radius = 6f,
+                                life = 1.4f
+                            )
+                        }
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.4f) * cdScale
+                    }
+                    EnemyKind.SHIELD_CAPTAIN -> {
+                        // Special: Shockwave pulse orb + nearby ally speed rally aura
+                        fireEnemyShot(
+                            e,
+                            angleOffset = 0f,
+                            speed = 335f,
+                            dmg = 15f,
+                            colorType = 8,
+                            radius = 10f,
+                            life = 1.6f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                    }
+                    EnemyKind.ROCKETEER -> {
+                        // Special: Homing micro-missile with splash detonation
+                        fireEnemyShot(
+                            e,
+                            angleOffset = 0f,
+                            speed = 280f,
+                            dmg = 18f,
+                            colorType = 7,
+                            radius = 7f,
+                            life = 2.5f,
+                            homing = true
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.5f) * cdScale
+                    }
+                    EnemyKind.BOSS_L1 -> {
+                        fireEnemyShot(e, angleOffset = 0f, speed = 490f, dmg = 20f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = -0.22f, speed = 420f, dmg = 9f * bossDmgMult)
+                        fireEnemyShot(e, angleOffset = 0.22f, speed = 420f, dmg = 9f * bossDmgMult)
+                        addShake(3.2f)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale * bossCdMult
+                    }
+                    EnemyKind.BOSS_L2 -> {
+                        fireEnemyShot(e, angleOffset = -0.10f, speed = 515f, dmg = 19f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = 0.10f, speed = 515f, dmg = 19f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = -0.32f, speed = 435f, dmg = 10f * bossDmgMult)
+                        fireEnemyShot(e, angleOffset = 0.32f, speed = 435f, dmg = 10f * bossDmgMult)
+                        if (rng.nextFloat() < DifficultyProgression.bossMortarChance(currentStage, 2)) {
+                            val mx = (player.x + player.vx * 0.35f).coerceIn(80f, worldWidth - 80f)
+                            val my = (player.y + player.vy * 0.35f).coerceIn(80f, worldHeight - 80f)
+                            mortars += MortarStrike(mx, my, 1.50f, 1.50f, 104f, damage = mortarDmg)
+                        }
+                        addShake(4.8f)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.3f) * cdScale * bossCdMult
+                    }
+                    EnemyKind.BOSS_L3 -> {
+                        fireEnemyShot(e, angleOffset = 0f, speed = 545f, dmg = 22f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = -0.20f, speed = 505f, dmg = 17f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = 0.20f, speed = 505f, dmg = 17f * bossDmgMult, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = -0.40f, speed = 450f, dmg = 11f * bossDmgMult)
+                        fireEnemyShot(e, angleOffset = 0.40f, speed = 450f, dmg = 11f * bossDmgMult)
+                        if (rng.nextFloat() < DifficultyProgression.bossMortarChance(currentStage, 3)) {
+                            repeat(2) {
+                                val mx = (player.x + (rng.nextFloat() - 0.5f) * 180f).coerceIn(90f, worldWidth - 90f)
+                                val my = (player.y + (rng.nextFloat() - 0.5f) * 180f).coerceIn(90f, worldHeight - 90f)
+                                mortars += MortarStrike(mx, my, 1.40f, 1.40f, 108f, damage = mortarDmg)
+                            }
+                        }
+                        addShake(6.5f)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.25f) * cdScale * bossCdMult
+                    }
+                }
+            }
+        }
+        // Clean up any bombers that self-detonated this frame
+        enemies.removeAll { it.hp <= -900f }
+    }
+
+    private fun fireEnemyShot(
+        e: EnemyEntity,
+        angleOffset: Float = (rng.nextFloat() - 0.5f) * 0.12f,
+        speed: Float = 470f,
+        dmg: Float = 10f,
+        heavyShell: Boolean = false,
+        colorType: Int = if (heavyShell) 2 else 1,
+        radius: Float = if (heavyShell) 7.5f else 4.5f,
+        life: Float = 2.0f,
+        homing: Boolean = false
+    ) {
+        val shotAngle = e.aimAngle + angleOffset
+        val muzzleDist = if (e.kind.isBoss) 52f + e.kind.bossLevel * 4f else 28f
+        val mx = e.x + cos(shotAngle) * muzzleDist
+        val my = e.y + sin(shotAngle) * muzzleDist
+        bullets += Bullet(
+            x = mx,
+            y = my,
+            prevX = mx,
+            prevY = my,
+            vx = cos(shotAngle) * speed,
+            vy = sin(shotAngle) * speed,
+            damage = dmg * currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier),
+            fromPlayer = false,
+            life = life,
+            colorType = colorType,
+            radius = radius,
+            homing = homing
+        )
+        e.muzzleFlashTimer = 0.08f
+        emitSound(GameSoundEvent.ENEMY_SHOT)
+    }
+
+    private fun updateBullets(dt: Float) {
+        val iter = bullets.iterator()
+        while (iter.hasNext()) {
+            val b = iter.next()
+            b.prevX = b.x
+            b.prevY = b.y
+            // Homing micro-missile steering & smoke trail
+            if (b.homing && !b.fromPlayer) {
+                val spd = max(120f, hypot(b.vx, b.vy))
+                val curAngle = atan2(b.vy, b.vx)
+                val targetAngle = atan2(player.y - b.y, player.x - b.x)
+                val nextAngle = lerpAngle(curAngle, targetAngle, dt * 1.55f)
+                b.vx = cos(nextAngle) * spd
+                b.vy = sin(nextAngle) * spd
+                if (particles.size < adaptiveProfile.effectiveMaxParticles && rng.nextFloat() < 0.65f) {
+                    particles += Particle(
+                        x = b.x,
+                        y = b.y,
+                        vx = (rng.nextFloat() - 0.5f) * 20f,
+                        vy = (rng.nextFloat() - 0.5f) * 20f,
+                        life = 0.25f,
+                        maxLife = 0.25f,
+                        size = 5f,
+                        kind = 2
+                    )
+                }
+            } else if (b.colorType == 10 && particles.size < adaptiveProfile.effectiveMaxParticles && rng.nextFloat() < 0.8f) {
+                // Player RPG-7 rocket exhaust plume
+                particles += Particle(
+                    x = b.x,
+                    y = b.y,
+                    vx = (rng.nextFloat() - 0.5f) * 26f,
+                    vy = (rng.nextFloat() - 0.5f) * 26f,
+                    life = 0.28f,
+                    maxLife = 0.28f,
+                    size = 6.5f,
+                    kind = 2
+                )
+            }
+
+            b.x += b.vx * dt
+            b.y += b.vy * dt
+            b.life -= dt
+
+            val distFromOrigin = if (b.fromPlayer && b.maxRange > 0f) {
+                hypot(b.x - b.originX, b.y - b.originY)
+            } else 0f
+            val exceededRange = b.fromPlayer && b.maxRange > 0f && distFromOrigin >= b.maxRange
+
+            if (b.life <= 0f || exceededRange || b.x < 0f || b.x > worldWidth || b.y < 0f || b.y > worldHeight) {
+                if (exceededRange && distFromOrigin > 0.01f) {
+                    val scale = b.maxRange / distFromOrigin
+                    b.x = b.originX + (b.x - b.originX) * scale
+                    b.y = b.originY + (b.y - b.originY) * scale
+                }
+                if (b.colorType == 7) triggerExplosion(b.x, b.y, 76f, b.damage * 0.7f, false)
+                if (b.explosiveRadius > 0f && b.fromPlayer) triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, true)
+                iter.remove()
+                continue
+            }
+
+            // Obstacle hit check
+            var hitWall = false
+            val obsIter = obstacles.iterator()
+            while (obsIter.hasNext()) {
+                val o = obsIter.next()
+                if (o.blocksBullets &&
+                    b.x >= o.x && b.x <= o.x + o.w &&
+                    b.y >= o.y && b.y <= o.y + o.h
+                ) {
+                    hitWall = true
+                    spawnImpactSparks(b.x, b.y, o.kind)
+                    if (o.destructible && b.fromPlayer) {
+                        o.hp -= b.damage
+                        o.hitFlash = 1f
+                        if (o.hp <= 0f) {
+                            spawnCrateBreak(o)
+                            obsIter.remove()
+                        }
+                    }
+                    break
+                }
+            }
+            if (hitWall) {
+                if (b.colorType == 2 || b.colorType == 7) triggerExplosion(b.x, b.y, 82f, b.damage * 0.85f, false)
+                if (b.explosiveRadius > 0f && b.fromPlayer) triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, true)
+                iter.remove()
+                continue
+            }
+
+            if (b.fromPlayer) {
+                var removeBullet = false
+                for (i in enemies.size - 1 downTo 0) {
+                    if (i !in enemies.indices) continue
+                    val e = enemies[i]
+                    if (e.hp <= 0f || b.hitEnemyIds.contains(e.id)) continue
+                    val dist = hypot(b.x - e.x, b.y - e.y)
+                    if (dist <= e.kind.radius + b.radius + 4f) {
+                        b.hitEnemyIds += e.id
+                        shotsHit++
+                        if (b.grantsStormStack) {
+                            player.rapidHitStacks = (player.rapidHitStacks + 1).coerceAtMost(5)
+                            player.rapidHitTimer = 1.25f
+                        }
+                        if (b.explosiveRadius > 0f) {
+                            triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, true)
+                            removeBullet = true
+                            break
+                        }
+                        val rolledCrit = b.critChance > 0f && rng.nextFloat() < b.critChance
+                        val dmgWithCrit = if (rolledCrit) b.damage * b.critMultiplier else b.damage
+                        val targetId = e.id
+                        val ex = e.x
+                        val ey = e.y
+                        damageEnemy(
+                            index = i,
+                            rawDmg = dmgWithCrit,
+                            pushVx = b.vx,
+                            pushVy = b.vy,
+                            armorBonusMult = b.armorBonusMult,
+                            shieldBypass = b.shieldBypass,
+                            burnDps = b.burnDps,
+                            slowDuration = b.slowDuration,
+                            stunDuration = b.stunDuration,
+                            knockbackMult = b.knockbackMult,
+                            forceCrit = rolledCrit
+                        )
+                        if (b.triggerMicroShockwave) {
+                            // Barrett M82 .50 BMG micro shockwave splashes nearby foes
+                            val splashIds = enemies.filter { it.id != targetId && hypot(it.x - ex, it.y - ey) <= 68f }.map { it.id }
+                            for (sid in splashIds) {
+                                val sIdx = enemies.indexOfFirst { it.id == sid }
+                                if (sIdx >= 0) damageEnemy(sIdx, b.damage * 0.35f, b.vx * 0.3f, b.vy * 0.3f)
+                            }
+                        }
+                        if (b.pierceRemaining > 0) {
+                            b.pierceRemaining--
+                        } else {
+                            removeBullet = true
+                            break
+                        }
+                    }
+                }
+                if (removeBullet) iter.remove()
+            } else {
+                val dist = hypot(b.x - player.x, b.y - player.y)
+                if (dist <= player.radius + b.radius) {
+                    if (b.colorType == 2 || b.colorType == 7) {
+                        triggerExplosion(b.x, b.y, 92f, b.damage, false)
+                    } else {
+                        damagePlayer(b.damage)
+                    }
+                    iter.remove()
+                }
+            }
+        }
+    }
+
+    private fun damageEnemy(
+        index: Int,
+        rawDmg: Float,
+        pushVx: Float,
+        pushVy: Float,
+        armorBonusMult: Float = 1f,
+        shieldBypass: Boolean = false,
+        burnDps: Float = 0f,
+        slowDuration: Float = 0f,
+        stunDuration: Float = 0f,
+        knockbackMult: Float = 1f,
+        forceCrit: Boolean = false,
+        showFloatingText: Boolean = true
+    ) {
+        if (index !in enemies.indices) return
+        val e = enemies[index]
+        if (e.hp <= 0f) return
+        var dmg = rawDmg
+        val isArmoredTarget = e.kind == EnemyKind.HEAVY || e.kind == EnemyKind.SHIELD_CAPTAIN || e.kind.isBoss
+        if (isArmoredTarget && armorBonusMult > 1f) {
+            dmg *= armorBonusMult
+        }
+        // Shield Captain energy barrier reduces frontal bullet damage by 65% unless bypassed (P90 / M82)
+        if (e.kind == EnemyKind.SHIELD_CAPTAIN && !shieldBypass) {
+            val hitAngle = atan2(pushVy, pushVx)
+            val diff = abs(lerpAngle(0f, hitAngle - (e.aimAngle + PI.toFloat()), 1f))
+            if (diff < 1.15f) {
+                dmg *= 0.35f
+            }
+        }
+        if (burnDps > 0f) {
+            e.burnDps = max(e.burnDps, burnDps)
+            e.burnTimer = 3.0f
+        }
+        if (slowDuration > 0f) {
+            e.slowTimer = max(e.slowTimer, slowDuration)
+        }
+        if (stunDuration > 0f) {
+            val effStun = if (e.kind.isBoss) stunDuration * 0.28f else stunDuration
+            e.stunTimer = max(e.stunTimer, effStun)
+        }
+        e.hp -= dmg
+        e.hitFlash = 1f
+        val pMag = max(1f, hypot(pushVx, pushVy))
+        if (pMag > 1.5f) {
+            val baseKb = if (e.kind.isBoss || e.kind == EnemyKind.SHIELD_CAPTAIN) 1f else 4.5f
+            val kb = baseKb * knockbackMult
+            e.x += (pushVx / pMag) * kb
+            e.y += (pushVy / pMag) * kb
+        }
+
+        if (showFloatingText) {
+            emitSound(GameSoundEvent.HIT_MARKER)
+            val isCrit = forceCrit || player.overchargeTimer > 0f || dmg >= 36f
+            addFloatingText(
+                x = e.x + (rng.nextFloat() - 0.5f) * 18f,
+                y = e.y - e.kind.radius - 6f,
+                text = if (forceCrit) "${dmg.toInt()}!" else dmg.toInt().toString(),
+                colorType = if (isCrit) 1 else 0
+            )
+        }
+
+        if (particles.size < adaptiveProfile.effectiveMaxParticles) {
+            repeat((graphicsPreset.scaledCount(4) * adaptiveProfile.particleMultiplier).toInt().coerceAtLeast(1)) {
+                val a = atan2(pushVy, pushVx) + (rng.nextFloat() - 0.5f) * 1.4f
+                val s = 90f + rng.nextFloat() * 140f
+                particles += Particle(
+                    x = e.x,
+                    y = e.y,
+                    vx = cos(a) * s,
+                    vy = sin(a) * s,
+                    life = 0.25f,
+                    maxLife = 0.25f,
+                    size = 4.5f + rng.nextFloat() * 3f,
+                    kind = if (e.kind.isBoss) 0 else 4
+                )
+            }
+        }
+
+        if (e.hp <= 0f) {
+            // Remove enemy BEFORE triggering death explosions or drops to prevent recursion & index shifts
+            val ex = e.x
+            val ey = e.y
+            val kind = e.kind
+            enemies.removeAt(index)
+
+            kills++
+            combo++
+            comboTimer = maxComboTime
+            if (combo > maxCombo) maxCombo = combo
+            val comboBonus = 1f + (combo - 1).coerceAtMost(8) * 0.15f
+            val gained = (kind.scoreValue * comboBonus * difficulty.scoreMultiplier).toInt()
+            score += gained
+            val replayCreditMult = if (isFirstClearRun) 1f else ProgressionSystem.REPLAY_CREDIT_MULTIPLIER
+            val creditGain = (ArmoryState.enemyCreditReward(kind) * difficulty.scoreMultiplier * replayCreditMult).toInt().coerceAtLeast(1)
+            val xpGain = ProgressionSystem.enemyXpReward(kind, currentStage, difficulty, isFirstClearRun)
+            val gemGain = ProgressionSystem.bossGemReward(kind)
+            earnedCredits += creditGain
+            pendingCreditDelta += creditGain
+            earnedXp += xpGain
+            pendingXpDelta += xpGain
+            if (gemGain > 0) {
+                earnedGems += gemGain
+                pendingGemDelta += gemGain
+            }
+            val projectedLevel = ProgressionSystem.stateFromLifetimeXp(armoryState.totalLifetimeXp + earnedXp.toLong()).level
+            if (projectedLevel - startRunLevel > runLevelsGained) {
+                runLevelsGained = (projectedLevel - startRunLevel).coerceAtLeast(0)
+                addFloatingText(player.x, player.y - 60f, "LEVEL UP! LV.$projectedLevel", 4)
+            }
+            if (score > bestScore) {
+                bestScore = score
+                isNewBest = true
+            }
+
+            if (e.isPriorityTarget) {
+                hvtKills++
+                val hvtBonus = (300 * difficulty.scoreMultiplier).toInt()
+                score += hvtBonus
+                triggerExplosion(ex, ey, 92f, 44f, true)
+                addFloatingText(ex, ey - 36f, "HVT NEUTRALIZED ($hvtKills/$hvtTargetCount)!", 1)
+                dropPickup(ex, ey, if (rng.nextBoolean()) PickupKind.GRENADE else PickupKind.MEDKIT)
+            }
+
+            if (kind.isBoss) {
+                val blastRadius = 170f + kind.bossLevel * 22f
+                triggerExplosion(ex, ey, blastRadius, 95f, true)
+                hitStopTimer = 0.065f
+                addFloatingText(ex, ey - 40f, "+$gained LV.${kind.bossLevel} BOSS!", 4)
+                dropPickup(ex - 28f, ey, PickupKind.MEDKIT)
+                dropPickup(ex + 28f, ey, PickupKind.OVERCHARGE)
+                if (kind.bossLevel >= 2) {
+                    dropPickup(ex, ey + 28f, PickupKind.SHIELD)
+                }
+                grantRandomCommonGear(
+                    count = if (kind.bossLevel >= 2) 2 else 1,
+                    floatX = ex,
+                    floatY = ey - 56f
+                )
+                grantRandomSupplyDrop(floatX = ex, floatY = ey - 74f, bossTier = kind.bossLevel)
+            } else if (kind == EnemyKind.BOMBER) {
+                // Volatile Bomber explodes when shot down (chain-damages nearby hostiles!)
+                triggerExplosion(ex, ey, 118f, 68f, true)
+                addFloatingText(ex, ey - 26f, "+$gained BOOM!", 4)
+            } else {
+                emitSound(GameSoundEvent.ENEMY_DOWN)
+                if (adaptiveProfile.effectiveMaxScorchDecals > 0) {
+                    scorchDecals += ScorchDecal(
+                        x = ex,
+                        y = ey,
+                        radius = kind.radius * 1.15f,
+                        alpha = 0.45f,
+                        rotation = rng.nextFloat() * 6.28f
+                    )
+                    while (scorchDecals.size > adaptiveProfile.effectiveMaxScorchDecals) scorchDecals.removeAt(0)
+                }
+                if (combo >= 3) {
+                    addFloatingText(ex, ey - 26f, "+$gained x$combo", 4)
+                }
+                val dropChance = when {
+                    player.hp < player.maxHp * 0.45f -> 0.30f
+                    currentStage.globalIndex < 5 -> 0.26f
+                    else -> 0.22f
+                }
+                if (rng.nextFloat() < dropChance) {
+                    val roll = rng.nextFloat()
+                    val pickupKind = when {
+                        player.hp < player.maxHp * 0.60f && roll < 0.58f -> PickupKind.MEDKIT
+                        player.shield < player.maxShield * 0.45f && roll < 0.78f -> PickupKind.SHIELD
+                        roll < 0.34f -> PickupKind.MEDKIT
+                        roll < 0.64f -> PickupKind.SHIELD
+                        roll < 0.86f -> PickupKind.GRENADE
+                        else -> PickupKind.OVERCHARGE
+                    }
+                    dropPickup(ex, ey, pickupKind)
+                }
+                if (rng.nextFloat() < 0.14f) {
+                    grantRandomCommonGear(count = 1, floatX = ex, floatY = ey - 42f)
+                }
+            }
+        }
+    }
+
+    private fun damagePlayer(rawDmg: Float) {
+        if (player.invulnTimer > 0f || isGameOver || isPlayerDying || isPlayerCelebrating) return
+        val mitigation = armoryState.damageMitigation()
+        var dmg = rawDmg * (1f - mitigation)
+        player.timeSinceLastHit = 0f
+        if (player.shield > 0f) {
+            val absorbed = min(player.shield, dmg)
+            player.shield -= absorbed
+            dmg -= absorbed
+        }
+        player.hp = max(0f, player.hp - dmg)
+        player.hitFlash = 1f
+        player.hurtAnimTimer = 0.44f
+        player.hurtDirX = -cos(player.aimAngle)
+        player.hurtDirY = -sin(player.aimAngle)
+        player.invulnTimer = 0.34f
+        damageVignette = min(1f, damageVignette + 0.58f)
+        addShake(7.5f)
+        emitSound(GameSoundEvent.PLAYER_HIT)
+
+        // Reserve Med-Pack auto-activates when HP drops below 30%
+        if (player.hp > 0f && player.hp <= player.maxHp * 0.30f && activeReserveMedPacks > 0) {
+            activeReserveMedPacks--
+            pendingMedPackConsumed++
+            val heal = 50f * armoryState.medkitMultiplier()
+            player.hp = min(player.maxHp, player.hp + heal)
+            emitSound(GameSoundEvent.PICKUP)
+            addFloatingText(player.x, player.y - 34f, "AUTO-MED +${heal.toInt()}!", 2)
+        }
+
+        if (player.hp <= 0f) {
+            failureReason = "KIA"
+            isPlayerDying = true
+            deathSequenceTimer = 0f
+            moveInputX = 0f
+            moveInputY = 0f
+            aimInputX = 0f
+            aimInputY = 0f
+            isFiringInput = false
+            player.vx = 0f
+            player.vy = 0f
+            player.burstRemaining = 0
+            player.muzzleFlashTimer = 0f
+            player.reloadTimer = 0f
+            damageVignette = 1.0f
+            addShake(11f)
+            lockedEnemyId = null
+            // Crisp crimson hit burst + drifting dark smoke that keeps the collapse animation clearly visible
+            repeat(18) {
+                val a = rng.nextFloat() * (2f * PI.toFloat())
+                val spd = 65f + rng.nextFloat() * 195f
+                particles += Particle(
+                    x = player.x,
+                    y = player.y,
+                    vx = cos(a) * spd,
+                    vy = sin(a) * spd,
+                    life = 0.55f + rng.nextFloat() * 0.45f,
+                    maxLife = 1.0f,
+                    size = 4.5f + rng.nextFloat() * 5.5f,
+                    kind = if (it % 4 == 0) 0 else 4
+                )
+            }
+            repeat(5) {
+                val a = rng.nextFloat() * (2f * PI.toFloat())
+                val spd = 25f + rng.nextFloat() * 55f
+                smokePlumes += SmokePlume(
+                    x = player.x + cos(a) * 8f,
+                    y = player.y + sin(a) * 8f,
+                    vx = cos(a) * spd,
+                    vy = sin(a) * spd,
+                    radius = 12f + rng.nextFloat() * 8f,
+                    growRate = 18f,
+                    life = 1.3f,
+                    maxLife = 1.3f,
+                    isDark = true
+                )
+            }
+        }
+    }
+
+    private fun updateGrenades(dt: Float) {
+        val iter = grenades.iterator()
+        while (iter.hasNext()) {
+            val g = iter.next()
+            g.x += g.vx * dt
+            g.y += g.vy * dt
+            g.vz -= 760f * dt
+            g.z += g.vz * dt
+            g.spin += dt * 11f
+            g.fuse -= dt
+
+            if (g.z <= 0f) {
+                g.z = 0f
+                g.vz = -g.vz * 0.42f
+                g.vx *= 0.66f
+                g.vy *= 0.66f
+            }
+
+            // Bounce against walls
+            for (o in obstacles) {
+                if (g.x >= o.x && g.x <= o.x + o.w && g.y >= o.y && g.y <= o.y + o.h) {
+                    val left = abs(g.x - o.x)
+                    val right = abs(o.x + o.w - g.x)
+                    val top = abs(g.y - o.y)
+                    val bottom = abs(o.y + o.h - g.y)
+                    val minSide = min(min(left, right), min(top, bottom))
+                    when (minSide) {
+                        left -> { g.x = o.x - 1f; g.vx = -abs(g.vx) * 0.5f }
+                        right -> { g.x = o.x + o.w + 1f; g.vx = abs(g.vx) * 0.5f }
+                        top -> { g.y = o.y - 1f; g.vy = -abs(g.vy) * 0.5f }
+                        else -> { g.y = o.y + o.h + 1f; g.vy = abs(g.vy) * 0.5f }
+                    }
+                    break
+                }
+            }
+
+            if (g.fuse <= 0f) {
+                triggerExplosion(g.x, g.y, 165f, 165f, true)
+                iter.remove()
+            }
+        }
+    }
+
+    private fun updateMortars(dt: Float) {
+        val iter = mortars.iterator()
+        while (iter.hasNext()) {
+            val m = iter.next()
+            m.timer -= dt
+            if (m.timer <= 0f) {
+                triggerExplosion(m.x, m.y, m.radius, m.damage, false)
+                iter.remove()
+            }
+        }
+    }
+
+    private fun triggerExplosion(
+        x: Float,
+        y: Float,
+        radius: Float,
+        damage: Float,
+        fromPlayer: Boolean
+    ) {
+        if (pendingExplosions.size < 24) {
+            pendingExplosions.addLast(PendingExplosion(x, y, radius, damage, fromPlayer))
+        }
+        if (isProcessingExplosions) return
+        isProcessingExplosions = true
+        try {
+            var processed = 0
+            while (pendingExplosions.isNotEmpty() && processed < 24) {
+                val blast = pendingExplosions.removeFirst()
+                processed++
+                executeExplosion(blast.x, blast.y, blast.radius, blast.damage, blast.fromPlayer)
+            }
+            pendingExplosions.clear()
+        } finally {
+            isProcessingExplosions = false
+        }
+    }
+
+    private fun executeExplosion(
+        x: Float,
+        y: Float,
+        radius: Float,
+        damage: Float,
+        fromPlayer: Boolean
+    ) {
+        explosions += ExplosionEffect(x, y, radius, isHeavy = radius > 130f)
+        if (adaptiveProfile.effectiveMaxScorchDecals > 0) {
+            scorchDecals += ScorchDecal(
+                x = x,
+                y = y,
+                radius = radius * 0.64f,
+                alpha = 0.9f,
+                rotation = rng.nextFloat() * 6.28f,
+                emberLife = if (radius > 130f) 5.5f else 3.2f,
+                maxEmberLife = if (radius > 130f) 5.5f else 3.2f
+            )
+            while (scorchDecals.size > adaptiveProfile.effectiveMaxScorchDecals) scorchDecals.removeAt(0)
+        }
+        explosionLightFlash = min(1f, explosionLightFlash + if (radius > 130f) 0.55f else 0.25f)
+        addShake(if (radius > 140f) 16f else 9f)
+        emitSound(GameSoundEvent.EXPLOSION)
+
+        // Billowing smoke plume column rising in wind direction
+        if (smokePlumes.size < adaptiveProfile.effectiveMaxSmokePlumes) {
+            val smokeCount = (graphicsPreset.scaledCount(if (radius > 130f) 9 else 5) * adaptiveProfile.smokeMultiplier)
+                .toInt().coerceAtLeast(1)
+            repeat(smokeCount) {
+                smokePlumes += SmokePlume(
+                    x = x + (rng.nextFloat() - 0.5f) * radius * 0.45f,
+                    y = y + (rng.nextFloat() - 0.5f) * radius * 0.45f,
+                    vx = -28f + (rng.nextFloat() - 0.5f) * 32f,
+                    vy = -38f + (rng.nextFloat() - 0.5f) * 28f,
+                    radius = 18f + rng.nextFloat() * 16f,
+                    growRate = 28f + rng.nextFloat() * 18f,
+                    life = 1.2f + rng.nextFloat() * 0.7f,
+                    maxLife = 1.9f,
+                    isDark = it % 2 == 0
+                )
+            }
+        }
+
+        // Fiery sparks & glowing floating embers
+        if (particles.size < adaptiveProfile.effectiveMaxParticles) {
+            val burstCount = (graphicsPreset.scaledCount(28) * adaptiveProfile.particleMultiplier)
+                .toInt().coerceAtLeast(4)
+            repeat(burstCount) {
+                val a = rng.nextFloat() * 6.28f
+                val s = 90f + rng.nextFloat() * 340f
+                val kind = when {
+                    it % 3 == 0 -> 6 // glowing ember
+                    it % 3 == 1 -> 0 // crisp spark
+                    else -> 2 // warm smoke fleck
+                }
+                particles += Particle(
+                    x = x,
+                    y = y,
+                    vx = cos(a) * s,
+                    vy = sin(a) * s,
+                    life = if (kind == 6) 0.65f + rng.nextFloat() * 0.6f else 0.35f + rng.nextFloat() * 0.35f,
+                    maxLife = 1.25f,
+                    size = if (kind == 6) 3.8f + rng.nextFloat() * 3.5f else 6f + rng.nextFloat() * 10f,
+                    kind = kind
+                )
+            }
+        }
+
+        if (damage > 0f) {
+            if (fromPlayer) {
+                // Snapshot living target IDs so removals never shift indices during splash damage
+                val hitIds = ArrayList<Int>(8)
+                for (e in enemies) {
+                    if (e.hp <= 0f) continue
+                    val dist = hypot(e.x - x, e.y - y)
+                    if (dist <= radius + e.kind.radius) {
+                        hitIds += e.id
+                    }
+                }
+                for (targetId in hitIds) {
+                    val idx = enemies.indexOfFirst { it.id == targetId }
+                    if (idx < 0) continue
+                    val e = enemies[idx]
+                    val dist = hypot(e.x - x, e.y - y)
+                    val falloff = if (dist <= e.kind.radius + 10f) {
+                        1f
+                    } else {
+                        (1f - (dist / (radius + e.kind.radius)) * 0.45f).coerceAtLeast(0.35f)
+                    }
+                    damageEnemy(idx, damage * falloff, (e.x - x) * 6f, (e.y - y) * 6f)
+                }
+                val obsIter = obstacles.iterator()
+                while (obsIter.hasNext()) {
+                    val o = obsIter.next()
+                    if (o.destructible) {
+                        val cx = o.x + o.w * 0.5f
+                        val cy = o.y + o.h * 0.5f
+                        if (hypot(cx - x, cy - y) <= radius + 24f) {
+                            spawnCrateBreak(o)
+                            obsIter.remove()
+                        }
+                    }
+                }
+            } else {
+                val pDist = hypot(player.x - x, player.y - y)
+                if (pDist <= radius + player.radius * 0.6f) {
+                    val falloff = (1f - pDist / (radius + player.radius)).coerceAtLeast(0.4f)
+                    damagePlayer(damage * falloff)
+                }
+            }
+        }
+    }
+
+    private fun updateExplosions(dt: Float) {
+        val iter = explosions.iterator()
+        while (iter.hasNext()) {
+            val ex = iter.next()
+            ex.age += dt
+            if (ex.age >= ex.duration) iter.remove()
+        }
+    }
+
+    private fun updatePickups(dt: Float) {
+        val iter = pickups.iterator()
+        while (iter.hasNext()) {
+            val p = iter.next()
+            p.life -= dt
+            p.bobPhase += dt * 4.2f
+            if (p.life <= 0f) {
+                iter.remove()
+                continue
+            }
+            if (hypot(player.x - p.x, player.y - p.y) <= player.radius + 26f) {
+                emitSound(GameSoundEvent.PICKUP)
+                when (p.kind) {
+                    PickupKind.MEDKIT -> {
+                        val heal = 35f * armoryState.medkitMultiplier()
+                        player.hp = min(player.maxHp, player.hp + heal)
+                        player.collectAnimTimer = 0.62f
+                        player.collectAnimKind = 1
+                        addFloatingText(p.x, p.y - 16f, "+${heal.toInt()} HP", 2)
+                    }
+                    PickupKind.SHIELD -> {
+                        player.shield = min(player.maxShield, player.shield + 30f)
+                        player.collectAnimTimer = 0.62f
+                        player.collectAnimKind = 2
+                        addFloatingText(p.x, p.y - 16f, "+30 ARMOR", 3)
+                    }
+                    PickupKind.GRENADE -> {
+                        player.grenades = min(player.maxGrenades, player.grenades + 2)
+                        player.collectAnimTimer = 0.62f
+                        player.collectAnimKind = 3
+                        addFloatingText(p.x, p.y - 16f, "+2 FRAG", 1)
+                    }
+                    PickupKind.OVERCHARGE -> {
+                        player.overchargeTimer = 8.0f
+                        player.setCurrentAmmo(armoryState.effectiveMagSize(player.weapon))
+                        player.collectAnimTimer = 0.62f
+                        player.collectAnimKind = 3
+                        addFloatingText(p.x, p.y - 16f, "OVERCHARGE!", 1)
+                    }
+                }
+                repeat(8) {
+                    val a = rng.nextFloat() * 6.28f
+                    particles += Particle(
+                        x = p.x,
+                        y = p.y,
+                        vx = cos(a) * 90f,
+                        vy = sin(a) * 90f,
+                        life = 0.35f,
+                        maxLife = 0.35f,
+                        size = 5f,
+                        kind = 5
+                    )
+                }
+                iter.remove()
+            }
+        }
+    }
+
+    private fun spawnCrateBreak(o: Obstacle) {
+        val cx = o.x + o.w * 0.5f
+        val cy = o.y + o.h * 0.5f
+        repeat(10) {
+            val a = rng.nextFloat() * 6.28f
+            val s = 60f + rng.nextFloat() * 140f
+            particles += Particle(
+                x = cx,
+                y = cy,
+                vx = cos(a) * s,
+                vy = sin(a) * s,
+                life = 0.45f,
+                maxLife = 0.45f,
+                size = 6f + rng.nextFloat() * 6f,
+                kind = 3
+            )
+        }
+        val roll = rng.nextFloat()
+        val kind = when {
+            roll < 0.34f -> PickupKind.MEDKIT
+            roll < 0.62f -> PickupKind.GRENADE
+            roll < 0.84f -> PickupKind.SHIELD
+            else -> PickupKind.OVERCHARGE
+        }
+        dropPickup(cx, cy, kind)
+    }
+
+    private fun dropPickup(x: Float, y: Float, kind: PickupKind) {
+        pickups += Pickup(nextPickupId++, x, y, kind)
+    }
+
+    private fun spawnImpactSparks(x: Float, y: Float, kind: ObstacleKind) {
+        val sparkKind = when (kind) {
+            ObstacleKind.CRATE -> 3
+            ObstacleKind.SANDBAG -> 1
+            else -> 0
+        }
+        repeat(4) {
+            val a = rng.nextFloat() * 6.28f
+            val s = 60f + rng.nextFloat() * 110f
+            particles += Particle(
+                x = x,
+                y = y,
+                vx = cos(a) * s,
+                vy = sin(a) * s,
+                life = 0.18f + rng.nextFloat() * 0.12f,
+                maxLife = 0.3f,
+                size = 3.5f + rng.nextFloat() * 2.5f,
+                kind = sparkKind
+            )
+        }
+    }
+
+    private fun updateParticlesAndDecals(dt: Float) {
+        val pIter = particles.iterator()
+        while (pIter.hasNext()) {
+            val p = pIter.next()
+            p.x += p.vx * dt
+            p.y += p.vy * dt
+            p.vx *= (1f - 3.6f * dt).coerceAtLeast(0f)
+            p.vy *= (1f - 3.6f * dt).coerceAtLeast(0f)
+            p.life -= dt
+            if (p.life <= 0f) pIter.remove()
+        }
+
+        val flareIter = spawnFlares.iterator()
+        while (flareIter.hasNext()) {
+            val fl = flareIter.next()
+            fl.life -= dt
+            if (fl.life <= 0f) flareIter.remove()
+        }
+
+        val cIter = shellCasings.iterator()
+        while (cIter.hasNext()) {
+            val c = cIter.next()
+            c.x += c.vx * dt
+            c.y += c.vy * dt
+            c.vx *= (1f - 5.5f * dt).coerceAtLeast(0f)
+            c.vy *= (1f - 5.5f * dt).coerceAtLeast(0f)
+            c.angle += c.spin * dt
+            c.spin *= (1f - 5f * dt).coerceAtLeast(0f)
+            c.life -= dt
+            if (c.life <= 0f) cIter.remove()
+        }
+
+        val fIter = floatingTexts.iterator()
+        while (fIter.hasNext()) {
+            val f = fIter.next()
+            f.y -= 44f * dt
+            f.life -= dt
+            if (f.life <= 0f) fIter.remove()
+        }
+
+        val sIter = smokePlumes.iterator()
+        while (sIter.hasNext()) {
+            val s = sIter.next()
+            s.x += s.vx * dt
+            s.y += s.vy * dt
+            s.radius += s.growRate * dt
+            s.life -= dt
+            if (s.life <= 0f) sIter.remove()
+        }
+        while (smokePlumes.size > adaptiveProfile.effectiveMaxSmokePlumes) smokePlumes.removeAt(0)
+
+        for (d in scorchDecals) {
+            if (d.emberLife > 0f) d.emberLife = max(0f, d.emberLife - dt)
+        }
+
+        // Drifting desert wind dust motes & ambient golden embers
+        for (a in ambientDust) {
+            a.nx += a.speedX * dt
+            a.ny += a.speedY * dt
+            if (a.nx < -0.05f) a.nx += 1.1f
+            if (a.nx > 1.05f) a.nx -= 1.1f
+            if (a.ny < -0.05f) a.ny += 1.1f
+            if (a.ny > 1.05f) a.ny -= 1.1f
+        }
+    }
+
+    private fun addFloatingText(x: Float, y: Float, text: String, colorType: Int) {
+        floatingTexts += FloatingText(x, y, text, 0.85f, 0.85f, colorType)
+        if (floatingTexts.size > 32) floatingTexts.removeAt(0)
+    }
+
+    private fun updateCamera(dt: Float) {
+        // Subtle look-ahead toward auto-locked target or movement flow
+        val lookDist = if (lockedEnemyId != null) 88f else 34f
+        val targetX = player.x + cos(player.aimAngle) * lookDist
+        val targetY = player.y + sin(player.aimAngle) * lookDist
+
+        val smooth = 1f - kotlin.math.exp(-7.5f * dt)
+        cameraX += (targetX - cameraX) * smooth
+        cameraY += (targetY - cameraY) * smooth
+
+        val halfW = (viewportWidth * 0.5f) / worldScale
+        val halfH = (viewportHeight * 0.5f) / worldScale
+        cameraX = if (halfW * 2f >= worldWidth) {
+            worldWidth * 0.5f
+        } else {
+            cameraX.coerceIn(halfW, worldWidth - halfW)
+        }
+        cameraY = if (halfH * 2f >= worldHeight) {
+            worldHeight * 0.5f
+        } else {
+            cameraY.coerceIn(halfH, worldHeight - halfH)
+        }
+    }
+
+    private fun addShake(amount: Float) {
+        val scaled = amount * graphicsPreset.shakeScale
+        shakeIntensity = min(24f, max(shakeIntensity, scaled))
+    }
+
+    private fun updateShake(dt: Float) {
+        if (shakeIntensity > 0.1f) {
+            shakeOffsetX = (rng.nextFloat() * 2f - 1f) * shakeIntensity
+            shakeOffsetY = (rng.nextFloat() * 2f - 1f) * shakeIntensity
+            shakeIntensity *= (1f - 9f * dt).coerceAtLeast(0f)
+        } else {
+            shakeIntensity = 0f
+            shakeOffsetX = 0f
+            shakeOffsetY = 0f
+        }
+    }
+
+    private fun resolveCircleObstacles(
+        cx: Float,
+        cy: Float,
+        radius: Float,
+        apply: (Float, Float) -> Unit
+    ) {
+        var rx = cx
+        var ry = cy
+        for (o in obstacles) {
+            val nearestX = rx.coerceIn(o.x, o.x + o.w)
+            val nearestY = ry.coerceIn(o.y, o.y + o.h)
+            val dx = rx - nearestX
+            val dy = ry - nearestY
+            val distSq = dx * dx + dy * dy
+            if (distSq < radius * radius) {
+                val dist = sqrt(distSq)
+                if (dist > 0.001f) {
+                    val push = radius - dist
+                    rx += (dx / dist) * push
+                    ry += (dy / dist) * push
+                } else {
+                    val left = abs(rx - o.x)
+                    val right = abs(o.x + o.w - rx)
+                    val top = abs(ry - o.y)
+                    val bottom = abs(o.y + o.h - ry)
+                    when (min(min(left, right), min(top, bottom))) {
+                        left -> rx = o.x - radius
+                        right -> rx = o.x + o.w + radius
+                        top -> ry = o.y - radius
+                        else -> ry = o.y + o.h + radius
+                    }
+                }
+            }
+        }
+        apply(rx, ry)
+    }
+
+    private fun lerpAngle(a: Float, b: Float, t: Float): Float {
+        if (!a.isFinite() || !b.isFinite() || !t.isFinite()) return 0f
+        var diff = ((b - a + PI) % (2.0 * PI)).toFloat() - PI.toFloat()
+        if (diff < -PI.toFloat()) diff += (2.0 * PI).toFloat()
+        return a + diff * t
+    }
+
+    fun buildHudSnapshot(): HudSnapshot {
+        val acc = if (shotsFired > 0) ((shotsHit.toFloat() / shotsFired) * 100f).toInt().coerceIn(0, 100) else 100
+        val blips = ArrayList<MinimapBlip>(enemies.size + pickups.size)
+        var activeBoss: EnemyEntity? = null
+        for (e in enemies) {
+            if (e.kind.isBoss) activeBoss = e
+            blips += MinimapBlip(
+                nx = e.x / worldWidth,
+                ny = e.y / worldHeight,
+                isBoss = e.kind.isBoss,
+                isPriorityTarget = e.isPriorityTarget
+            )
+        }
+        for (p in pickups) {
+            blips += MinimapBlip(
+                nx = p.x / worldWidth,
+                ny = p.y / worldHeight,
+                isPickup = true
+            )
+        }
+        val activeEnemyCount = enemies.size
+        val timeRemaining = (stageDurationSeconds - stageElapsedSeconds).coerceAtLeast(0f)
+        val waitingForNext = currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && enemies.isEmpty()
+        val nextWaveIn = if (currentWaveNumber < 4) {
+            (waveTriggerTimes[currentWaveNumber] - stageElapsedSeconds).coerceAtLeast(0f)
+        } else 0f
+        var futureWavesRemaining = 0
+        for (wIdx in currentWaveNumber.coerceAtLeast(0) until 4) {
+            futureWavesRemaining += waveEnemyCounts[wIdx]
+        }
+        val waveEnemiesLeft = (activeEnemyCount + enemiesToSpawnInWave).coerceAtLeast(0)
+        val stageEnemiesLeft = (waveEnemiesLeft + futureWavesRemaining).coerceAtLeast(0)
+        val totalStageQuota = waveEnemyCounts.sum()
+        val currentWaveCap = waveEnemyCounts[(currentWaveNumber - 1).coerceIn(0, 3)]
+
+        val mType = currentStage.missionType
+        val mTitle = mType.title
+        val (mPrompt, mProgText, mProgRatio) = when (mType) {
+            MissionType.ELIMINATION -> {
+                val def = kills.coerceAtMost(totalStageQuota)
+                Triple(
+                    "Eliminate all hostile forces across all 4 waves",
+                    "$def / $totalStageQuota ELIMINATED",
+                    (def.toFloat() / totalStageQuota.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                )
+            }
+            MissionType.HOLDOUT -> {
+                Triple(
+                    "Hold perimeter against rapid assaults with rationed supply",
+                    "W$currentWaveNumber/4 DEFENDED • $waveEnemiesLeft LEFT",
+                    (currentWaveNumber.toFloat() / 4f).coerceIn(0f, 1f)
+                )
+            }
+            MissionType.PRIORITY_TARGET -> {
+                val hvtLeft = (hvtTargetCount - hvtKills).coerceAtLeast(0)
+                Triple(
+                    "Eliminate $hvtTargetCount designated field commanders",
+                    "$hvtKills / $hvtTargetCount HVTs NEUTRALIZED ($hvtLeft REMAINING)",
+                    (hvtKills.toFloat() / hvtTargetCount.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                )
+            }
+            MissionType.SURVIVAL -> {
+                val timeRatio = (stageElapsedSeconds / stageDurationSeconds.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                val secsLeft = timeRemaining.toInt().coerceAtLeast(0)
+                val mm = (secsLeft / 60).toString().padStart(2, '0')
+                val ss = (secsLeft % 60).toString().padStart(2, '0')
+                Triple(
+                    "Withstand onslaught until extraction timer reaches 00:00",
+                    "$mm:$ss UNTIL EXTRACTION",
+                    timeRatio
+                )
+            }
+            MissionType.BOSS_HUNT -> {
+                if (activeBoss != null) {
+                    val bossHpPercent = ((activeBoss.hp / activeBoss.maxHp) * 100f).toInt().coerceIn(0, 100)
+                    Triple(
+                        "Defeat Level ${currentStage.bossLevel} Command Titan",
+                        "${activeBoss.kind.displayName} HP: $bossHpPercent%",
+                        (1f - activeBoss.hp / activeBoss.maxHp).coerceIn(0f, 1f)
+                    )
+                } else if (currentWaveNumber < 4) {
+                    Triple(
+                        "Defeat Level ${currentStage.bossLevel} Command Titan (Wave 4)",
+                        "TITAN DEPLOYMENT IN WAVE 4",
+                        (currentWaveNumber.toFloat() / 4f).coerceIn(0f, 1f)
+                    )
+                } else {
+                    Triple(
+                        "Eliminate remaining hostile battlegroup",
+                        "$stageEnemiesLeft HOSTILES REMAINING",
+                        ((totalStageQuota - stageEnemiesLeft).toFloat() / totalStageQuota.coerceAtLeast(1).toFloat()).coerceIn(0f, 1f)
+                    )
+                }
+            }
+        }
+
+        return HudSnapshot(
+            hp = player.hp,
+            maxHp = player.maxHp,
+            shield = player.shield,
+            maxShield = player.maxShield,
+            score = score,
+            bestScore = bestScore,
+            wave = currentWaveNumber,
+            enemiesRemaining = activeEnemyCount,
+            kills = kills,
+            combo = combo,
+            maxCombo = maxCombo,
+            comboProgress = (comboTimer / maxComboTime).coerceIn(0f, 1f),
+            weapon = player.weapon,
+            ammo = player.currentAmmo(),
+            maxAmmo = armoryState.effectiveMagSize(player.weapon),
+            isReloading = player.reloadTimer > 0f,
+            reloadProgress = if (player.reloadTimer > 0f) {
+                (1f - player.reloadTimer / armoryState.effectiveReloadTime(player.weapon)).coerceIn(0f, 1f)
+            } else 0f,
+            reloadRemainingSeconds = player.reloadTimer.coerceAtLeast(0f),
+            grenades = player.grenades,
+            dashReadyRatio = (1f - player.dashCooldown / armoryState.dashCooldownSeconds()).coerceIn(0f, 1f),
+            overchargeRatio = (player.overchargeTimer / 8.0f).coerceIn(0f, 1f),
+            accuracyPercent = acc,
+            hasTargetLock = lockedEnemyId != null,
+            chapterNumber = currentStage.chapterNumber,
+            chapterTitle = currentChapter.title,
+            stageNumber = currentStage.stageNumber,
+            stageName = currentStage.stageName,
+            stageLocation = currentStage.location,
+            stageBriefing = currentStage.storyBriefing,
+            chapterEndingTransmission = currentChapter.endingTransmission,
+            nextChapterHint = currentChapter.nextChapterHint,
+            mapThemeDisplayName = currentStage.mapTheme.displayName,
+            isBossStage = currentStage.isBossStage,
+            bossLevel = currentStage.bossLevel,
+            activeBossName = activeBoss?.let { currentStage.bossName.ifBlank { it.kind.displayName } },
+            activeBossLevel = activeBoss?.kind?.bossLevel ?: 0,
+            activeBossHpRatio = activeBoss?.let { (it.hp / it.maxHp).coerceIn(0f, 1f) } ?: 0f,
+            stageTotalEnemies = totalStageQuota,
+            stageDefeatedEnemies = kills.coerceAtMost(totalStageQuota),
+            currentWaveNumber = currentWaveNumber,
+            totalWaves = 4,
+            waveEnemiesEntered = waveSpawnedCount(currentWaveNumber),
+            waveEnemyCap = currentWaveCap,
+            waveEnemiesRemaining = waveEnemiesLeft,
+            stageEnemiesRemaining = stageEnemiesLeft,
+            stageElapsedSeconds = stageElapsedSeconds.coerceIn(0f, stageDurationSeconds),
+            stageTimeRemainingSeconds = timeRemaining,
+            stageDurationSeconds = stageDurationSeconds,
+            waitingForNextWave = waitingForNext,
+            nextWaveInSeconds = nextWaveIn,
+            failureReason = failureReason,
+            earnedStars = earnedStars,
+            hpPercentLeft = ((player.hp / player.maxHp) * 100f).toInt().coerceIn(0, 100),
+            isChapterFinale = currentStage.isChapterFinale,
+            hasNextStage = CampaignData.nextStage(currentStage) != null,
+            waveBannerText = waveBannerText,
+            waveBannerAlpha = (waveBannerTimer / 0.8f).coerceIn(0f, 1f),
+            isNewBest = isNewBest,
+            playerNormX = player.x / worldWidth,
+            playerNormY = player.y / worldHeight,
+            playerAimAngle = player.aimAngle,
+            minimapBlips = blips,
+            minimapFloors = mapFloorZones.map {
+                MinimapRect(
+                    nx = (it.x / worldWidth).coerceIn(0f, 1f),
+                    ny = (it.y / worldHeight).coerceIn(0f, 1f),
+                    nw = (it.w / worldWidth).coerceIn(0f, 1f),
+                    nh = (it.h / worldHeight).coerceIn(0f, 1f)
+                )
+            },
+            minimapLanes = mapLanes.map {
+                MinimapRect(
+                    nx = (it.x / worldWidth).coerceIn(0f, 1f),
+                    ny = (it.y / worldHeight).coerceIn(0f, 1f),
+                    nw = (it.w / worldWidth).coerceIn(0f, 1f),
+                    nh = (it.h / worldHeight).coerceIn(0f, 1f)
+                )
+            },
+            minimapObstacles = obstacles.asSequence()
+                .filter { !it.destructible && it.kind != ObstacleKind.SANDBAG }
+                .take(40)
+                .map {
+                    MinimapRect(
+                        nx = (it.x / worldWidth).coerceIn(0f, 1f),
+                        ny = (it.y / worldHeight).coerceIn(0f, 1f),
+                        nw = (it.w / worldWidth).coerceIn(0f, 1f),
+                        nh = (it.h / worldHeight).coerceIn(0f, 1f)
+                    )
+                }.toList(),
+            credits = armoryState.credits,
+            gems = armoryState.gems,
+            earnedCredits = earnedCredits,
+            earnedXp = earnedXp,
+            earnedGems = earnedGems,
+            playerLevel = armoryState.playerLevel,
+            levelsGained = runLevelsGained,
+            combatPower = armoryState.combatPower(),
+            earnedGearCount = earnedGearDrops.values.sum(),
+            reserveMedPacks = activeReserveMedPacks,
+            armorMitigationPercent = kotlin.math.round(armoryState.damageMitigation() * 100f).toInt(),
+            isPlayerDying = isPlayerDying,
+            isPlayerCelebrating = isPlayerCelebrating,
+            missionType = mType,
+            missionTitle = mTitle,
+            missionObjectivePrompt = mPrompt,
+            missionProgressText = mProgText,
+            missionProgressRatio = mProgRatio,
+            hvtKilledCount = hvtKills,
+            hvtTargetCount = hvtTargetCount,
+            hvtRemainingCount = (hvtTargetCount - hvtKills).coerceAtLeast(0),
+            stage1Exploration = stage1Exploration?.toHudSnapshot(worldWidth, worldHeight),
+            frameTick = frameTick
+        )
+    }
+}
