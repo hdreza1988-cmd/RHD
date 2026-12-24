@@ -1821,6 +1821,42 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.15.0",
+            versionCode = 32,
+            releaseDate = "2026-12-24",
+            publicSummary = "Introduced a redesigned top-down tactical operator exclusively in Chapter 1 — Stage 1.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Stage 1 Player Character Upgrade",
+                    description = "Upgraded the Stage 1 player character with layered charcoal, olive, and warm brown gear, a compact backpack, articulated movement, subtle fabric and pack motion, and desert-matched lighting and shadows while keeping Stages 2-150 and all gameplay unchanged."
+                )
+            ),
+            summary = "Added a layered pure 2D top-down tactical operator renderer and 4x supersampled cached sprite layers exclusively for Chapter 1 — Stage 1, with zero per-frame allocations, articulated IK arms, subtle secondary backpack/hem motion, desert-matched lighting, and preset scaling across LOW/MEDIUM/HIGH/ULTRA.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Player Character Visual Upgrade",
+                    description = "Added a layered pure 2D top-down tactical operator renderer and 4x supersampled cached sprite layers exclusively for Chapter 1 — Stage 1, with zero per-frame allocations, articulated IK arms, subtle secondary backpack/hem motion, desert-matched lighting, and preset scaling across LOW/MEDIUM/HIGH/ULTRA.",
+                    affectedFeatures = listOf("stage1_visuals", "player_character"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/test/java/com/example/Stage1PlayerVisualVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

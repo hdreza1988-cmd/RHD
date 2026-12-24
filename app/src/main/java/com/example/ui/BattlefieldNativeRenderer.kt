@@ -1131,7 +1131,11 @@ internal object BattlefieldNativeRenderer {
             c.restore()
         }
 
-        // Player (distinct purple coat, green crown, crisp laser sight)
+        // Player: Stage 1 uses upgraded layered tactical operator; Stages 2..150 remain untouched
+        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+            Stage1OperatorRenderer.drawOperatorPlayer(c, engine, engine.deathAnimProgress, preset)
+            return
+        }
         val p = engine.player
         strokePaint.color = 0x8AFBBF24.toInt()
         strokePaint.strokeWidth = 2.4f

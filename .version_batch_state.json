@@ -1,7 +1,7 @@
 {
-  "last_batch_fingerprint": "711b80524c4b8bebecd50db4d654ddc9740b19357c42883b274e8774e9a1004d",
-  "last_batch_id": null,
-  "last_version_code": 31,
-  "last_version_name": "1.14.0",
+  "last_batch_fingerprint": "17ce49deec5798531697424f460a1dc454488d947e26993c90cdf1ae0da2f643",
+  "last_batch_id": "stage1-player-visual-upgrade",
+  "last_version_code": 32,
+  "last_version_name": "1.15.0",
   "updated_at": "2026-12-24"
 }

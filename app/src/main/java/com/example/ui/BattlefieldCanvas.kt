@@ -125,7 +125,16 @@ private fun DrawScope.drawTopDownBattlefield(
         )
         drawAutoLockReticle(engine)
         drawEnemies(engine, graphicsPreset)
-        drawJokerPlayer(engine, engine.deathAnimProgress)
+        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+            Stage1OperatorRenderer.drawOperatorPlayer(
+                canvas = native,
+                engine = engine,
+                deathAnimProgress = engine.deathAnimProgress,
+                graphicsPreset = graphicsPreset
+            )
+        } else {
+            drawJokerPlayer(engine, engine.deathAnimProgress)
+        }
         drawBullets(engine, graphicsPreset)
         drawGrenades(engine)
         drawExplosions(engine, graphicsPreset)
