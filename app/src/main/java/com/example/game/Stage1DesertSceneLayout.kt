@@ -105,6 +105,21 @@ data class Stage1DustWisp(
     val alpha: Int
 )
 
+data class Stage1WindDustParticle(
+    val baseNx: Float,
+    val baseNy: Float,
+    val radiusPx: Float,
+    val streakLengthPx: Float,
+    val speedX: Float,
+    val speedY: Float,
+    val wobbleFreq: Float,
+    val wobbleAmp: Float,
+    val phase: Float,
+    val alpha: Int,
+    val isSunlitGlint: Boolean,
+    val minPreset: GraphicsPreset
+)
+
 data class Stage1WindWaveBand(
     val path: Path,
     val x: Float,
@@ -200,7 +215,8 @@ class Stage1DesertSceneLayout private constructor(
     val heatShimmerZones: List<Stage1HeatShimmerZone>,
     val cloudShadows: List<Stage1CloudShadow>,
     val lightPools: List<Stage1WarmLightPool>,
-    val dustWisps: List<Stage1DustWisp>
+    val dustWisps: List<Stage1DustWisp>,
+    val windDustParticles: List<Stage1WindDustParticle>
 ) {
     companion object {
         @Volatile
@@ -237,6 +253,7 @@ class Stage1DesertSceneLayout private constructor(
             val cloudShadows = mutableListOf<Stage1CloudShadow>()
             val lightPools = mutableListOf<Stage1WarmLightPool>()
             val wisps = mutableListOf<Stage1DustWisp>()
+            val windDustParticles = mutableListOf<Stage1WindDustParticle>()
 
             // 1. Large natural non-rectangular desert basins & compacted dirt washes
             // Anchor natural washes around roadways, flanks, and open sand basins without sharp seams
@@ -667,7 +684,7 @@ class Stage1DesertSceneLayout private constructor(
             cloudShadows += Stage1CloudShadow(0.36f, 0.72f, 580f, 330f, 16f, 6f, 36)
             cloudShadows += Stage1CloudShadow(0.10f, 0.88f, 410f, 240f, 20f, 7f, 28)
 
-            // 11. Subtle animated drifting desert dust wisps (screen-space fractional anchors)
+            // 11. Subtle animated drifting desert dust wisps & wind-driven sand/silt particles
             repeat(12) { idx ->
                 wisps += Stage1DustWisp(
                     baseX = ((idx * 0.157f) % 1.0f),
@@ -677,6 +694,37 @@ class Stage1DesertSceneLayout private constructor(
                     speed = 0.024f + (idx % 3) * 0.011f,
                     phase = idx * 1.15f,
                     alpha = 18 + (idx % 3) * 6
+                )
+            }
+
+            repeat(44) { idx ->
+                val tier = when {
+                    idx < 14 -> GraphicsPreset.MEDIUM
+                    idx < 28 -> GraphicsPreset.HIGH
+                    else -> GraphicsPreset.ULTRA
+                }
+                val speedX = 0.042f + (idx % 5) * 0.015f + (if (tier == GraphicsPreset.ULTRA) 0.010f else 0f)
+                val speedY = -speedX * 0.194f // Matches ~ -11 degree desert wind vector
+                val hasStreak = tier != GraphicsPreset.MEDIUM && (idx % 3 == 1)
+                val isGlint = tier != GraphicsPreset.MEDIUM && (idx % 4 == 0)
+                windDustParticles += Stage1WindDustParticle(
+                    baseNx = 0.05f + rng.nextFloat() * 0.96f,
+                    baseNy = 0.05f + rng.nextFloat() * 0.96f,
+                    radiusPx = if (isGlint) 1.5f + (idx % 3) * 0.3f else 1.15f + (idx % 4) * 0.28f,
+                    streakLengthPx = if (hasStreak) 18f + (idx % 4) * 5.5f else 0f,
+                    speedX = speedX,
+                    speedY = speedY,
+                    wobbleFreq = 0.75f + (idx % 4) * 0.22f,
+                    wobbleAmp = 0.008f + (idx % 3) * 0.004f,
+                    phase = idx * 0.83f,
+                    alpha = when (tier) {
+                        GraphicsPreset.LOW -> 0
+                        GraphicsPreset.MEDIUM -> 26 + (idx % 3) * 6
+                        GraphicsPreset.HIGH -> 32 + (idx % 4) * 7
+                        GraphicsPreset.ULTRA -> 36 + (idx % 4) * 7
+                    },
+                    isSunlitGlint = isGlint,
+                    minPreset = tier
                 )
             }
 
@@ -694,7 +742,8 @@ class Stage1DesertSceneLayout private constructor(
                 heatShimmerZones = heatZones,
                 cloudShadows = cloudShadows,
                 lightPools = lightPools,
-                dustWisps = wisps
+                dustWisps = wisps,
+                windDustParticles = windDustParticles
             )
         }
 

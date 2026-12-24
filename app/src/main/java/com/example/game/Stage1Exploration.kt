@@ -97,6 +97,23 @@ class Stage1FogGrid(
     }
 }
 
+data class Stage1Footprint(
+    val x: Float,
+    val y: Float,
+    val angle: Float,
+    val isLeft: Boolean,
+    var alpha: Float = 0.85f
+)
+
+data class Stage1DustPuff(
+    var x: Float,
+    var y: Float,
+    var vx: Float,
+    var vy: Float,
+    var radius: Float,
+    var alpha: Float = 0.75f
+)
+
 /**
  * Self-contained Stage 1 reconnaissance & fog-of-war state.
  * Never instantiated for Stages 2..150.
@@ -108,6 +125,11 @@ class Stage1ExplorationState private constructor(
 ) {
     val runDiscoveredIds: MutableSet<String> = linkedSetOf()
     val persistedDiscoveredIds: MutableSet<String> = initialPersistedIds.toMutableSet()
+    val footprints = mutableListOf<Stage1Footprint>()
+    val dustPuffs = mutableListOf<Stage1DustPuff>()
+    private var lastFootX = 0f
+    private var lastFootY = 0f
+    private var nextFootIsLeft = false
 
     var discoveryBannerText: String? = null
         private set
@@ -127,6 +149,48 @@ class Stage1ExplorationState private constructor(
             if (discoveryBannerTimer == 0f) discoveryBannerText = null
         }
         fogGrid.revealAround(playerX, playerY)
+
+        val fpIt = footprints.iterator()
+        while (fpIt.hasNext()) {
+            val fp = fpIt.next()
+            fp.alpha -= dt / 14.0f
+            if (fp.alpha <= 0f) fpIt.remove()
+        }
+        if (footprints.size > 50) footprints.removeAt(0)
+
+        val dpIt = dustPuffs.iterator()
+        while (dpIt.hasNext()) {
+            val dp = dpIt.next()
+            dp.x += dp.vx * dt
+            dp.y += dp.vy * dt
+            dp.alpha -= dt / 0.55f
+            if (dp.alpha <= 0f) dpIt.remove()
+        }
+        if (dustPuffs.size > 40) dustPuffs.removeAt(0)
+
+        val distMoved = hypot(playerX - lastFootX, playerY - lastFootY)
+        if (distMoved > 28f) {
+            val heading = kotlin.math.atan2(playerY - lastFootY, playerX - lastFootX)
+            val perp = heading + PI.toFloat() * 0.5f * (if (nextFootIsLeft) -1f else 1f)
+            val offsetDist = 8f
+            val fx = playerX + cos(perp) * offsetDist
+            val fy = playerY + sin(perp) * offsetDist
+            footprints.add(Stage1Footprint(fx, fy, heading, nextFootIsLeft, alpha = 0.85f))
+            nextFootIsLeft = !nextFootIsLeft
+            lastFootX = playerX
+            lastFootY = playerY
+
+            if (dustPuffs.size < 35) {
+                dustPuffs.add(Stage1DustPuff(
+                    x = playerX + (Math.random().toFloat() - 0.5f) * 12f,
+                    y = playerY + (Math.random().toFloat() - 0.5f) * 12f,
+                    vx = (Math.random().toFloat() - 0.5f) * 14f,
+                    vy = (Math.random().toFloat() - 0.5f) * 14f,
+                    radius = 4f + Math.random().toFloat() * 6f,
+                    alpha = 0.65f
+                ))
+            }
+        }
 
         val events = mutableListOf<Stage1DiscoveryEvent>()
         for (sector in sectors) {

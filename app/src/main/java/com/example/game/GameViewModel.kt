@@ -2789,10 +2789,7 @@ class GameViewModel(
     }
 
     fun onViewportChanged(widthPx: Float, heightPx: Float, density: Float) {
-        engine.viewportWidth = widthPx.coerceAtLeast(1f)
-        engine.viewportHeight = heightPx.coerceAtLeast(1f)
-        val baseScale = (heightPx / 720f).coerceIn(0.75f, 1.85f)
-        engine.worldScale = baseScale * (if (density > 3.2f) 1.0f else 1.04f)
+        engine.updateViewport(widthPx, heightPx, density)
     }
 
     fun updateMoveStick(x: Float, y: Float) {

@@ -62,7 +62,9 @@ internal fun DrawScope.drawJokerPlayer(engine: GameEngine, deathAnimProgress: Fl
     val visualScale = (p.radius / 20f).coerceAtLeast(1f)
 
     val effRange = engine.armoryState.effectiveRange(p.weapon)
-    val baseDeg = (p.aimAngle * 180f / PI).toFloat()
+    val bodyDeg = (p.bodyAngle * 180f / PI).toFloat()
+    val aimDeg = (p.aimAngle * 180f / PI).toFloat()
+    val weaponRotDelta = aimDeg - bodyDeg
 
     // 1. Tactical laser sight (fades cleanly on death)
     if (deathT < 0.35f) {
@@ -224,7 +226,7 @@ internal fun DrawScope.drawJokerPlayer(engine: GameEngine, deathAnimProgress: Fl
         val arcR = p.radius + 9f + (1f - hurtT) * 14f
         drawArc(
             color = TacticalCrimson.copy(alpha = hurtT * 0.85f),
-            startAngle = baseDeg + 110f,
+            startAngle = aimDeg + 110f,
             sweepAngle = 140f,
             useCenter = false,
             topLeft = Offset(cx - arcR, cy - arcR),
@@ -285,7 +287,7 @@ internal fun DrawScope.drawJokerPlayer(engine: GameEngine, deathAnimProgress: Fl
 
     withTransform({
         translate(left = cx, top = cy)
-        rotate(degrees = baseDeg + torsoTwist, pivot = Offset.Zero)
+        rotate(degrees = bodyDeg + torsoTwist, pivot = Offset.Zero)
         scale(scaleX = bodyScale, scaleY = bodyScale * shoulderBreath, pivot = Offset.Zero)
     }) {
         // Dynamic light bloom on shot
@@ -454,7 +456,7 @@ internal fun DrawScope.drawJokerPlayer(engine: GameEngine, deathAnimProgress: Fl
         val weaponDropRot = if (isDead) deathT * 38f else 0f
         withTransform({
             translate(left = gunX + weaponShiftX, top = 8.0f + weaponShiftY)
-            rotate(degrees = weaponDropRot, pivot = Offset.Zero)
+            rotate(degrees = weaponDropRot + weaponRotDelta, pivot = Offset.Zero)
         }) {
             drawWeaponSilhouette(p.weapon, p.overchargeTimer > 0f && !isDead)
         }

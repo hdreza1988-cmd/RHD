@@ -1687,6 +1687,109 @@ object VersionHistoryCatalog {
                     technicalNotes = "Pure 2D Canvas exploration upgrade isolated strictly to globalIndex == 0 with cached shaders/gradients, GraphicsPreset & AdaptivePerformanceProfile gating, and collision-clear prop placement."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.13.1",
+            versionCode = 28,
+            releaseDate = "2026-12-24",
+            publicSummary = "Adjusted the Chapter 1 Stage 1 overhead camera closer by 15% for clearer visibility of your soldier, desert terrain, and cover while keeping controls, minimap, and all other stages unchanged.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Camera Zoom Refinement",
+                    description = "Refined the Chapter 1 Stage 1 top-down camera scale (+15%) with smooth player following and clean map-edge framing while preserving HUD sizing, touch controls, minimap accuracy, and original camera scale across Stages 2 to 150."
+                )
+            ),
+            summary = "Applied a configurable 1.15f Stage 1-only camera zoom multiplier in pure 2D top-down Canvas via unified viewport scaling and bounds clamping while keeping Stages 2..150 at 1.0x, HUD/minimap/touch controls screen-aligned, and zero double-scaling.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Camera Zoom Adjustment (1.15x)",
+                    description = "Applied a configurable 1.15f Stage 1-only camera zoom multiplier in pure 2D top-down Canvas via unified viewport scaling and bounds clamping while keeping Stages 2..150 at 1.0x, HUD/minimap/touch controls screen-aligned, and zero double-scaling.",
+                    affectedFeatures = listOf("Stage 1 Camera Zoom", "Smooth Follow & Edge Clamping"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/game/GameViewModel.kt",
+                        "app/src/test/java/com/example/Pure2DConversionTest.kt",
+                        "app/src/test/java/com/example/Stage1VisualIsolationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Added GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f, stage1CameraZoomMultiplier, updateViewport, clampCameraToWorldBounds, and world/screen coordinate helpers scoped strictly to globalIndex == 0."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.13.2",
+            versionCode = 29,
+            releaseDate = "2026-12-24",
+            publicSummary = "Added subtle wind-driven desert dust particles and breeze wisps to Chapter 1 Stage 1, scaled smoothly across Low, Medium, High, and Ultra graphics presets.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Wind-Driven Desert Dust",
+                    description = "Added lightweight wind-driven sand motes and subtle breeze streaks across Chapter 1 Stage 1 that scale cleanly with your selected graphics preset and keep combat visibility sharp on all other stages unchanged."
+                )
+            ),
+            summary = "Enhanced Stage1DesertEnvironmentRenderer and Stage1DesertSceneLayout with zero-allocation wind-driven desert dust motes, sunlit dust glints, and wind streaks scaled cleanly across LOW, MEDIUM, HIGH, and ULTRA graphics presets and AdaptivePerformanceProfile.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Wind-Driven Dust Particles",
+                    description = "Enhanced Stage1DesertEnvironmentRenderer and Stage1DesertSceneLayout with zero-allocation wind-driven desert dust motes, sunlit dust glints, and wind streaks scaled cleanly across LOW, MEDIUM, HIGH, and ULTRA graphics presets and AdaptivePerformanceProfile.",
+                    affectedFeatures = listOf("Wind-Driven Desert Dust Particles", "Graphics Preset & Adaptive Scaling"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/Stage1DesertSceneLayout.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/test/java/com/example/Stage1VisualIsolationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Added Stage1WindDustParticle layout entries (44 particles) and windDustParticleCount/windDustWispCount/drawWindDrivenDustParticles with zero per-frame allocations."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.13.3",
+            versionCode = 30,
+            releaseDate = "2026-12-24",
+            publicSummary = "Upgraded Chapter 1 Stage 1 with high-quality 2D player movement visuals, including idle breathing, smooth walking/running animation, foot placement, smooth turning, sandy footprints, dust puffs, and a soft contact shadow.",
+            publicPreservedSummary = "Preserved Stages 2..150, campaign progression, combat, controls, collisions, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Player Movement Visuals",
+                    description = "Added idle breathing, smooth walking/running, foot placement, smooth turning, sandy footprints, dust puffs, and a soft contact shadow exclusively to Chapter 1 Stage 1."
+                )
+            ),
+            summary = "Upgraded Stage1ExplorationState, Stage1DesertEnvironmentRenderer, and PlayerRenderer with smooth body turning, idle breathing, walking/running animation, sandy footprints with natural fading, dust puffs, and soft contact shadow for Chapter 1 Stage 1.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Player Movement Visuals & Footprints",
+                    description = "Upgraded Stage1ExplorationState, Stage1DesertEnvironmentRenderer, and PlayerRenderer with smooth body turning, idle breathing, walking/running animation, sandy footprints with natural fading, dust puffs, and soft contact shadow for Chapter 1 Stage 1.",
+                    affectedFeatures = listOf("Stage 1 Player Movement Visuals", "Footprints & Dust Puffs"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/Stage1Exploration.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/PlayerRenderer.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Added Stage1Footprint and Stage1DustPuff tracking in Stage1ExplorationState, rendered footprints and dust puffs in Stage1DesertEnvironmentRenderer, and split bodyAngle / aimAngle rotation in PlayerRenderer."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -407,6 +407,31 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             drawDesertDecorItem(c, item, tex, engine.worldTime, preset)
         }
 
+        val s1Exp = engine.stage1Exploration
+        if (s1Exp != null) {
+            val fps = s1Exp.footprints
+            fillPaint.style = Paint.Style.FILL
+            for (i in fps.indices) {
+                val fp = fps[i]
+                if (fp.x + 20f < viewL || fp.x - 20f > viewR || fp.y + 20f < viewT || fp.y - 20f > viewB) continue
+                fillPaint.color = ((fp.alpha * 135f).toInt().coerceIn(0, 135) shl 24) or 0x003D2818
+                c.save()
+                c.translate(fp.x, fp.y)
+                c.rotate(fp.angle * 180f / PI.toFloat())
+                rect.set(-4.5f, -2.2f, 4.5f, 2.2f)
+                c.drawRoundRect(rect, 1.5f, 1.5f, fillPaint)
+                c.restore()
+            }
+
+            val dps = s1Exp.dustPuffs
+            for (i in dps.indices) {
+                val dp = dps[i]
+                if (dp.x + 30f < viewL || dp.x - 30f > viewR || dp.y + 30f < viewT || dp.y - 30f > viewB) continue
+                fillPaint.color = ((dp.alpha * 95f).toInt().coerceIn(0, 95) shl 24) or 0x00D6C4A2
+                c.drawCircle(dp.x, dp.y, dp.radius, fillPaint)
+            }
+        }
+
         val stories = layout.storyProps
         for (i in stories.indices) {
             val sp = stories[i]
@@ -1477,6 +1502,103 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         return true
     }
 
+    internal fun windDustWispCount(
+        preset: GraphicsPreset,
+        adaptive: com.example.game.AdaptivePerformanceProfile
+    ): Int {
+        if (preset == GraphicsPreset.LOW || !adaptive.allowAmbientDust) return 0
+        val baseCount = when (preset) {
+            GraphicsPreset.LOW -> 0
+            GraphicsPreset.MEDIUM -> 5
+            GraphicsPreset.HIGH -> 9
+            GraphicsPreset.ULTRA -> 12
+        }
+        return (baseCount * adaptive.ambientDustMultiplier).toInt().coerceIn(0, 12)
+    }
+
+    internal fun windDustParticleCount(
+        preset: GraphicsPreset,
+        adaptive: com.example.game.AdaptivePerformanceProfile
+    ): Int {
+        if (preset == GraphicsPreset.LOW || !adaptive.allowAmbientDust) return 0
+        val baseCount = when (preset) {
+            GraphicsPreset.LOW -> 0
+            GraphicsPreset.MEDIUM -> 14
+            GraphicsPreset.HIGH -> 28
+            GraphicsPreset.ULTRA -> 44
+        }
+        return (baseCount * adaptive.ambientDustMultiplier).toInt().coerceIn(0, 44)
+    }
+
+    private fun positiveMod(value: Float, mod: Float): Float {
+        val rem = value % mod
+        return if (rem < 0f) rem + mod else rem
+    }
+
+    private fun drawWindDrivenDustParticles(
+        c: Canvas,
+        cw: Float,
+        ch: Float,
+        layout: Stage1DesertSceneLayout,
+        worldTime: Float,
+        preset: GraphicsPreset,
+        adaptive: com.example.game.AdaptivePerformanceProfile,
+        count: Int
+    ) {
+        val particles = layout.windDustParticles
+        val limit = min(count, particles.size)
+        if (limit <= 0) return
+
+        val rank = presetRank(preset)
+        val uiScale = (ch / 720f).coerceIn(0.8f, 1.6f)
+        val windDirX = 0.9816f // cos(-11 deg)
+        val windDirY = -0.1908f // sin(-11 deg)
+        val bloomScale = adaptive.bloomScale.coerceIn(0.4f, 1.2f)
+        val prevCap = strokePaint.strokeCap
+        strokePaint.strokeCap = Paint.Cap.ROUND
+
+        for (i in 0 until limit) {
+            val p = particles[i]
+            val nx = positiveMod(p.baseNx + worldTime * p.speedX, 1.08f) - 0.04f
+            val ny = positiveMod(
+                p.baseNy + worldTime * p.speedY + sin(worldTime * p.wobbleFreq + p.phase) * p.wobbleAmp,
+                1.08f
+            ) - 0.04f
+            val px = nx * cw
+            val py = ny * ch
+            val r = p.radiusPx * uiScale
+            val alpha = p.alpha
+
+            if (rank >= 2 && p.streakLengthPx > 0f) {
+                val streakLen = p.streakLengthPx * uiScale
+                val streakAlpha = (alpha * 0.56f).toInt().coerceIn(8, 36)
+                strokePaint.color = (streakAlpha shl 24) or 0x00F6DFB8
+                strokePaint.strokeWidth = (1.15f + (i % 2) * 0.25f) * uiScale
+                c.drawLine(
+                    px - windDirX * streakLen,
+                    py - windDirY * streakLen,
+                    px,
+                    py,
+                    strokePaint
+                )
+            }
+
+            if (rank >= 2 && p.isSunlitGlint) {
+                val haloAlpha = (alpha * 0.34f * bloomScale).toInt().coerceIn(6, 26)
+                fillPaint.color = (haloAlpha shl 24) or 0x00FDE6B8
+                c.drawCircle(px, py, r * 2.25f, fillPaint)
+
+                fillPaint.color = (alpha shl 24) or 0x00FFF1D0
+                c.drawCircle(px, py, r, fillPaint)
+            } else {
+                fillPaint.color = (alpha shl 24) or 0x00F4D7A8
+                c.drawCircle(px, py, r, fillPaint)
+            }
+        }
+
+        strokePaint.strokeCap = prevCap
+    }
+
     override fun drawScreenAtmosphereLayer(
         c: Canvas,
         cw: Float,
@@ -1485,32 +1607,48 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         preset: GraphicsPreset
     ) {
         val adaptive = engine.adaptiveProfile
-        val maxRank = effectiveMaxRank(preset, engine)
+        val wispLimit = windDustWispCount(preset, adaptive)
+        val particleLimit = windDustParticleCount(preset, adaptive)
 
-        // Subtle animated drifting desert dust wisps across upper atmosphere (zero heap allocations)
-        if (maxRank >= 2 && adaptive.allowAmbientDust) {
+        if (wispLimit > 0 || particleLimit > 0) {
             val layout = Stage1DesertSceneLayout.getOrBuild(engine)
-            val wisps = layout.dustWisps
             val t = engine.worldTime
-            for (i in wisps.indices) {
-                val wisp = wisps[i]
-                val nx = ((wisp.baseX + t * wisp.speed) % 1.24f) - 0.12f
-                val ny = wisp.baseY + sin(t * 0.6f + wisp.phase) * 0.02f
-                val wx = nx * cw
-                val wy = ny * ch
-                shaderMatrix.reset()
-                shaderMatrix.setScale(wisp.length, wisp.thickness)
-                dustWispGradient.setLocalMatrix(shaderMatrix)
-                gradPaint.shader = dustWispGradient
-                gradPaint.alpha = wisp.alpha
-                c.save()
-                c.translate(wx, wy)
-                c.rotate(-11f)
-                c.drawOval(-wisp.length * 0.5f, -wisp.thickness * 0.5f, wisp.length * 0.5f, wisp.thickness * 0.5f, gradPaint)
-                c.restore()
+
+            // 1. Broad soft drifting desert silt wisps (preset-gated: LOW=0, MED=5, HIGH=9, ULTRA=12)
+            if (wispLimit > 0) {
+                val wisps = layout.dustWisps
+                val count = min(wispLimit, wisps.size)
+                val alphaScale = when (preset) {
+                    GraphicsPreset.LOW -> 0f
+                    GraphicsPreset.MEDIUM -> 0.68f
+                    GraphicsPreset.HIGH -> 0.88f
+                    GraphicsPreset.ULTRA -> 1.0f
+                }
+                for (i in 0 until count) {
+                    val wisp = wisps[i]
+                    val nx = positiveMod(wisp.baseX + t * wisp.speed, 1.24f) - 0.12f
+                    val ny = wisp.baseY + sin(t * 0.6f + wisp.phase) * 0.02f
+                    val wx = nx * cw
+                    val wy = ny * ch
+                    shaderMatrix.reset()
+                    shaderMatrix.setScale(wisp.length, wisp.thickness)
+                    dustWispGradient.setLocalMatrix(shaderMatrix)
+                    gradPaint.shader = dustWispGradient
+                    gradPaint.alpha = (wisp.alpha * alphaScale).toInt().coerceIn(0, 255)
+                    c.save()
+                    c.translate(wx, wy)
+                    c.rotate(-11f)
+                    c.drawOval(-wisp.length * 0.5f, -wisp.thickness * 0.5f, wisp.length * 0.5f, wisp.thickness * 0.5f, gradPaint)
+                    c.restore()
+                }
+                gradPaint.alpha = 255
+                gradPaint.shader = null
             }
-            gradPaint.alpha = 255
-            gradPaint.shader = null
+
+            // 2. Subtle lightweight wind-driven desert dust particles & gusts (LOW=0, MED=14, HIGH=28, ULTRA=44)
+            if (particleLimit > 0) {
+                drawWindDrivenDustParticles(c, cw, ch, layout, t, preset, adaptive, particleLimit)
+            }
         }
 
         if (preset != GraphicsPreset.LOW) {

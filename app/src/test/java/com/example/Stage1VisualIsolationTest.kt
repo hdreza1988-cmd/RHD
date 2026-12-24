@@ -141,12 +141,33 @@ class Stage1VisualIsolationTest {
             }
         }
 
-        // Verify decorative detail density scales cleanly across GraphicsPreset
+        // Verify decorative detail density & wind-driven dust particles scale cleanly across GraphicsPreset
         val lowDecor = layout.decorItems.count { it.minPreset == GraphicsPreset.LOW }
         val medDecor = layout.decorItems.count { it.minPreset.ordinal <= GraphicsPreset.MEDIUM.ordinal }
         val ultraDecor = layout.decorItems.size
         assertTrue("MEDIUM must render more Stage 1 detail than LOW ($medDecor vs $lowDecor)", medDecor > lowDecor)
         assertTrue("ULTRA must render more Stage 1 detail than MEDIUM ($ultraDecor vs $medDecor)", ultraDecor > medDecor)
+
+        assertEquals(44, layout.windDustParticles.size)
+        val fullLow = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.LOW, true, 0)
+        val fullMed = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.MEDIUM, true, 0)
+        val fullHigh = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.HIGH, true, 0)
+        val fullUltra = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.ULTRA, true, 0)
+        assertEquals(0, Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.LOW, fullLow))
+        assertEquals(0, Stage1DesertEnvironmentRenderer.windDustWispCount(GraphicsPreset.LOW, fullLow))
+        assertEquals(14, Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.MEDIUM, fullMed))
+        assertEquals(5, Stage1DesertEnvironmentRenderer.windDustWispCount(GraphicsPreset.MEDIUM, fullMed))
+        assertEquals(28, Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.HIGH, fullHigh))
+        assertEquals(9, Stage1DesertEnvironmentRenderer.windDustWispCount(GraphicsPreset.HIGH, fullHigh))
+        assertEquals(44, Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.ULTRA, fullUltra))
+        assertEquals(12, Stage1DesertEnvironmentRenderer.windDustWispCount(GraphicsPreset.ULTRA, fullUltra))
+
+        val trimmedHigh = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.HIGH, true, 1)
+        val heavyTrimUltra = com.example.game.AdaptivePerformanceProfile.forPresetAndTier(GraphicsPreset.ULTRA, true, 3)
+        assertTrue(
+            Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.HIGH, trimmedHigh) < 28
+        )
+        assertEquals(0, Stage1DesertEnvironmentRenderer.windDustParticleCount(GraphicsPreset.ULTRA, heavyTrimUltra))
     }
 
     @Test
@@ -168,21 +189,37 @@ class Stage1VisualIsolationTest {
         val textures = BattlefieldTextureCache.getOrLoad(context)
 
         val eng1 = GameEngine().apply {
-            viewportWidth = 1280f
-            viewportHeight = 720f
+            updateViewport(1280f, 720f, 2.0f)
             startStage(CampaignData.getStage(0), Difficulty.VETERAN)
         }
         val eng2 = GameEngine().apply {
-            viewportWidth = 1280f
-            viewportHeight = 720f
+            updateViewport(1280f, 720f, 2.0f)
             startStage(CampaignData.getStage(1), Difficulty.VETERAN)
         }
 
+        // Confirm Stage 1 uses 1.15f configurable zoom while Stages 2..150 retain baseline scale
+        assertEquals(1.04f * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, eng1.worldScale, 0.001f)
+        assertEquals(1.04f, eng2.worldScale, 0.001f)
+        val probeEngine = GameEngine().apply { updateViewport(1280f, 720f, 2.0f) }
+        probeEngine.stage1CameraZoomMultiplier = 1.25f
+        for (idx in 1 until CampaignData.TOTAL_STAGES) {
+            probeEngine.startStage(CampaignData.getStage(idx), Difficulty.VETERAN)
+            assertEquals("Stage index=$idx must ignore Stage 1 zoom multiplier", 1.04f, probeEngine.worldScale, 0.001f)
+        }
+        probeEngine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+        assertEquals(1.04f * 1.25f, probeEngine.worldScale, 0.001f)
+
         val bmp1 = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val bmp2 = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val bmpBeforeZoom = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val c1 = Canvas(bmp1)
         val c2 = Canvas(bmp2)
+        val cBefore = Canvas(bmpBeforeZoom)
 
+        // Render Stage 1 before (1.0f) vs after (1.15f) comparison at 1280x720
+        eng1.stage1CameraZoomMultiplier = 1.0f
+        BattlefieldNativeRenderer.renderVerificationFrame(cBefore, 1280, 720, eng1, textures, GraphicsPreset.HIGH)
+        eng1.stage1CameraZoomMultiplier = GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM
         BattlefieldNativeRenderer.renderVerificationFrame(c1, 1280, 720, eng1, textures, GraphicsPreset.HIGH)
         BattlefieldNativeRenderer.renderVerificationFrame(c2, 1280, 720, eng2, textures, GraphicsPreset.HIGH)
 
@@ -202,14 +239,38 @@ class Stage1VisualIsolationTest {
             diffSamples > 150
         )
 
+        var zoomDiffSamples = 0
+        for (y in 40 until 680 step 24) {
+            for (x in 40 until 1240 step 24) {
+                val pBefore = bmpBeforeZoom.getPixel(x, y)
+                val pAfter = bmp1.getPixel(x, y)
+                val delta = abs(((pBefore shr 16) and 0xFF) - ((pAfter shr 16) and 0xFF)) +
+                    abs(((pBefore shr 8) and 0xFF) - ((pAfter shr 8) and 0xFF)) +
+                    abs((pBefore and 0xFF) - (pAfter and 0xFF))
+                if (delta > 16) zoomDiffSamples++
+            }
+        }
+        assertTrue(
+            "Stage 1 1.15f zoom must noticeably rescale world viewport vs 1.0f (zoomDiffSamples=$zoomDiffSamples)",
+            zoomDiffSamples > 200
+        )
+
         val previewDir = java.io.File("build/reports/stage1_preview").apply { mkdirs() }
+        java.io.File(previewDir, "stage1_before_zoom_1_00.png").outputStream().use {
+            bmpBeforeZoom.compress(Bitmap.CompressFormat.PNG, 95, it)
+        }
+        java.io.File(previewDir, "stage1_after_zoom_1_15.png").outputStream().use {
+            bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+        }
         for (preset in GraphicsPreset.entries) {
+            eng1.applyGraphicsPreset(preset)
             BattlefieldNativeRenderer.renderVerificationFrame(c1, 1280, 720, eng1, textures, preset)
             assertTrue(bmp1.getPixel(640, 360) != 0)
             java.io.File(previewDir, "stage1_${preset.name.lowercase()}.png").outputStream().use {
                 bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
             }
         }
+        eng1.applyGraphicsPreset(GraphicsPreset.HIGH)
 
         val sectors = eng1.stage1Exploration!!.sectors
         val fileMap = mapOf(
@@ -231,6 +292,7 @@ class Stage1VisualIsolationTest {
             }
         }
 
+        bmpBeforeZoom.recycle()
         bmp1.recycle()
         bmp2.recycle()
     }

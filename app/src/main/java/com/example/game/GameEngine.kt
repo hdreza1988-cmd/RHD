@@ -12,6 +12,10 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 class GameEngine {
+    companion object {
+        const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f
+    }
+
     val worldWidth = MapBuilder.WORLD_WIDTH
     val worldHeight = MapBuilder.WORLD_HEIGHT
 
@@ -122,7 +126,42 @@ class GameEngine {
         private set
     var viewportWidth: Float = 1280f
     var viewportHeight: Float = 720f
-    var worldScale: Float = 1.0f
+    var viewportDensity: Float = 2.0f
+        private set
+
+    /**
+     * Unzoomed viewport-derived baseline scale shared across all stages.
+     */
+    var baseWorldScale: Float = 1.0f
+        private set
+
+    /**
+     * Configurable Stage 1-only camera zoom multiplier (default 1.15f).
+     * Applied exclusively when [currentStage.globalIndex] == 0.
+     */
+    var stage1CameraZoomMultiplier: Float = DEFAULT_STAGE1_CAMERA_ZOOM
+        set(value) {
+            field = value.coerceIn(0.75f, 2.0f)
+            applyEffectiveWorldScale()
+            clampCameraToWorldBounds()
+        }
+
+    private var appliedStageZoomMultiplier: Float = 1.0f
+    private var _worldScale: Float = stageCameraZoomMultiplier(currentStage)
+
+    /**
+     * Authoritative world-to-screen Canvas rendering scale.
+     * External direct writes replace [baseWorldScale] cleanly so the Stage 1
+     * multiplier is never double-applied.
+     */
+    var worldScale: Float
+        get() = _worldScale
+        set(value) {
+            val clamped = value.coerceAtLeast(0.1f)
+            _worldScale = clamped
+            baseWorldScale = clamped
+            appliedStageZoomMultiplier = 1.0f
+        }
 
     var shakeIntensity: Float = 0f
         private set
@@ -383,11 +422,47 @@ class GameEngine {
         startStage(currentStage, selectedDifficulty)
     }
 
+    fun stageCameraZoomMultiplier(stage: StageSpec = currentStage): Float =
+        if (stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1) {
+            stage1CameraZoomMultiplier
+        } else {
+            1.0f
+        }
+
+    fun updateViewport(widthPx: Float, heightPx: Float, density: Float) {
+        viewportWidth = widthPx.coerceAtLeast(1f)
+        viewportHeight = heightPx.coerceAtLeast(1f)
+        viewportDensity = density.coerceAtLeast(0.5f)
+        val refScale = (viewportHeight / 720f).coerceIn(0.75f, 1.85f)
+        baseWorldScale = refScale * (if (viewportDensity > 3.2f) 1.0f else 1.04f)
+        applyEffectiveWorldScale()
+        clampCameraToWorldBounds()
+    }
+
+    private fun applyEffectiveWorldScale() {
+        val targetZoom = stageCameraZoomMultiplier(currentStage)
+        appliedStageZoomMultiplier = targetZoom
+        _worldScale = (baseWorldScale.coerceAtLeast(0.1f) * targetZoom).coerceAtLeast(0.1f)
+    }
+
+    fun worldToScreenX(worldX: Float, camX: Float = cameraX): Float =
+        (worldX - camX) * worldScale + viewportWidth * 0.5f
+
+    fun worldToScreenY(worldY: Float, camY: Float = cameraY): Float =
+        (worldY - camY) * worldScale + viewportHeight * 0.5f
+
+    fun screenToWorldX(screenX: Float, camX: Float = cameraX): Float =
+        camX + (screenX - viewportWidth * 0.5f) / worldScale.coerceAtLeast(0.1f)
+
+    fun screenToWorldY(screenY: Float, camY: Float = cameraY): Float =
+        camY + (screenY - viewportHeight * 0.5f) / worldScale.coerceAtLeast(0.1f)
+
     fun startStage(stage: StageSpec, selectedDifficulty: Difficulty, isFirstClear: Boolean = true) {
         difficulty = selectedDifficulty
         currentStage = stage
         currentChapter = CampaignData.getChapter(stage.chapterIndex)
         isFirstClearRun = isFirstClear
+        applyEffectiveWorldScale()
 
         activeMap = MapBuilder.buildMap(stage)
         groundPatches = activeMap.groundPatches
@@ -487,6 +562,7 @@ class GameEngine {
         worldTime = 0f
         cameraX = player.x
         cameraY = player.y
+        clampCameraToWorldBounds()
         shakeIntensity = 0f
         shakeOffsetX = 0f
         shakeOffsetY = 0f
@@ -759,6 +835,7 @@ class GameEngine {
             val camSmooth = 1f - kotlin.math.exp(-6.5f * dt)
             cameraX += (player.x - cameraX) * camSmooth
             cameraY += (player.y - cameraY) * camSmooth
+            clampCameraToWorldBounds()
             damageVignette = max(0.58f, damageVignette - dt * 0.45f)
             if (deathSequenceTimer >= deathSequenceDuration) {
                 isPlayerDying = false
@@ -778,6 +855,7 @@ class GameEngine {
             val camSmooth = 1f - kotlin.math.exp(-5.8f * dt)
             cameraX += (player.x - cameraX) * camSmooth
             cameraY += (player.y - cameraY) * camSmooth
+            clampCameraToWorldBounds()
             damageVignette = max(0f, damageVignette - dt * 2.5f)
             explosionLightFlash = max(0f, explosionLightFlash - dt * 2.2f)
 
@@ -2724,9 +2802,13 @@ class GameEngine {
         val smooth = 1f - kotlin.math.exp(-7.5f * dt)
         cameraX += (targetX - cameraX) * smooth
         cameraY += (targetY - cameraY) * smooth
+        clampCameraToWorldBounds()
+    }
 
-        val halfW = (viewportWidth * 0.5f) / worldScale
-        val halfH = (viewportHeight * 0.5f) / worldScale
+    private fun clampCameraToWorldBounds() {
+        val effScale = worldScale.coerceAtLeast(0.1f)
+        val halfW = (viewportWidth * 0.5f) / effScale
+        val halfH = (viewportHeight * 0.5f) / effScale
         cameraX = if (halfW * 2f >= worldWidth) {
             worldWidth * 0.5f
         } else {

@@ -215,14 +215,32 @@ class Pure2DConversionTest {
         val viewports = listOf(
             Triple(1280f, 720f, 2.0f),
             Triple(2400f, 1080f, 3.5f),
-            Triple(800f, 480f, 1.5f)
+            Triple(800f, 480f, 1.5f),
+            Triple(2560f, 1600f, 2.0f),
+            Triple(1080f, 2400f, 3.0f)
         )
         for ((w, h, density) in viewports) {
-            engine.viewportWidth = w
-            engine.viewportHeight = h
-            val baseScale = (h / 720f).coerceIn(0.75f, 1.85f)
-            engine.worldScale = baseScale * (if (density > 3.2f) 1.0f else 1.04f)
+            engine.updateViewport(w, h, density)
+            val expectedBase = (h / 720f).coerceIn(0.75f, 1.85f) * (if (density > 3.2f) 1.0f else 1.04f)
+
+            // Stage 1 uses configurable 1.15f zoom multiplier without double-applying
             engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+            assertEquals(GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.stageCameraZoomMultiplier(), 0.0001f)
+            assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
+
+            // Re-applying updateViewport & restarting Stage 1 must never double-multiply 1.15f
+            engine.updateViewport(w, h, density)
+            engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+            assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
+
+            // Stages 2..150 must keep base scale (1.0f multiplier)
+            engine.startStage(CampaignData.getStage(1), Difficulty.VETERAN)
+            assertEquals(1.0f, engine.stageCameraZoomMultiplier(), 0.0001f)
+            assertEquals(expectedBase, engine.worldScale, 0.001f)
+
+            // Switch back to Stage 1 and test 4-corner clamping + world/screen round-trip
+            engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+            assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
 
             val halfW = (w * 0.5f) / engine.worldScale
             val halfH = (h * 0.5f) / engine.worldScale
@@ -250,7 +268,42 @@ class Pure2DConversionTest {
                     engine.cameraY in (minCamY - 0.01f)..(maxCamY + 0.01f)
                 )
             }
+
+            // Verify screen<->world coordinate round-trip & normalized minimap coords under 1.15f zoom
+            val sx = engine.worldToScreenX(engine.player.x)
+            val sy = engine.worldToScreenY(engine.player.y)
+            assertEquals(engine.player.x, engine.screenToWorldX(sx), 0.1f)
+            assertEquals(engine.player.y, engine.screenToWorldY(sy), 0.1f)
+
+            val snap = engine.buildHudSnapshot()
+            assertEquals(engine.player.x / engine.worldWidth, snap.playerNormX, 0.0001f)
+            assertEquals(engine.player.y / engine.worldHeight, snap.playerNormY, 0.0001f)
         }
+    }
+
+    @Test
+    fun `Stage 1 camera smooth follow has zero jitter and touch movement remains accurate`() {
+        val engine = GameEngine()
+        engine.updateViewport(1280f, 720f, 2.0f)
+        engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+
+        val startX = engine.player.x
+        val startCameraX = engine.cameraX
+        engine.moveInputX = 1f
+        engine.moveInputY = 0f
+
+        var previousStepDelta = Float.MAX_VALUE
+        repeat(20) { stepIdx ->
+            val prevCamX = engine.cameraX
+            engine.step(1f / 60f)
+            val stepDelta = engine.cameraX - prevCamX
+            if (stepIdx > 2) {
+                assertTrue("Camera should move smoothly forward without reversing jitter (stepDelta=$stepDelta)", stepDelta >= -0.05f)
+            }
+            previousStepDelta = stepDelta
+        }
+        assertTrue("Touch stick movement must advance player right cleanly", engine.player.x > startX + 20f)
+        assertTrue("Camera must smoothly follow zoomed Stage 1 player", engine.cameraX > startCameraX + 10f)
     }
 
     @Test
