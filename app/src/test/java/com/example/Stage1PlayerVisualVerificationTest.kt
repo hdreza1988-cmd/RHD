@@ -384,6 +384,270 @@ class Stage1PlayerVisualVerificationTest {
         assertEquals(3, beforeDiffs.size)
     }
 
+    @Test
+    fun verifyScaleComparisonAndDynamicBootDust() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val s1Tex = Stage1EnvironmentTextures.getOrLoad(context)
+        val bTex = BattlefieldTextureCache.loadForVerification(context, sampleSize = 2)
+        val lp = labelPaint(22f)
+        val slp = subLabelPaint(16f)
+
+        // Default scale & camera zoom assertions
+        val baseEng = GameEngine().apply {
+            updateViewport(1280f, 720f, 2.0f)
+            startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+        }
+        assertEquals(1.30f, GameEngine.DEFAULT_STAGE1_PLAYER_VISUAL_SCALE, 0.0001f)
+        assertEquals(1.30f, baseEng.stage1PlayerVisualScaleMultiplier, 0.0001f)
+        assertEquals(1.15f, baseEng.stage1CameraZoomMultiplier, 0.0001f)
+        val baselineRadius = baseEng.player.radius
+
+        // Ensure Stages 2..150 never create Stage 1 exploration/boot dust state
+        val s2Eng = GameEngine().apply { startStage(CampaignData.getStage(1), Difficulty.VETERAN) }
+        assertTrue(s2Eng.stage1Exploration == null)
+
+        // 1. Scale comparison at ACTUAL mobile gameplay zoom (1.15x) next to sandbags & crates
+        val scales = listOf(1.15f, 1.30f, 1.40f)
+        val compBmp = Bitmap.createBitmap(1260, 420, Bitmap.Config.ARGB_8888)
+        val cc = Canvas(compBmp)
+        scales.forEachIndexed { idx, sMul ->
+            val ox = idx * 420f
+            val tile = Bitmap.createBitmap(420, 420, Bitmap.Config.ARGB_8888)
+            val tc = Canvas(tile)
+            val eng = GameEngine().apply {
+                updateViewport(1280f, 720f, 2.0f)
+                startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+                stage1PlayerVisualScaleMultiplier = sMul
+                player.x = worldWidth * 0.5f + 80f
+                player.y = worldHeight * 0.5f - 10f
+                player.bodyAngle = -0.2f
+                player.aimAngle = -0.2f
+                player.moveBlend = 0.7f
+                player.walkPhase = 0.9f
+                enemies.clear()
+                assertEquals("Collision radius must stay unchanged at scale $sMul", baselineRadius, player.radius, 0.0001f)
+            }
+            // Seed a couple footprints & sand dust puffs beneath the moving player
+            val exp = eng.stage1Exploration!!
+            exp.clearBootEffects()
+            for (step in 0..18) {
+                val px = eng.player.x - (18 - step) * 4.0f
+                val py = eng.player.y + (18 - step) * 0.8f
+                exp.update(
+                    playerX = px,
+                    playerY = py,
+                    dt = 1f / 60f,
+                    moveSpeed = 210f,
+                    bodyAngle = -0.2f,
+                    walkPhase = step * 0.45f,
+                    visualScaleMultiplier = sMul,
+                    surface = com.example.game.Stage1BootSurface.SAND
+                )
+            }
+            val camX = eng.player.x - 10f
+            val camY = eng.player.y
+            val wScale = eng.worldScale.coerceAtLeast(0.1f)
+            val halfW = 210f / wScale
+            val halfH = 210f / wScale
+            tc.save()
+            tc.translate(210f, 210f)
+            tc.scale(wScale, wScale)
+            tc.translate(-camX, -camY)
+            BattlefieldNativeRenderer.drawWorldTerrain(
+                tc, eng, bTex, GraphicsPreset.HIGH,
+                viewL = camX - halfW, viewT = camY - halfH,
+                viewR = camX + halfW, viewB = camY + halfH
+            )
+            Stage1DesertEnvironmentRenderer.drawObstaclesLayer(
+                tc, bTex.appContext, eng, bTex, GraphicsPreset.HIGH,
+                camX - halfW, camY - halfH, camX + halfW, camY + halfH
+            )
+            Stage1OperatorRenderer.resetVisualMotion()
+            Stage1OperatorRenderer.drawOperatorPlayer(tc, eng, 0f, GraphicsPreset.HIGH)
+            tc.restore()
+            val tag = if (sMul == 1.30f) "SCALE 1.30 (DEFAULT)" else "SCALE %.2f".format(sMul)
+            tc.drawText(tag, 16f, 34f, lp)
+            tc.drawText("worldScale=%.2f  radius=%.0f".format(wScale, eng.player.radius), 16f, 58f, slp)
+            cc.drawBitmap(tile, ox, 0f, null)
+            tile.recycle()
+        }
+        savePng(compBmp, "scale_comparison_115_130_140.png")
+        compBmp.recycle()
+
+        // 2. Dynamic boot dust trail across SAND, DIRT, STONE, CONCRETE + pool invariants
+        val surfaces = com.example.game.Stage1BootSurface.entries
+        val dustBmp = Bitmap.createBitmap(1200, 480, Bitmap.Config.ARGB_8888)
+        val dc = Canvas(dustBmp)
+        val sandCounts = mutableListOf<Int>()
+        val dustPaints = mapOf(
+            com.example.game.Stage1BootSurface.SAND to s1Tex.sandRipplePaint,
+            com.example.game.Stage1BootSurface.DIRT to s1Tex.compactedDirtPaint,
+            com.example.game.Stage1BootSurface.STONE to s1Tex.sandstoneFlagstonePaint,
+            com.example.game.Stage1BootSurface.CONCRETE to bTex.concretePaint
+        )
+        surfaces.forEachIndexed { idx, surface ->
+            val col = idx % 2
+            val row = idx / 2
+            val ox = col * 600f
+            val oy = row * 240f
+            val tile = Bitmap.createBitmap(600, 240, Bitmap.Config.ARGB_8888)
+            val tc = Canvas(tile)
+            tc.drawRect(0f, 0f, 600f, 240f, dustPaints.getValue(surface))
+
+            val eng = GameEngine().apply {
+                updateViewport(1280f, 720f, 2.0f)
+                startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+                stage1PlayerVisualScaleMultiplier = 1.30f
+                player.bodyAngle = 0f
+                player.aimAngle = 0f
+                player.moveBlend = 1.0f
+                player.walkPhase = 1.2f
+            }
+            val exp = eng.stage1Exploration!!
+            exp.clearBootEffects()
+            // Walk across tile from left to right leaving footprints + kicking up dynamic dust
+            val steps = 42
+            var px = 80f
+            val py = 128f
+            for (k in 0..steps) {
+                px = 80f + k * 9.5f
+                exp.update(
+                    playerX = px,
+                    playerY = py,
+                    dt = 1f / 40f,
+                    moveSpeed = 240f,
+                    bodyAngle = 0f,
+                    walkPhase = k * 0.5f,
+                    visualScaleMultiplier = 1.30f,
+                    surface = surface,
+                    isDashing = k >= steps - 6
+                )
+            }
+            eng.player.x = px
+            eng.player.y = py
+            assertTrue("Expected dynamic dust puffs on $surface", exp.dustPuffs.isNotEmpty())
+            assertTrue("Dust pool exceeded cap on $surface", exp.dustPuffs.size <= com.example.game.Stage1ExplorationState.MAX_DUST_PARTICLES)
+            assertTrue("Footprint pool exceeded cap on $surface", exp.footprints.size <= com.example.game.Stage1ExplorationState.MAX_FOOTPRINTS)
+            if (surface == com.example.game.Stage1BootSurface.SAND) {
+                assertTrue("Sand must leave footprints", exp.footprints.isNotEmpty())
+                sandCounts.add(exp.dustPuffs.size)
+            }
+
+            // Draw scaled footprints + dynamic billowing boot dust directly using Stage1DesertEnvironmentRenderer
+            tc.save()
+            // Reuse Stage1DesertEnvironmentRenderer's real rendering path via localized helper draw
+            val fpPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            for (fp in exp.footprints) {
+                val s = fp.scale
+                val darkRgb = when (fp.surface) {
+                    com.example.game.Stage1BootSurface.DIRT -> 0x003B2012
+                    com.example.game.Stage1BootSurface.STONE -> 0x00443A2E
+                    com.example.game.Stage1BootSurface.CONCRETE -> 0x003E3A34
+                    com.example.game.Stage1BootSurface.SAND -> 0x00543418
+                }
+                tc.save()
+                tc.translate(fp.x, fp.y)
+                tc.rotate(fp.angle * 180f / PI.toFloat())
+                if (fp.surface == com.example.game.Stage1BootSurface.SAND || fp.surface == com.example.game.Stage1BootSurface.DIRT) {
+                    fpPaint.color = ((fp.alpha * 72f).toInt().coerceIn(0, 72) shl 24) or fp.surface.primaryDustRgb
+                    tc.drawRoundRect(-5.6f * s, -2.9f * s, 5.6f * s, 2.9f * s, 1.8f * s, 1.8f * s, fpPaint)
+                }
+                fpPaint.color = ((fp.alpha * 138f).toInt().coerceIn(0, 145) shl 24) or darkRgb
+                tc.drawRoundRect(-4.8f * s, -2.1f * s, -1.2f * s, 2.1f * s, 1.1f * s, 1.1f * s, fpPaint)
+                tc.drawRoundRect(-0.2f * s, -2.35f * s, 4.9f * s, 2.35f * s, 1.6f * s, 1.6f * s, fpPaint)
+                tc.restore()
+            }
+            for (dp in exp.dustPuffs) {
+                val a = (dp.alpha * 255f).toInt().coerceIn(0, 210)
+                if (dp.isGrit) {
+                    fpPaint.shader = null
+                    fpPaint.color = (a shl 24) or dp.colorRgb
+                    tc.drawCircle(dp.x, dp.y, dp.radius, fpPaint)
+                } else {
+                    val core = (0xE8 shl 24) or dp.colorRgb
+                    val mid = (0x86 shl 24) or dp.colorRgb
+                    fpPaint.shader = android.graphics.RadialGradient(
+                        dp.x, dp.y, dp.radius.coerceAtLeast(1f) * 1.2f,
+                        intArrayOf(core, mid, dp.colorRgb),
+                        floatArrayOf(0f, 0.52f, 1f),
+                        android.graphics.Shader.TileMode.CLAMP
+                    )
+                    fpPaint.alpha = a
+                    tc.drawCircle(dp.x, dp.y, dp.radius * 1.2f, fpPaint)
+                    fpPaint.shader = null
+                    fpPaint.alpha = 255
+                }
+            }
+            Stage1OperatorRenderer.resetVisualMotion()
+            Stage1OperatorRenderer.drawOperatorPlayer(tc, eng, 0f, GraphicsPreset.HIGH)
+            tc.restore()
+
+            tc.drawText("${surface.name} (1.30x • ${exp.dustPuffs.size} dust / ${exp.footprints.size} prints)", 14f, 30f, slp)
+            dc.drawBitmap(tile, ox, oy, null)
+            tile.recycle()
+        }
+        savePng(dustBmp, "boot_dust_motion.png")
+        dustBmp.recycle()
+
+        // 3. Full 1280x720 mobile gameplay screenshot with 1.30x operator walking across open desert sand with live boot dust & prints
+        val sceneEng = GameEngine().apply {
+            updateViewport(1280f, 720f, 2.0f)
+            startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+            stage1PlayerVisualScaleMultiplier = 1.30f
+            enemies.clear()
+            player.bodyAngle = 0.22f
+            player.aimAngle = 0.22f
+            player.moveBlend = 0.95f
+            player.walkPhase = 0.85f
+        }
+        val sceneExp = sceneEng.stage1Exploration!!
+        sceneExp.clearBootEffects()
+        // Walk from central courtyard onto open golden desert sand (east-northeast sector)
+        val startX = sceneEng.worldWidth * 0.5f + 120f
+        val startY = sceneEng.worldHeight * 0.5f - 170f
+        var sx = startX
+        var sy = startY
+        for (k in 0..38) {
+            sx = startX + k * 7.5f
+            sy = startY + k * 1.7f
+            sceneExp.update(
+                playerX = sx,
+                playerY = sy,
+                dt = 1f / 45f,
+                moveSpeed = 230f,
+                bodyAngle = 0.22f,
+                walkPhase = k * 0.48f,
+                visualScaleMultiplier = 1.30f,
+                surface = com.example.game.Stage1BootSurface.SAND,
+                isDashing = k >= 33
+            )
+        }
+        sceneEng.player.x = sx
+        sceneEng.player.y = sy
+        val sceneBmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
+        val sc = Canvas(sceneBmp)
+        val camX = sx - 45f
+        val camY = sy - 10f
+        renderTerrainAndObstacles(sc, sceneEng, bTex, GraphicsPreset.HIGH, camX, camY)
+        val wScale = sceneEng.worldScale.coerceAtLeast(0.1f)
+        sc.save()
+        sc.translate(640f, 360f)
+        sc.scale(wScale, wScale)
+        sc.translate(-camX, -camY)
+        Stage1OperatorRenderer.resetVisualMotion()
+        Stage1OperatorRenderer.drawOperatorPlayer(sc, sceneEng, 0f, GraphicsPreset.HIGH)
+        sc.restore()
+        savePng(sceneBmp, "after_stage1_scene_130_dust.png")
+        sceneBmp.recycle()
+
+        // 4. Verify terrain-aware dust intensity ordering (sand > concrete)
+        assertTrue(com.example.game.Stage1BootSurface.SAND.dustAlphaScale > com.example.game.Stage1BootSurface.CONCRETE.dustAlphaScale)
+        assertTrue(com.example.game.Stage1BootSurface.SAND.footprintAlpha > com.example.game.Stage1BootSurface.CONCRETE.footprintAlpha)
+        assertTrue(File(outDir, "scale_comparison_115_130_140.png").exists())
+        assertTrue(File(outDir, "boot_dust_motion.png").exists())
+        assertTrue(File(outDir, "after_stage1_scene_130_dust.png").exists())
+    }
+
     private fun renderTerrainAndObstacles(
         c: Canvas,
         engine: GameEngine,

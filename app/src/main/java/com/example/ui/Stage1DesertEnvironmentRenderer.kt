@@ -110,6 +110,22 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         Shader.TileMode.CLAMP
     )
     private val sectorWashGradients = HashMap<Int, RadialGradient>(8)
+    private val bootDustGradients = HashMap<Int, RadialGradient>(8)
+
+    private fun bootDustGradientFor(rgb: Int): RadialGradient {
+        bootDustGradients[rgb]?.let { return it }
+        val cCore = (0xE8 shl 24) or (rgb and 0x00FFFFFF)
+        val cMid = (0x86 shl 24) or (rgb and 0x00FFFFFF)
+        val cEdge = rgb and 0x00FFFFFF
+        val built = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(cCore, cMid, cEdge),
+            floatArrayOf(0f, 0.52f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        bootDustGradients[rgb] = built
+        return built
+    }
 
     private fun washGradientFor(primaryArgb: Int, secondaryArgb: Int): RadialGradient {
         val key = primaryArgb xor (secondaryArgb shl 1)
@@ -422,22 +438,69 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             fillPaint.style = Paint.Style.FILL
             for (i in fps.indices) {
                 val fp = fps[i]
-                if (fp.x + 20f < viewL || fp.x - 20f > viewR || fp.y + 20f < viewT || fp.y - 20f > viewB) continue
-                fillPaint.color = ((fp.alpha * 135f).toInt().coerceIn(0, 135) shl 24) or 0x003D2818
+                val s = fp.scale
+                val cullM = 20f * s
+                if (fp.x + cullM < viewL || fp.x - cullM > viewR || fp.y + cullM < viewT || fp.y - cullM > viewB) continue
+                val darkRgb = when (fp.surface) {
+                    com.example.game.Stage1BootSurface.DIRT -> 0x003B2012
+                    com.example.game.Stage1BootSurface.STONE -> 0x00443A2E
+                    com.example.game.Stage1BootSurface.CONCRETE -> 0x003E3A34
+                    com.example.game.Stage1BootSurface.SAND -> 0x00543418
+                }
+                val baseA = (fp.alpha * 138f).toInt().coerceIn(0, 145)
+                val rimA = (fp.alpha * 72f).toInt().coerceIn(0, 72)
                 c.save()
                 c.translate(fp.x, fp.y)
                 c.rotate(fp.angle * 180f / PI.toFloat())
-                rect.set(-4.5f, -2.2f, 4.5f, 2.2f)
-                c.drawRoundRect(rect, 1.5f, 1.5f, fillPaint)
+                // Soft displaced-sand rim bevel on sand & dirt for realistic recessed tread depth
+                if (maxRank >= 1 && (fp.surface == com.example.game.Stage1BootSurface.SAND || fp.surface == com.example.game.Stage1BootSurface.DIRT)) {
+                    fillPaint.color = (rimA shl 24) or fp.surface.primaryDustRgb
+                    rect.set(-5.6f * s, -2.9f * s, 5.6f * s, 2.9f * s)
+                    c.drawRoundRect(rect, 1.8f * s, 1.8f * s, fillPaint)
+                }
+                // Indented heel + forefoot boot sole print aligned to scaled combat boots
+                fillPaint.color = (baseA shl 24) or darkRgb
+                rect.set(-4.8f * s, -2.1f * s, -1.2f * s, 2.1f * s)
+                c.drawRoundRect(rect, 1.1f * s, 1.1f * s, fillPaint)
+                rect.set(-0.2f * s, -2.35f * s, 4.9f * s, 2.35f * s)
+                c.drawRoundRect(rect, 1.6f * s, 1.6f * s, fillPaint)
                 c.restore()
             }
 
+            // Dynamic billowing boot dust clouds & grit specks beneath the player's boots
             val dps = s1Exp.dustPuffs
-            for (i in dps.indices) {
-                val dp = dps[i]
-                if (dp.x + 30f < viewL || dp.x - 30f > viewR || dp.y + 30f < viewT || dp.y - 30f > viewB) continue
-                fillPaint.color = ((dp.alpha * 95f).toInt().coerceIn(0, 95) shl 24) or 0x00D6C4A2
-                c.drawCircle(dp.x, dp.y, dp.radius, fillPaint)
+            if (dps.isNotEmpty()) {
+                val showSoftShader = maxRank >= 1
+                val showGrit = maxRank >= 2
+                for (i in dps.indices) {
+                    val dp = dps[i]
+                    if (dp.isGrit && !showGrit) continue
+                    val r = dp.radius.coerceAtLeast(0.5f)
+                    if (dp.x + r + 4f < viewL || dp.x - r - 4f > viewR || dp.y + r + 4f < viewT || dp.y - r - 4f > viewB) continue
+                    val a = (dp.alpha * 255f).toInt().coerceIn(0, 210)
+                    if (a <= 2) continue
+                    if (dp.isGrit) {
+                        fillPaint.shader = null
+                        fillPaint.color = (a shl 24) or dp.colorRgb
+                        c.drawCircle(dp.x, dp.y, r, fillPaint)
+                    } else if (showSoftShader) {
+                        val grad = bootDustGradientFor(dp.colorRgb)
+                        shaderMatrix.reset()
+                        shaderMatrix.setScale(r * 1.18f, r * 0.92f)
+                        shaderMatrix.postRotate(dp.rotationDeg)
+                        shaderMatrix.postTranslate(dp.x, dp.y)
+                        grad.setLocalMatrix(shaderMatrix)
+                        fillPaint.shader = grad
+                        fillPaint.alpha = a
+                        c.drawCircle(dp.x, dp.y, r * 1.22f, fillPaint)
+                    } else {
+                        fillPaint.shader = null
+                        fillPaint.color = (((a * 0.72f).toInt().coerceIn(0, 140)) shl 24) or dp.colorRgb
+                        c.drawCircle(dp.x, dp.y, r, fillPaint)
+                    }
+                }
+                fillPaint.shader = null
+                fillPaint.alpha = 255
             }
         }
 

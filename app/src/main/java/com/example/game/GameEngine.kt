@@ -14,6 +14,7 @@ import kotlin.random.Random
 class GameEngine {
     companion object {
         const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f
+        const val DEFAULT_STAGE1_PLAYER_VISUAL_SCALE = 1.30f
     }
 
     val worldWidth = MapBuilder.WORLD_WIDTH
@@ -145,6 +146,48 @@ class GameEngine {
             applyEffectiveWorldScale()
             clampCameraToWorldBounds()
         }
+
+    /**
+     * Configurable Stage 1-only player character visual scale multiplier (default 1.30f).
+     * Never alters collision radius ([PlayerEntity.radius]), movement speed, or Stages 2..150.
+     */
+    var stage1PlayerVisualScaleMultiplier: Float = DEFAULT_STAGE1_PLAYER_VISUAL_SCALE
+        set(value) {
+            field = value.coerceIn(0.85f, 1.80f)
+        }
+
+    private fun resolveStage1BootSurface(x: Float, y: Float): Stage1BootSurface {
+        // Check weathered concrete / asphalt road lanes & pads first (hard surface)
+        for (i in concretePads.indices) {
+            val pad = concretePads[i]
+            if (x >= pad.x && x <= pad.x + pad.w && y >= pad.y && y <= pad.y + pad.h) {
+                return Stage1BootSurface.CONCRETE
+            }
+        }
+        for (i in mapFloorZones.indices) {
+            val fz = mapFloorZones[i]
+            if (x >= fz.x && x <= fz.x + fz.w && y >= fz.y && y <= fz.y + fz.h) {
+                return Stage1BootSurface.STONE
+            }
+        }
+        for (i in mapLanes.indices) {
+            val lane = mapLanes[i]
+            if (x >= lane.x && x <= lane.x + lane.w && y >= lane.y && y <= lane.y + lane.h) {
+                return when (lane.kind) {
+                    MapLaneKind.ASPHALT_ROAD, MapLaneKind.RAIL_TRACK, MapLaneKind.LAB_CORRIDOR -> Stage1BootSurface.CONCRETE
+                    MapLaneKind.STONE_CAUSEWAY, MapLaneKind.RUINED_AVENUE -> Stage1BootSurface.STONE
+                    else -> Stage1BootSurface.DIRT
+                }
+            }
+        }
+        // Central spawn courtyard sandstone helipad circle (matches Stage1DesertEnvironmentRenderer)
+        val cx = worldWidth * 0.5f
+        val cy = worldHeight * 0.5f
+        if (hypot(x - cx, y - cy) < 120f) return Stage1BootSurface.STONE
+        // Southern/western cracked dirt patches heuristically tint warm terracotta
+        if (y > worldHeight * 0.52f && x < worldWidth * 0.45f) return Stage1BootSurface.DIRT
+        return Stage1BootSurface.SAND
+    }
 
     private var appliedStageZoomMultiplier: Float = 1.0f
     private var _worldScale: Float = stageCameraZoomMultiplier(currentStage)
@@ -1354,9 +1397,20 @@ class GameEngine {
             }
         }
 
-        // Stage 1 only: fog-of-war reveal & Recon Beacon discovery rewards
+        // Stage 1 only: fog-of-war reveal, boot dust/footprints & Recon Beacon discovery rewards
         stage1Exploration?.let { exploration ->
-            val events = exploration.update(player.x, player.y, dt)
+            val bootSurface = resolveStage1BootSurface(player.x, player.y)
+            val events = exploration.update(
+                playerX = player.x,
+                playerY = player.y,
+                dt = dt,
+                moveSpeed = moveSpeed,
+                bodyAngle = player.bodyAngle,
+                walkPhase = player.walkPhase,
+                visualScaleMultiplier = stage1PlayerVisualScaleMultiplier,
+                surface = bootSurface,
+                isDashing = player.dashTimer > 0f
+            )
             for (ev in events) {
                 seededStage1DiscoveredSectors = exploration.persistedDiscoveredIds.toSet()
                 val scoreBonus = if (ev.isFirstEver) 250 else 100

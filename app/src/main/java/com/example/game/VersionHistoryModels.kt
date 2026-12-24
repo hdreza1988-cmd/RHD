@@ -1857,6 +1857,78 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.15.1",
+            versionCode = 33,
+            releaseDate = "2026-12-24",
+            publicSummary = "Increased player visual size by 30% and added dynamic desert dust puffs and matching boot prints in Chapter 1 — Stage 1.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Stage 1 Character Readability & Desert Boot Dust",
+                    description = "In Chapter 1 — Stage 1, the operator now renders at 1.30x visual scale with crisper layer contrast and tighter grounded shadows for clearer readability over sand, stone, and concrete. Moving and dashing kick up terrain-matched dust puffs and aligned footprints while keeping Stages 2-150, camera zoom, collisions, movement speed, and saves unchanged."
+                )
+            ),
+            summary = "Added configurable Stage 1-only 1.30x player visual scale multiplier, tighter grounded contact & per-boot shadows, sharper clothing layer contrast, and zero-allocation terrain-aware billowing boot dust & scale-aligned recessed footprints matching Stage 1 desert wind direction.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Player Scale (1.30x) & Dynamic Boot Dust",
+                    description = "Added configurable Stage 1-only 1.30x player visual scale multiplier, tighter grounded contact & per-boot shadows, sharper clothing layer contrast, and zero-allocation terrain-aware billowing boot dust & scale-aligned recessed footprints matching Stage 1 desert wind direction.",
+                    affectedFeatures = listOf("stage1_visuals", "player_character"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/game/Stage1Exploration.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/test/java/com/example/Stage1PlayerVisualVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.16.0",
+            versionCode = 34,
+            releaseDate = "2026-12-24",
+            publicSummary = "Refreshed enemy troops, drones, and armored tanks in the opening stage with clearer silhouettes, smoother movement, and desert wear.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Enemy Redesign",
+                    description = "Each enemy type in Chapter 1 Stage 1 now wears distinct gear, colors, and weapons that stand out clearly against sand and concrete while keeping the same combat timing and challenge."
+                )
+            ),
+            summary = "Replaced baseline flat enemy visuals exclusively in Chapter 1 Stage 1 with cached pure 2D layered raiders, articulated arms, deterministic 4-variant wear, upgraded tank bosses, desert lighting, and ground dust wisps.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Enemy Visual Upgrade",
+                    description = "Replaced baseline flat enemy visuals exclusively in Chapter 1 Stage 1 with cached pure 2D layered raiders, articulated arms, deterministic 4-variant wear, upgraded tank bosses, desert lighting, and ground dust wisps.",
+                    affectedFeatures = listOf("Stage 1 Enemies"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1EnemySpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/test/java/com/example/Stage1EnemyVisualVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

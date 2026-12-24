@@ -40,8 +40,11 @@ internal object Stage1OperatorRenderer {
     private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
     // Desert sun vector matching Stage1DesertObstacleRenderer cast shadows (+SE)
-    private const val SHADOW_OFFSET_X = 5.6f
-    private const val SHADOW_OFFSET_Y = 7.2f
+    // Tight umbra directly anchors boots/hips so enlarged operator never looks floating.
+    private const val SHADOW_UMBRA_X = 2.4f
+    private const val SHADOW_UMBRA_Y = 3.0f
+    private const val SHADOW_PENUMBRA_X = 5.4f
+    private const val SHADOW_PENUMBRA_Y = 6.8f
     private const val WORLD_SUN_LIGHT_ANGLE_RAD = -2.24f // NW warm afternoon sun
 
     // Reusable Canvas primitives (zero per-frame allocations)
@@ -156,7 +159,8 @@ internal object Stage1OperatorRenderer {
         val isVictory = engine.isPlayerCelebrating || engine.isStageClear
         val victoryT = if (isVictory) engine.victoryAnimProgress.coerceIn(0f, 1f) else 0f
         val deathT = if (isDead) deathAnimProgress.coerceIn(0f, 1f) else 0f
-        val visualScale = (p.radius / 20f).coerceAtLeast(1f)
+        val baseScale = (p.radius / 20f).coerceAtLeast(1f)
+        val visualScale = baseScale * engine.stage1PlayerVisualScaleMultiplier
         val effRange = engine.armoryState.effectiveRange(p.weapon)
 
         val tier = presetTier(graphicsPreset, engine)
@@ -188,8 +192,9 @@ internal object Stage1OperatorRenderer {
             } else {
                 (effRange * 0.42f).coerceAtMost(190f)
             }
-            val startX = p.x + cos(p.aimAngle) * (30f * visualScale)
-            val startY = p.y + sin(p.aimAngle) * (30f * visualScale)
+            val muzzleDist = (5.0f + operatorWeaponMuzzleOffset(p.weapon)) * visualScale
+            val startX = p.x + cos(p.aimAngle) * muzzleDist
+            val startY = p.y + sin(p.aimAngle) * muzzleDist
             val endX = p.x + cos(p.aimAngle) * laserLen
             val endY = p.y + sin(p.aimAngle) * laserLen
             val grad = if (p.overchargeTimer > 0f) {
@@ -275,17 +280,22 @@ internal object Stage1OperatorRenderer {
             reloadProgress = reloadProgress
         )
 
-        // 5. Soft desert-matched grounded contact shadow (dual-layer penumbra + umbra)
-        val shadowScale = visualScale * (1f + walkBob * 0.045f + collectArc * 0.10f + deathT * 0.22f)
-        val shOffX = (if (isDead) 2.5f + (1f - deathT) * 3.5f else SHADOW_OFFSET_X + collectArc * 3.0f) * visualScale
-        val shOffY = (if (isDead) 3.0f + (1f - deathT) * 4.2f else SHADOW_OFFSET_Y + collectArc * 3.8f) * visualScale
-        canvas.save()
-        canvas.translate(cx + shOffX, cy + shOffY)
-        canvas.scale(shadowScale, shadowScale)
+        // 5. Grounded desert contact shadow (tight under-body umbra + SE desert penumbra)
+        val shadowScale = visualScale * (1f + walkBob * 0.035f + collectArc * 0.08f + deathT * 0.18f)
+        val penX = (if (isDead) 2.2f + (1f - deathT) * 3.0f else SHADOW_PENUMBRA_X + collectArc * 2.2f) * visualScale
+        val penY = (if (isDead) 2.6f + (1f - deathT) * 3.6f else SHADOW_PENUMBRA_Y + collectArc * 2.8f) * visualScale
+        val umbX = (if (isDead) 1.4f + (1f - deathT) * 1.0f else SHADOW_UMBRA_X + collectArc * 0.9f) * visualScale
+        val umbY = (if (isDead) 1.6f + (1f - deathT) * 1.2f else SHADOW_UMBRA_Y + collectArc * 1.1f) * visualScale
         if (tier >= 1) {
+            canvas.save()
+            canvas.translate(cx + penX, cy + penY)
+            canvas.scale(shadowScale, shadowScale)
             drawSprite(canvas, sprites.shadowSoft, bitmapPaint)
+            canvas.restore()
         }
-        canvas.translate(-shOffX * 0.35f, -shOffY * 0.35f)
+        canvas.save()
+        canvas.translate(cx + umbX, cy + umbY)
+        canvas.scale(shadowScale * 0.96f, shadowScale * 0.96f)
         drawSprite(canvas, sprites.shadowCrisp, bitmapPaint)
         canvas.restore()
 
@@ -564,6 +574,11 @@ internal object Stage1OperatorRenderer {
 
     private fun drawBootAt(c: Canvas, boot: SpriteLayer, x: Float, y: Float, lift: Float) {
         val scale = 1f + lift * 0.12f
+        // Grounded boot contact shadow right beneath sole to prevent any floating illusion
+        fillPaint.shader = null
+        fillPaint.color = 0x52100B06
+        rect.set(x - 6.2f + lift * 1.4f, y - 3.6f + lift * 1.6f, x + 6.4f + lift * 1.4f, y + 4.4f + lift * 1.6f)
+        c.drawOval(rect, fillPaint)
         c.save()
         c.translate(x, y)
         c.scale(scale, scale)

@@ -373,8 +373,17 @@ private fun DrawScope.drawPickups(engine: GameEngine, preset: GraphicsPreset) {
 }
 
 private fun DrawScope.drawEnemies(engine: GameEngine, preset: GraphicsPreset) {
+    val isStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
     for (e in engine.enemies) {
-        if (e.kind.isBoss) {
+        if (isStage1) {
+            Stage1EnemyRenderer.drawStage1Enemy(
+                canvas = drawContext.canvas.nativeCanvas,
+                e = e,
+                worldTime = engine.worldTime,
+                graphicsPreset = preset,
+                allowCloudShadows = engine.adaptiveProfile.allowCloudShadows
+            )
+        } else if (e.kind.isBoss) {
             drawTankBoss(e, engine.worldTime, preset)
         } else {
             drawDistinctEnemy(e, engine.worldTime)
