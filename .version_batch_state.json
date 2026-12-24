@@ -1,7 +1,7 @@
 {
-  "last_batch_fingerprint": "2254b46965f237fd31869328e808343aeef553c4b5f8091f23fcf8bde6f160d6",
-  "last_batch_id": "stage1-wind-dust-particles-v132",
-  "last_version_code": 29,
-  "last_version_name": "1.13.2",
+  "last_batch_fingerprint": "711b80524c4b8bebecd50db4d654ddc9740b19357c42883b274e8774e9a1004d",
+  "last_batch_id": null,
+  "last_version_code": 31,
+  "last_version_name": "1.14.0",
   "updated_at": "2026-12-24"
 }

@@ -16,6 +16,8 @@ import com.example.game.GraphicsPreset
 import com.example.game.MapLandmark
 import com.example.game.MapLane
 import com.example.game.ResolvedStage1Sector
+import com.example.game.Stage1BushVariant
+import com.example.game.Stage1DesertBush
 import com.example.game.Stage1DesertDecorItem
 import com.example.game.Stage1DesertSceneLayout
 import com.example.game.Stage1EnvironmentTextures
@@ -29,6 +31,7 @@ import com.example.game.Stage1SurfaceKind
 import com.example.game.StageSpec
 import kotlin.math.PI
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.sin
@@ -242,14 +245,19 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             ) {
                 continue
             }
+            val sector = engine.stage1Exploration?.sectors?.find { hypot(it.x - sw.x, it.y - sw.y) < 130f }
+            val reveal = if (sector != null) engine.stage1Exploration?.sectorRevealFactor(sector.spec.id) ?: 1f else 1f
             val grad = washGradientFor(sw.primaryArgb, sw.secondaryArgb)
+            val effR = sw.radius * (0.80f + 0.20f * reveal)
             shaderMatrix.reset()
-            shaderMatrix.setScale(sw.radius, sw.radius * 0.88f)
+            shaderMatrix.setScale(effR, effR * 0.88f)
             shaderMatrix.postTranslate(sw.x, sw.y)
             grad.setLocalMatrix(shaderMatrix)
             gradPaint.shader = grad
-            c.drawCircle(sw.x, sw.y, sw.radius, gradPaint)
+            gradPaint.alpha = (255 * (0.45f + 0.55f * reveal)).toInt()
+            c.drawCircle(sw.x, sw.y, effR, gradPaint)
         }
+        gradPaint.alpha = 255
         gradPaint.shader = null
 
         // 3. Weathered sandstone-and-concrete pads with feathered skirts (no harsh boxy edges)
@@ -373,7 +381,8 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             for (i in sectors.indices) {
                 val s = sectors[i]
                 if (s.x + 280f < viewL || s.x - 280f > viewR || s.y + 280f < viewT || s.y - 280f > viewB) continue
-                drawSectorLandmarkGround(c, s, tex, s1Tex, engine.worldTime, preset, maxRank)
+                val reveal = engine.stage1Exploration?.sectorRevealFactor(s.spec.id) ?: 1f
+                drawSectorLandmarkGround(c, s, tex, s1Tex, engine.worldTime, preset, maxRank, reveal)
             }
         }
 
@@ -432,6 +441,16 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             }
         }
 
+        // 10b. Small natural-looking desert shrubs, low-growing dry bushes, and sparse grass clusters
+        val bushes = layout.desertBushes
+        for (i in bushes.indices) {
+            val bush = bushes[i]
+            if (presetRank(bush.minPreset) > maxRank) continue
+            val bm = bush.radius * 2.2f
+            if (bush.x + bm < viewL || bush.x - bm > viewR || bush.y + bm < viewT || bush.y - bm > viewB) continue
+            drawSmallDesertBush(c, bush, engine.worldTime, preset, engine.adaptiveProfile.allowAmbientDust)
+        }
+
         val stories = layout.storyProps
         for (i in stories.indices) {
             val sp = stories[i]
@@ -456,7 +475,7 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             }
         }
 
-        // 12. Warm afternoon sunlit desert pools (pre-cached scaled shader, zero per-frame allocations)
+        // 12. Warm afternoon sunlit desert pools & sector ambient lighting (scaled with gradual discovery)
         if (preset.showDynamicLighting || maxRank >= 1) {
             val pools = layout.lightPools
             for (i in pools.indices) {
@@ -469,13 +488,19 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 }
                 val isOasis = lp.coreArgb == 0x2499F6E4 || lp.coreArgb == 0x2699F6E4
                 val grad = if (isOasis) oasisPoolGradient else warmSunPoolGradient
+                val sector = engine.stage1Exploration?.sectors?.find { hypot(it.x - lp.x, it.y - lp.y) < 130f }
+                val reveal = if (sector != null) engine.stage1Exploration?.sectorRevealFactor(sector.spec.id) ?: 1f else 1f
+                val effectiveRadius = lp.radius * (0.80f + 0.20f * reveal)
+
                 shaderMatrix.reset()
-                shaderMatrix.setScale(lp.radius, lp.radius)
+                shaderMatrix.setScale(effectiveRadius, effectiveRadius)
                 shaderMatrix.postTranslate(lp.x, lp.y)
                 grad.setLocalMatrix(shaderMatrix)
                 gradPaint.shader = grad
-                c.drawCircle(lp.x, lp.y, lp.radius, gradPaint)
+                gradPaint.alpha = (255 * (0.45f + 0.55f * reveal)).toInt()
+                c.drawCircle(lp.x, lp.y, effectiveRadius, gradPaint)
             }
+            gradPaint.alpha = 255
             gradPaint.shader = null
         }
     }
@@ -711,44 +736,46 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         s1Tex: Stage1EnvironmentTextures,
         worldTime: Float,
         preset: GraphicsPreset,
-        maxRank: Int
+        maxRank: Int,
+        reveal: Float = 1f
     ) {
         val sx = sector.x
         val sy = sector.y
+        val revealAlpha = (0.35f + 0.65f * reveal).coerceIn(0.35f, 1f)
         when (sector.spec.id) {
             "s1_nw_oasis" -> {
                 // Desert Oasis Ruin: travertine plaza ring + mineral seepage pool + animated water ripples
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
-                shaderLayerPaint.alpha = 215
+                shaderLayerPaint.alpha = (215 * revealAlpha).toInt()
                 c.drawCircle(sx, sy, 124f, shaderLayerPaint)
-                strokePaint.color = 0x99574836.toInt()
+                strokePaint.color = (((0x99 * revealAlpha).toInt() shl 24) or 0x00574836)
                 strokePaint.strokeWidth = 6f
                 c.drawCircle(sx, sy, 112f, strokePaint)
 
                 // Shallow turquoise-mineral seepage pool offset cleanly beside center beacon
                 val px = sx - 58f
                 val py = sy + 44f
-                fillPaint.color = 0x48382C1E
+                fillPaint.color = (((0x48 * revealAlpha).toInt() shl 24) or 0x00382C1E)
                 rect.set(px - 64f, py - 42f, px + 64f, py + 42f)
                 c.drawOval(rect, fillPaint)
-                fillPaint.color = 0x921F5660.toInt()
+                fillPaint.color = (((0x92 * revealAlpha).toInt() shl 24) or 0x001F5660)
                 rect.set(px - 56f, py - 36f, px + 56f, py + 36f)
                 c.drawOval(rect, fillPaint)
-                fillPaint.color = 0xB8329CA1.toInt()
+                fillPaint.color = (((0xB8 * revealAlpha).toInt() shl 24) or 0x00329CA1)
                 rect.set(px - 40f, py - 24f, px + 40f, py + 24f)
                 c.drawOval(rect, fillPaint)
-                fillPaint.color = 0x44A7F3D0
+                fillPaint.color = (((0x44 * revealAlpha).toInt() shl 24) or 0x00A7F3D0)
                 val rippleShift = if (preset == GraphicsPreset.LOW) 0f else sin(worldTime * 2.1f) * 3.5f
                 rect.set(px - 22f + rippleShift, py - 12f, px + 22f + rippleShift, py + 12f)
                 c.drawOval(rect, fillPaint)
-                strokePaint.color = 0x7AA7F3D0.toInt()
+                strokePaint.color = (((0x7A * revealAlpha).toInt() shl 24) or 0x00A7F3D0)
                 strokePaint.strokeWidth = 2.0f
                 rect.set(px - 40f, py - 24f, px + 40f, py + 24f)
                 c.drawOval(rect, strokePaint)
                 if (maxRank >= 1) {
                     // Wet travertine rim pebbles & mineral salt crust
-                    fillPaint.color = 0x9CE8DEC8.toInt()
+                    fillPaint.color = (((0x9C * revealAlpha).toInt() shl 24) or 0x00E8DEC8)
                     c.drawCircle(px + 54f, py - 16f, 5f, fillPaint)
                     c.drawCircle(px - 52f, py + 14f, 4.5f, fillPaint)
                     c.drawCircle(px + 18f, py + 34f, 4f, fillPaint)
@@ -759,20 +786,20 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 rect.set(sx - 104f, sy - 104f, sx + 104f, sy + 104f)
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
-                shaderLayerPaint.alpha = 235
+                shaderLayerPaint.alpha = (235 * revealAlpha).toInt()
                 c.drawRoundRect(rect, 26f, 26f, shaderLayerPaint)
-                fillPaint.color = 0x1E8F4B25
+                fillPaint.color = (((0x1E * revealAlpha).toInt() shl 24) or 0x008F4B25)
                 c.drawRoundRect(rect, 26f, 26f, fillPaint)
-                strokePaint.color = 0xAA463B2E.toInt()
+                strokePaint.color = (((0xAA * revealAlpha).toInt() shl 24) or 0x00463B2E)
                 strokePaint.strokeWidth = 5f
                 c.drawRoundRect(rect, 26f, 26f, strokePaint)
-                strokePaint.color = 0x88D99A3B.toInt()
+                strokePaint.color = (((0x88 * revealAlpha).toInt() shl 24) or 0x00D99A3B)
                 strokePaint.strokeWidth = 2.5f
                 c.drawCircle(sx, sy, 72f, strokePaint)
                 // Soft watchtower lookout spotlight cone when dynamic lighting enabled
                 if (preset.showDynamicLighting && maxRank >= 1) {
                     val beamAng = -115f + sin(worldTime * 0.65f) * 48f
-                    fillPaint.color = 0x1AFDE68A
+                    fillPaint.color = (((0x20 * revealAlpha).toInt() shl 24) or 0x00FDE68A)
                     rect.set(sx - 210f, sy - 210f, sx + 210f, sy + 210f)
                     c.drawArc(rect, beamAng, 34f, true, fillPaint)
                 }
@@ -785,22 +812,22 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             }
             "s1_west_convoy" -> {
                 // Ambush Convoy Marker: russet clay turnaround, scorch/diesel seepage & skid arcs
-                fillPaint.color = 0x5C161310
+                fillPaint.color = (((0x5C * revealAlpha).toInt() shl 24) or 0x00161310)
                 rect.set(sx - 98f, sy - 56f, sx + 98f, sy + 56f)
                 c.drawOval(rect, fillPaint)
                 shaderLayerPaint.shader = s1Tex.compactedDirtPaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.compactedDirtPaint.colorFilter
-                shaderLayerPaint.alpha = 215
+                shaderLayerPaint.alpha = (215 * revealAlpha).toInt()
                 c.drawCircle(sx, sy, 82f, shaderLayerPaint)
                 // Curved dual convoy brake skid tracks
-                strokePaint.color = 0x5819120D
+                strokePaint.color = (((0x58 * revealAlpha).toInt() shl 24) or 0x0019120D)
                 strokePaint.strokeWidth = 4.5f
                 c.drawArc(sx - 110f, sy - 46f, sx + 30f, sy + 92f, -110f, 75f, false, strokePaint)
                 c.drawArc(sx - 96f, sy - 32f, sx + 44f, sy + 106f, -110f, 75f, false, strokePaint)
-                fillPaint.color = 0x884A5D3E.toInt()
+                fillPaint.color = (((0x88 * revealAlpha).toInt() shl 24) or 0x004A5D3E)
                 rect.set(sx - 72f, sy - 44f, sx - 28f, sy + 10f)
                 c.drawRoundRect(rect, 6f, 6f, fillPaint)
-                strokePaint.color = 0x7AD99A3B
+                strokePaint.color = (((0x7A * revealAlpha).toInt() shl 24) or 0x00D99A3B)
                 strokePaint.strokeWidth = 3f
                 c.drawCircle(sx, sy, 58f, strokePaint)
             }
@@ -809,16 +836,16 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 rect.set(sx - 108f, sy - 90f, sx + 108f, sy + 90f)
                 shaderLayerPaint.shader = tex.concretePaint.shader
                 shaderLayerPaint.colorFilter = tex.concretePaint.colorFilter
-                shaderLayerPaint.alpha = 235
+                shaderLayerPaint.alpha = (235 * revealAlpha).toInt()
                 c.drawRoundRect(rect, 14f, 14f, shaderLayerPaint)
-                strokePaint.color = 0x99DFAA40.toInt()
+                strokePaint.color = (((0x99 * revealAlpha).toInt() shl 24) or 0x00DFAA40)
                 strokePaint.strokeWidth = 4f
                 c.drawRect(sx - 88f, sy - 70f, sx + 88f, sy + 70f, strokePaint)
-                fillPaint.color = 0x70E5A93B
+                fillPaint.color = (((0x70 * revealAlpha).toInt() shl 24) or 0x00E5A93B)
                 c.drawRect(sx - 78f, sy - 60f, sx - 44f, sy - 52f, fillPaint)
                 c.drawRect(sx + 44f, sy + 52f, sx + 78f, sy + 60f, fillPaint)
                 if (maxRank >= 1) {
-                    strokePaint.color = 0x38201B16
+                    strokePaint.color = (((0x38 * revealAlpha).toInt() shl 24) or 0x00201B16)
                     strokePaint.strokeWidth = 2.4f
                     c.drawLine(sx - 84f, sy + 18f, sx + 84f, sy + 18f, strokePaint)
                     c.drawLine(sx - 84f, sy + 32f, sx + 84f, sy + 32f, strokePaint)
@@ -829,23 +856,174 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 rect.set(sx - 98f, sy - 98f, sx + 98f, sy + 98f)
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
-                shaderLayerPaint.alpha = 225
+                shaderLayerPaint.alpha = (225 * revealAlpha).toInt()
                 c.drawRoundRect(rect, 18f, 18f, shaderLayerPaint)
-                strokePaint.color = 0xAA38BDF8.toInt()
+                strokePaint.color = (((0xAA * revealAlpha).toInt() shl 24) or 0x0038BDF8)
                 strokePaint.strokeWidth = 3f
                 c.drawLine(sx - 80f, sy - 20f, sx + 80f, sy - 20f, strokePaint)
-                strokePaint.color = 0xAAECA838.toInt()
+                strokePaint.color = (((0xAA * revealAlpha).toInt() shl 24) or 0x00ECA838)
                 c.drawLine(sx - 20f, sy - 80f, sx - 20f, sy + 80f, strokePaint)
                 if (preset != GraphicsPreset.LOW) {
-                    fillPaint.color = 0xCC172842.toInt()
+                    fillPaint.color = (((0xCC * revealAlpha).toInt() shl 24) or 0x00172842)
                     c.drawRect(sx + 38f, sy - 68f, sx + 80f, sy - 30f, fillPaint)
                     c.drawRect(sx - 80f, sy + 30f, sx - 38f, sy + 68f, fillPaint)
-                    val nodePulse = ((0.5f + 0.5f * sin(worldTime * 3.4f)) * 220).toInt()
+                    val nodePulse = ((0.5f + 0.5f * sin(worldTime * 3.4f)) * 220 * revealAlpha).toInt()
                     fillPaint.color = 0x0038BDF8 or (nodePulse shl 24)
                     c.drawCircle(sx - 20f, sy - 20f, 5.5f, fillPaint)
                 }
             }
         }
+    }
+
+    private fun drawSmallDesertBush(
+        c: Canvas,
+        bush: Stage1DesertBush,
+        worldTime: Float,
+        preset: GraphicsPreset,
+        allowDustBreeze: Boolean
+    ) {
+        val r = bush.radius
+        val sway = if (preset == GraphicsPreset.LOW || !allowDustBreeze) {
+            0f
+        } else {
+            val freq = if (bush.variant == Stage1BushVariant.DRY_GRASS_CLUSTER) 2.4f else 1.9f
+            sin(worldTime * freq + bush.seed * 0.45f) * (if (bush.variant == Stage1BushVariant.DRY_GRASS_CLUSTER) 2.2f else 1.3f)
+        }
+        val breezeAngle = if (preset == GraphicsPreset.LOW || !allowDustBreeze) {
+            0f
+        } else {
+            sin(worldTime * 1.55f + bush.seed * 0.65f) * 2.6f
+        }
+
+        c.save()
+        c.translate(bush.x + sway, bush.y + sway * 0.35f)
+        c.rotate(bush.rotationDeg + breezeAngle)
+
+        when (bush.variant) {
+            Stage1BushVariant.LOW_DRY_BUSH -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x48140E08
+                    rect.set(
+                        -r * 0.85f + bush.shadowOffsetX,
+                        -r * 0.70f + bush.shadowOffsetY,
+                        r * 0.85f + bush.shadowOffsetX,
+                        r * 0.70f + bush.shadowOffsetY
+                    )
+                    c.drawOval(rect, fillPaint)
+                }
+                strokePaint.color = bush.colorDark
+                strokePaint.strokeWidth = 1.6f
+                strokePaint.strokeCap = Paint.Cap.ROUND
+                c.drawLine(-r * 0.7f, -r * 0.3f, r * 0.6f, r * 0.4f, strokePaint)
+                c.drawLine(-r * 0.4f, r * 0.6f, r * 0.5f, -r * 0.5f, strokePaint)
+                c.drawLine(r * 0.1f, -r * 0.7f, -r * 0.2f, r * 0.5f, strokePaint)
+
+                fillPaint.color = bush.colorMid
+                c.drawCircle(-r * 0.32f, -r * 0.20f, r * 0.38f, fillPaint)
+                c.drawCircle(r * 0.28f, r * 0.18f, r * 0.36f, fillPaint)
+                c.drawCircle(r * 0.10f, -r * 0.32f, r * 0.32f, fillPaint)
+                c.drawCircle(-r * 0.18f, r * 0.32f, r * 0.30f, fillPaint)
+
+                fillPaint.color = bush.colorLight
+                c.drawCircle(-r * 0.24f, -r * 0.22f, r * 0.24f, fillPaint)
+                c.drawCircle(0f, 0f, r * 0.22f, fillPaint)
+            }
+            Stage1BushVariant.SMALL_GREEN_SHRUB -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x50120D08
+                    c.drawCircle(bush.shadowOffsetX, bush.shadowOffsetY, r * 0.88f, fillPaint)
+                }
+                val lobes = 6 + (bush.seed % 3)
+                for (k in 0 until lobes) {
+                    val a = (k.toFloat() / lobes) * 2f * PI.toFloat()
+                    val lx = cos(a) * r * 0.44f
+                    val ly = sin(a) * r * 0.44f
+                    fillPaint.color = if (k % 2 == 0) bush.colorDark else bush.colorMid
+                    c.drawCircle(lx, ly, r * 0.42f, fillPaint)
+                }
+                fillPaint.color = bush.colorMid
+                c.drawCircle(0f, 0f, r * 0.46f, fillPaint)
+                fillPaint.color = bush.colorLight
+                c.drawCircle(-r * 0.18f, -r * 0.18f, r * 0.32f, fillPaint)
+            }
+            Stage1BushVariant.DRY_GRASS_CLUSTER -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x3E161108
+                    rect.set(
+                        -r * 0.65f + bush.shadowOffsetX * 0.7f,
+                        -r * 0.45f + bush.shadowOffsetY * 0.7f,
+                        r * 0.65f + bush.shadowOffsetX * 0.7f,
+                        r * 0.45f + bush.shadowOffsetY * 0.7f
+                    )
+                    c.drawOval(rect, fillPaint)
+                }
+                strokePaint.strokeCap = Paint.Cap.ROUND
+                val blades = 7
+                for (k in 0 until blades) {
+                    val fanAng = -55f + (k.toFloat() / (blades - 1)) * 110f
+                    val rad = fanAng * (PI.toFloat() / 180f)
+                    val len = r * (0.85f + ((k * 31 + bush.seed) % 5) * 0.08f)
+                    val tipX = cos(rad) * len
+                    val tipY = sin(rad) * len
+                    strokePaint.color = if (k % 2 == 0) bush.colorDark else bush.colorMid
+                    strokePaint.strokeWidth = 1.7f
+                    c.drawLine(0f, 0f, tipX, tipY, strokePaint)
+                    fillPaint.color = bush.colorLight
+                    c.drawCircle(tipX, tipY, 1.2f, fillPaint)
+                }
+                fillPaint.color = bush.colorDark
+                c.drawCircle(0f, 0f, r * 0.18f, fillPaint)
+            }
+            Stage1BushVariant.DESERT_SAGE_SHRUB -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x4A130E08
+                    rect.set(
+                        -r * 0.82f + bush.shadowOffsetX,
+                        -r * 0.68f + bush.shadowOffsetY,
+                        r * 0.82f + bush.shadowOffsetX,
+                        r * 0.68f + bush.shadowOffsetY
+                    )
+                    c.drawOval(rect, fillPaint)
+                }
+                val lobes = 6
+                for (k in 0 until lobes) {
+                    val a = (k.toFloat() / lobes) * 2f * PI.toFloat()
+                    val lx = cos(a) * r * 0.40f
+                    val ly = sin(a) * r * 0.40f
+                    fillPaint.color = if (k % 2 == 0) bush.colorDark else bush.colorMid
+                    c.drawCircle(lx, ly, r * 0.38f, fillPaint)
+                }
+                fillPaint.color = bush.colorLight
+                c.drawCircle(-r * 0.15f, -r * 0.15f, r * 0.34f, fillPaint)
+                c.drawCircle(r * 0.14f, -r * 0.08f, r * 0.22f, fillPaint)
+            }
+            Stage1BushVariant.OASIS_FLORA_SHRUB -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x54100D07
+                    c.drawCircle(bush.shadowOffsetX, bush.shadowOffsetY, r * 0.94f, fillPaint)
+                }
+                val petals = 7
+                for (k in 0 until petals) {
+                    val ang = (k.toFloat() / petals) * 360f
+                    c.save()
+                    c.rotate(ang)
+                    tmpPath.reset()
+                    tmpPath.moveTo(0f, -r * 0.16f)
+                    tmpPath.lineTo(r * 0.98f, 0f)
+                    tmpPath.lineTo(0f, r * 0.16f)
+                    tmpPath.close()
+                    fillPaint.color = if (k % 2 == 0) bush.colorDark else bush.colorMid
+                    c.drawPath(tmpPath, fillPaint)
+                    strokePaint.color = bush.colorLight
+                    strokePaint.strokeWidth = 1.1f
+                    c.drawLine(r * 0.15f, 0f, r * 0.85f, 0f, strokePaint)
+                    c.restore()
+                }
+                fillPaint.color = bush.colorLight
+                c.drawCircle(0f, 0f, r * 0.25f, fillPaint)
+            }
+        }
+        c.restore()
     }
 
     private fun drawUpgradedDesertHelipad(

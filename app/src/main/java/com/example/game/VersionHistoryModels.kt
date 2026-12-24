@@ -1790,6 +1790,37 @@ object VersionHistoryCatalog {
                     technicalNotes = "Added Stage1Footprint and Stage1DustPuff tracking in Stage1ExplorationState, rendered footprints and dust puffs in Stage1DesertEnvironmentRenderer, and split bodyAngle / aimAngle rotation in PlayerRenderer."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.14.0",
+            versionCode = 31,
+            releaseDate = "2026-12-24",
+            publicSummary = "Introduced natural desert shrubs, enhanced sector discovery reveals, and refined visual landmarks across Chapter 1 Stage 1 while preserving all campaign progress.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Stage 1 Exploration & Flora Upgrade",
+                    description = "Added natural low-growing desert bushes, cluster vegetation near the Northwest Oasis, gradual sector approach reveals, and entry notifications across Stage 1 without impacting combat balance or other campaign stages."
+                )
+            ),
+            summary = "Chapter 1 Stage 1 Environmental Discovery & Desert Bushes (v1.14.0, versionCode 31).",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Environmental Discovery & Desert Bushes",
+                    description = "Chapter 1 Stage 1 Environmental Discovery & Desert Bushes (v1.14.0, versionCode 31).",
+                    affectedFeatures = listOf("Chapter 1 Stage 1 Environmental Discovery & Desert Bushes"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -86,6 +86,29 @@ data class Stage1DesertDecorItem(
     val minPreset: GraphicsPreset
 )
 
+enum class Stage1BushVariant {
+    LOW_DRY_BUSH,
+    SMALL_GREEN_SHRUB,
+    DRY_GRASS_CLUSTER,
+    DESERT_SAGE_SHRUB,
+    OASIS_FLORA_SHRUB
+}
+
+data class Stage1DesertBush(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val rotationDeg: Float,
+    val variant: Stage1BushVariant,
+    val seed: Int,
+    val colorDark: Int,
+    val colorMid: Int,
+    val colorLight: Int,
+    val shadowOffsetX: Float,
+    val shadowOffsetY: Float,
+    val minPreset: GraphicsPreset
+)
+
 data class Stage1WarmLightPool(
     val x: Float,
     val y: Float,
@@ -211,6 +234,7 @@ class Stage1DesertSceneLayout private constructor(
     val tireTracks: List<Stage1TireTrackSegment>,
     val roadMarkings: List<Stage1RoadMarking>,
     val decorItems: List<Stage1DesertDecorItem>,
+    val desertBushes: List<Stage1DesertBush>,
     val storyProps: List<Stage1StoryProp>,
     val heatShimmerZones: List<Stage1HeatShimmerZone>,
     val cloudShadows: List<Stage1CloudShadow>,
@@ -563,6 +587,206 @@ class Stage1DesertSceneLayout private constructor(
                 placed++
             }
 
+            // 5b. Small desert shrubs, low-growing dry bushes, and sparse grass clusters
+            // Clustered naturally with generous open space, increased near Oasis, clear of industrial core,
+            // strictly avoided on roads, rooftops, barriers, Recon Beacons, spawn point, and pathways.
+            val desertBushes = mutableListOf<Stage1DesertBush>()
+            val bushRng = Random(101_009L)
+
+            fun isBushClear(bx: Float, by: Float): Boolean {
+                if (bx < 120f || bx > w - 120f || by < 120f || by > h - 120f) return false
+                if (hypot(bx - engine.activeMap.playerSpawnX, by - engine.activeMap.playerSpawnY) < 195f) return false
+                if (isInsideAnyLane(bx, by, engine.mapLanes, margin = 32f)) return false
+                if (isInsideFloorZone(bx, by, engine.mapFloorZones, margin = 42f)) return false
+                if (isInsideConcretePad(bx, by, engine.concretePads, margin = 28f)) return false
+                if (isNearObstacle(bx, by, engine.obstacles, margin = 38f)) return false
+                if (isNearBarbedWire(bx, by, engine.barbedWireStrips, margin = 44f)) return false
+                if (isNearSectorBeacon(bx, by, engine.stage1Exploration, margin = 85f)) return false
+                for (lm in engine.mapLandmarks) {
+                    if (hypot(bx - lm.x, by - lm.y) < lm.radius + 65f) return false
+                }
+                val inCentralBase = (bx in 1700f..2500f && by in 1100f..1900f)
+                val inEastDepot = (bx in 3350f..3850f && by in 1250f..1750f)
+                if ((inCentralBase || inEastDepot) && bushRng.nextFloat() < 0.90f) return false
+                return true
+            }
+
+            // A. Clustered desert vegetation near Northwest Oasis
+            val oasisX = 740f
+            val oasisY = 540f
+            var oasisBushesPlaced = 0
+            var oasisAttempts = 0
+            while (oasisBushesPlaced < 26 && oasisAttempts < 350) {
+                oasisAttempts++
+                val angle = bushRng.nextFloat() * 2f * PI.toFloat()
+                val dist = 140f + bushRng.nextFloat() * 260f
+                val bx = oasisX + cos(angle) * dist
+                val by = oasisY + sin(angle) * dist
+                if (!isBushClear(bx, by)) continue
+
+                val variant = when (oasisBushesPlaced % 4) {
+                    0, 1 -> Stage1BushVariant.OASIS_FLORA_SHRUB
+                    2 -> Stage1BushVariant.SMALL_GREEN_SHRUB
+                    else -> Stage1BushVariant.DRY_GRASS_CLUSTER
+                }
+                val radius = when (variant) {
+                    Stage1BushVariant.OASIS_FLORA_SHRUB -> 12f + bushRng.nextFloat() * 5.0f
+                    Stage1BushVariant.SMALL_GREEN_SHRUB -> 10.5f + bushRng.nextFloat() * 4.5f
+                    else -> 11f + bushRng.nextFloat() * 5.0f
+                }
+                val (cDark, cMid, cLight) = when (variant) {
+                    Stage1BushVariant.OASIS_FLORA_SHRUB -> Triple(0xFF1E462E.toInt(), 0xFF2F6B47.toInt(), 0xFF4E9F6B.toInt())
+                    Stage1BushVariant.SMALL_GREEN_SHRUB -> Triple(0xFF2E401B.toInt(), 0xFF49632D.toInt(), 0xFF729748.toInt())
+                    else -> Triple(0xFF766032.toInt(), 0xFFA48847.toInt(), 0xFFD8BD78.toInt())
+                }
+                val currentCount = desertBushes.size
+                val tier = when {
+                    currentCount < 35 -> GraphicsPreset.LOW
+                    currentCount < 70 -> GraphicsPreset.MEDIUM
+                    currentCount < 100 -> GraphicsPreset.HIGH
+                    else -> GraphicsPreset.ULTRA
+                }
+                desertBushes += Stage1DesertBush(
+                    x = bx,
+                    y = by,
+                    radius = radius,
+                    rotationDeg = bushRng.nextFloat() * 360f,
+                    variant = variant,
+                    seed = 1000 + currentCount * 17 + oasisAttempts,
+                    colorDark = cDark,
+                    colorMid = cMid,
+                    colorLight = cLight,
+                    shadowOffsetX = 2.4f,
+                    shadowOffsetY = 3.2f,
+                    minPreset = tier
+                )
+                oasisBushesPlaced++
+            }
+
+            // B. Irregular clusters across open desert sectors
+            val clusterCenters = listOf(
+                Pair(1150f, 750f),
+                Pair(1650f, 650f),
+                Pair(2800f, 620f),
+                Pair(3350f, 750f),
+                Pair(950f, 2100f),
+                Pair(1450f, 2300f),
+                Pair(2850f, 2300f),
+                Pair(3300f, 2200f),
+                Pair(480f, 2550f),
+                Pair(3700f, 2500f),
+                Pair(520f, 1050f),
+                Pair(3680f, 1050f)
+            )
+
+            var generalBushesPlaced = 0
+            for ((cIdx, center) in clusterCenters.withIndex()) {
+                val (cx, cy) = center
+                val clusterTarget = 6 + (cIdx % 3)
+                var inCluster = 0
+                var clusterAttempts = 0
+                while (inCluster < clusterTarget && clusterAttempts < 120) {
+                    clusterAttempts++
+                    val ang = bushRng.nextFloat() * 2f * PI.toFloat()
+                    val dist = 30f + bushRng.nextFloat() * 125f
+                    val bx = cx + cos(ang) * dist
+                    val by = cy + sin(ang) * dist
+                    if (!isBushClear(bx, by)) continue
+
+                    val variant = when ((generalBushesPlaced + cIdx) % 4) {
+                        0 -> Stage1BushVariant.LOW_DRY_BUSH
+                        1 -> Stage1BushVariant.SMALL_GREEN_SHRUB
+                        2 -> Stage1BushVariant.DRY_GRASS_CLUSTER
+                        else -> Stage1BushVariant.DESERT_SAGE_SHRUB
+                    }
+                    val radius = when (variant) {
+                        Stage1BushVariant.LOW_DRY_BUSH -> 10.5f + bushRng.nextFloat() * 5.0f
+                        Stage1BushVariant.SMALL_GREEN_SHRUB -> 10.0f + bushRng.nextFloat() * 4.5f
+                        Stage1BushVariant.DRY_GRASS_CLUSTER -> 11.0f + bushRng.nextFloat() * 5.5f
+                        Stage1BushVariant.DESERT_SAGE_SHRUB -> 10.0f + bushRng.nextFloat() * 5.0f
+                        else -> 10.5f
+                    }
+                    val (cDark, cMid, cLight) = when (variant) {
+                        Stage1BushVariant.LOW_DRY_BUSH -> Triple(0xFF453523.toInt(), 0xFF725838.toInt(), 0xFFA48558.toInt())
+                        Stage1BushVariant.SMALL_GREEN_SHRUB -> Triple(0xFF2E401B.toInt(), 0xFF49632D.toInt(), 0xFF729748.toInt())
+                        Stage1BushVariant.DRY_GRASS_CLUSTER -> Triple(0xFF766032.toInt(), 0xFFA48847.toInt(), 0xFFD8BD78.toInt())
+                        Stage1BushVariant.DESERT_SAGE_SHRUB -> Triple(0xFF35463E.toInt(), 0xFF516A5F.toInt(), 0xFF7C9D8E.toInt())
+                        else -> Triple(0xFF453523.toInt(), 0xFF725838.toInt(), 0xFFA48558.toInt())
+                    }
+                    val currentCount = desertBushes.size
+                    val tier = when {
+                        currentCount < 35 -> GraphicsPreset.LOW
+                        currentCount < 70 -> GraphicsPreset.MEDIUM
+                        currentCount < 100 -> GraphicsPreset.HIGH
+                        else -> GraphicsPreset.ULTRA
+                    }
+                    desertBushes += Stage1DesertBush(
+                        x = bx,
+                        y = by,
+                        radius = radius,
+                        rotationDeg = bushRng.nextFloat() * 360f,
+                        variant = variant,
+                        seed = 2000 + currentCount * 23 + clusterAttempts,
+                        colorDark = cDark,
+                        colorMid = cMid,
+                        colorLight = cLight,
+                        shadowOffsetX = 2.2f + (currentCount % 3) * 0.4f,
+                        shadowOffsetY = 3.0f + (currentCount % 4) * 0.3f,
+                        minPreset = tier
+                    )
+                    inCluster++
+                    generalBushesPlaced++
+                }
+            }
+
+            // C. Scattered solitary open-desert shrubs & dry bunchgrass tufts
+            var solitaryPlaced = 0
+            var solitaryAttempts = 0
+            while (solitaryPlaced < 38 && solitaryAttempts < 500) {
+                solitaryAttempts++
+                val bx = 140f + bushRng.nextFloat() * (w - 280f)
+                val by = 140f + bushRng.nextFloat() * (h - 280f)
+                if (!isBushClear(bx, by)) continue
+
+                val variant = when (solitaryPlaced % 4) {
+                    0, 1 -> Stage1BushVariant.LOW_DRY_BUSH
+                    2 -> Stage1BushVariant.DRY_GRASS_CLUSTER
+                    else -> Stage1BushVariant.DESERT_SAGE_SHRUB
+                }
+                val radius = when (variant) {
+                    Stage1BushVariant.LOW_DRY_BUSH -> 10.0f + bushRng.nextFloat() * 4.5f
+                    Stage1BushVariant.DRY_GRASS_CLUSTER -> 10.5f + bushRng.nextFloat() * 5.0f
+                    else -> 9.5f + bushRng.nextFloat() * 4.5f
+                }
+                val (cDark, cMid, cLight) = when (variant) {
+                    Stage1BushVariant.LOW_DRY_BUSH -> Triple(0xFF453523.toInt(), 0xFF725838.toInt(), 0xFFA48558.toInt())
+                    Stage1BushVariant.DRY_GRASS_CLUSTER -> Triple(0xFF766032.toInt(), 0xFFA48847.toInt(), 0xFFD8BD78.toInt())
+                    else -> Triple(0xFF35463E.toInt(), 0xFF516A5F.toInt(), 0xFF7C9D8E.toInt())
+                }
+                val currentCount = desertBushes.size
+                val tier = when {
+                    currentCount < 35 -> GraphicsPreset.LOW
+                    currentCount < 70 -> GraphicsPreset.MEDIUM
+                    currentCount < 100 -> GraphicsPreset.HIGH
+                    else -> GraphicsPreset.ULTRA
+                }
+                desertBushes += Stage1DesertBush(
+                    x = bx,
+                    y = by,
+                    radius = radius,
+                    rotationDeg = bushRng.nextFloat() * 360f,
+                    variant = variant,
+                    seed = 3000 + currentCount * 29 + solitaryAttempts,
+                    colorDark = cDark,
+                    colorMid = cMid,
+                    colorLight = cLight,
+                    shadowOffsetX = 2.2f + (currentCount % 3) * 0.4f,
+                    shadowOffsetY = 3.0f + (currentCount % 4) * 0.3f,
+                    minPreset = tier
+                )
+                solitaryPlaced++
+            }
+
             // 6. Sector storytelling props (abandoned outpost history & lush oasis palms/reeds, strictly collision-clear)
             val sectorAnchorCandidates = buildList {
                 engine.stage1Exploration?.sectors?.forEach { sector ->
@@ -738,6 +962,7 @@ class Stage1DesertSceneLayout private constructor(
                 tireTracks = tireTracks,
                 roadMarkings = roadMarkings,
                 decorItems = decor,
+                desertBushes = desertBushes,
                 storyProps = storyProps,
                 heatShimmerZones = heatZones,
                 cloudShadows = cloudShadows,

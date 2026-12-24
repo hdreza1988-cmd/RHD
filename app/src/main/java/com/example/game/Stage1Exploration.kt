@@ -143,6 +143,14 @@ class Stage1ExplorationState private constructor(
         ids.filterTo(persistedDiscoveredIds) { it in valid }
     }
 
+    val sectorProximities = FloatArray(sectors.size) { 0f }
+
+    fun sectorRevealFactor(sectorId: String): Float {
+        val idx = sectors.indexOfFirst { it.spec.id == sectorId }
+        if (idx < 0) return 1f
+        return sectorProximities[idx]
+    }
+
     fun update(playerX: Float, playerY: Float, dt: Float): List<Stage1DiscoveryEvent> {
         if (discoveryBannerTimer > 0f) {
             discoveryBannerTimer = max(0f, discoveryBannerTimer - dt)
@@ -192,6 +200,19 @@ class Stage1ExplorationState private constructor(
             }
         }
 
+        for (i in sectors.indices) {
+            val s = sectors[i]
+            val isDiscovered = s.spec.id in runDiscoveredIds
+            if (isDiscovered) {
+                sectorProximities[i] = 1f
+            } else {
+                val dist = hypot(playerX - s.x, playerY - s.y)
+                val approachRange = s.spec.triggerRadius * 2.8f
+                val prox = (1f - (dist - s.spec.triggerRadius) / (approachRange - s.spec.triggerRadius)).coerceIn(0f, 1f)
+                sectorProximities[i] = prox
+            }
+        }
+
         val events = mutableListOf<Stage1DiscoveryEvent>()
         for (sector in sectors) {
             if (sector.spec.id in runDiscoveredIds) continue
@@ -203,9 +224,9 @@ class Stage1ExplorationState private constructor(
                 discoveryBannerText = if (allFoundNow) {
                     "ALL SECTORS MAPPED • BONUS GEAR DROPPED"
                 } else {
-                    "RECON: ${sector.spec.name} DISCOVERED"
+                    "LOCATION DISCOVERED • ${sector.spec.name}"
                 }
-                discoveryBannerTimer = 2.8f
+                discoveryBannerTimer = 3.2f
                 events += Stage1DiscoveryEvent(
                     sector = sector,
                     isFirstEver = firstEver,

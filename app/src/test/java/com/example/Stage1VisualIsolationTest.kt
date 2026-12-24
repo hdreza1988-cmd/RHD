@@ -16,6 +16,7 @@ import com.example.game.StageMapTheme
 import com.example.ui.BattlefieldNativeRenderer
 import com.example.ui.Stage1DesertEnvironmentRenderer
 import com.example.ui.StageVisualPipelineRegistry
+import com.example.game.Stage1BushVariant
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -295,5 +296,104 @@ class Stage1VisualIsolationTest {
         bmpBeforeZoom.recycle()
         bmp1.recycle()
         bmp2.recycle()
+    }
+
+    @Test
+    fun `Stage 1 small desert bushes layout, variant distribution, clearance, and preset scaling`() {
+        val engine = GameEngine()
+        engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+        val layout = Stage1DesertSceneLayout.buildFreshForVerification(engine)
+        val bushes = layout.desertBushes
+
+        assertTrue("Expected >= 110 small desert bushes, found ${bushes.size}", bushes.size >= 110)
+
+        // Ensure all 5 natural desert shrub variants are present
+        val variants = bushes.map { it.variant }.toSet()
+        assertTrue(variants.contains(Stage1BushVariant.LOW_DRY_BUSH))
+        assertTrue(variants.contains(Stage1BushVariant.SMALL_GREEN_SHRUB))
+        assertTrue(variants.contains(Stage1BushVariant.DRY_GRASS_CLUSTER))
+        assertTrue(variants.contains(Stage1BushVariant.DESERT_SAGE_SHRUB))
+        assertTrue(variants.contains(Stage1BushVariant.OASIS_FLORA_SHRUB))
+
+        // Preset tier scaling (Low -> Medium -> High -> Ultra)
+        val lowCount = bushes.count { it.minPreset == GraphicsPreset.LOW }
+        val medCount = bushes.count { it.minPreset.ordinal <= GraphicsPreset.MEDIUM.ordinal }
+        val highCount = bushes.count { it.minPreset.ordinal <= GraphicsPreset.HIGH.ordinal }
+        val ultraCount = bushes.size
+        assertTrue("MEDIUM must include more bushes than LOW ($medCount vs $lowCount)", medCount > lowCount)
+        assertTrue("HIGH must include more bushes than MEDIUM ($highCount vs $medCount)", highCount > medCount)
+        assertTrue("ULTRA must include more bushes than HIGH ($ultraCount vs $highCount)", ultraCount > highCount)
+
+        // Bush clearance verification
+        for (bush in bushes) {
+            assertTrue("Bush radius must be decorative and non-obstructive (radius=${bush.radius})", bush.radius in 9f..20f)
+            assertTrue(
+                "Bush must clear player spawn",
+                hypot(bush.x - engine.activeMap.playerSpawnX, bush.y - engine.activeMap.playerSpawnY) >= 190f
+            )
+            for (o in engine.obstacles) {
+                val cx = bush.x.coerceIn(o.x, o.x + o.w)
+                val cy = bush.y.coerceIn(o.y, o.y + o.h)
+                assertTrue(
+                    "Bush must not overlap obstacle (id=${o.id})",
+                    hypot(bush.x - cx, bush.y - cy) >= 36f
+                )
+            }
+            for (wire in engine.barbedWireStrips) {
+                val wx = bush.x.coerceIn(wire.x, wire.x + wire.w)
+                assertTrue(
+                    "Bush must not overlap barbed wire fence",
+                    hypot(bush.x - wx, bush.y - wire.y) >= 40f
+                )
+            }
+            for (sec in engine.stage1Exploration!!.sectors) {
+                assertTrue(
+                    "Bush must not overlap Recon Beacon plaza (sector=${sec.spec.id})",
+                    hypot(bush.x - sec.x, bush.y - sec.y) >= 80f
+                )
+            }
+        }
+
+        // Clustered density near Northwest Oasis
+        val oasisX = 740f
+        val oasisY = 540f
+        val oasisBushes = bushes.count { hypot(it.x - oasisX, it.y - oasisY) < 450f }
+        assertTrue("Oasis must feature clustered flora ($oasisBushes bushes)", oasisBushes >= 20)
+
+        // Industrial center remains clear
+        val industrialBushes = bushes.count { it.x in 1700f..2500f && it.y in 1100f..1900f }
+        assertTrue("Industrial center must remain mostly clear for combat clarity", industrialBushes <= 4)
+    }
+
+    @Test
+    fun `Stage 1 gradual sector proximity discovery and entry notifications`() {
+        val engine = GameEngine()
+        engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+        val exploration = engine.stage1Exploration
+        assertNotNull(exploration)
+        val oasis = exploration!!.sectors.first { it.spec.id == "s1_nw_oasis" }
+
+        // Far away from oasis (at player spawn): reveal factor must be near 0
+        exploration.update(engine.player.x, engine.player.y, 0.1f)
+        assertEquals(0f, exploration.sectorRevealFactor("s1_nw_oasis"), 0.05f)
+
+        // Approaching oasis: reveal factor scales smoothly between 0 and 1
+        val approachDist = oasis.spec.triggerRadius * 1.8f
+        exploration.update(oasis.x + approachDist, oasis.y, 0.1f)
+        val midFactor = exploration.sectorRevealFactor("s1_nw_oasis")
+        assertTrue("Approach reveal factor must be between 0 and 1, was $midFactor", midFactor in 0.05f..0.95f)
+
+        // Entering oasis triggers discovery event, banner, and locks reveal factor to 1.0f
+        val events = exploration.update(oasis.x, oasis.y, 0.1f)
+        assertEquals(1f, exploration.sectorRevealFactor("s1_nw_oasis"), 0.001f)
+        assertTrue("Oasis should be recorded as discovered", "s1_nw_oasis" in exploration.runDiscoveredIds)
+        assertEquals(1, events.size)
+        assertEquals("LOCATION DISCOVERED • ${oasis.spec.name}", exploration.discoveryBannerText)
+        assertTrue("Banner timer should be active", exploration.discoveryBannerTimer > 0f)
+
+        // Subsequent updates retain full reveal and do not re-trigger banner
+        val reEvents = exploration.update(oasis.x + 800f, oasis.y, 0.1f)
+        assertEquals(1f, exploration.sectorRevealFactor("s1_nw_oasis"), 0.001f)
+        assertTrue("No duplicate discovery events should be emitted", reEvents.isEmpty())
     }
 }
