@@ -14,6 +14,7 @@ import com.example.game.CampaignData
 import com.example.game.Difficulty
 import com.example.game.GameEngine
 import com.example.game.GraphicsPreset
+import com.example.game.StageMapTheme
 import com.example.ui.BattlefieldCanvas
 import com.example.ui.BattlefieldNativeRenderer
 import com.example.ui.TitleOverlay
@@ -42,9 +43,9 @@ class Pure2DConversionTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `version matches 1_10_0 code 23 and all 150 stages start on pure 2D engine`() {
-        assertEquals("1.10.0", BuildConfig.VERSION_NAME)
-        assertEquals(23, BuildConfig.VERSION_CODE)
+    fun `version matches 1_10_1 code 24 and all 150 stages start on pure 2D engine`() {
+        assertEquals("1.10.1", BuildConfig.VERSION_NAME)
+        assertEquals(24, BuildConfig.VERSION_CODE)
         assertEquals(150, CampaignData.TOTAL_STAGES)
 
         val engine = GameEngine()
@@ -200,5 +201,104 @@ class Pure2DConversionTest {
             emptyList()
         }
         assertTrue("No .glb 3D assets should remain under assets/, found: $glbFiles", glbFiles.isEmpty())
+
+        val mainActivity = File(repoRoot, "app/src/main/java/com/example/MainActivity.kt")
+        assertTrue(mainActivity.exists())
+        val imports = mainActivity.readLines().filter { it.startsWith("import ") }
+        val duplicates = imports.groupingBy { it }.eachCount().filter { it.value > 1 }
+        assertTrue("MainActivity.kt must have no duplicate imports, found: $duplicates", duplicates.isEmpty())
+    }
+
+    @Test
+    fun `camera boundary clamping and viewport scaling hold across all four corners`() {
+        val engine = GameEngine()
+        val viewports = listOf(
+            Triple(1280f, 720f, 2.0f),
+            Triple(2400f, 1080f, 3.5f),
+            Triple(800f, 480f, 1.5f)
+        )
+        for ((w, h, density) in viewports) {
+            engine.viewportWidth = w
+            engine.viewportHeight = h
+            val baseScale = (h / 720f).coerceIn(0.75f, 1.85f)
+            engine.worldScale = baseScale * (if (density > 3.2f) 1.0f else 1.04f)
+            engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+
+            val halfW = (w * 0.5f) / engine.worldScale
+            val halfH = (h * 0.5f) / engine.worldScale
+            val minCamX = if (halfW * 2f >= engine.worldWidth) engine.worldWidth * 0.5f else halfW
+            val maxCamX = if (halfW * 2f >= engine.worldWidth) engine.worldWidth * 0.5f else engine.worldWidth - halfW
+            val minCamY = if (halfH * 2f >= engine.worldHeight) engine.worldHeight * 0.5f else halfH
+            val maxCamY = if (halfH * 2f >= engine.worldHeight) engine.worldHeight * 0.5f else engine.worldHeight - halfH
+
+            val corners = listOf(
+                0f to 0f,
+                engine.worldWidth to 0f,
+                0f to engine.worldHeight,
+                engine.worldWidth to engine.worldHeight
+            )
+            for ((cx, cy) in corners) {
+                engine.player.x = cx
+                engine.player.y = cy
+                repeat(45) { engine.step(1f / 60f) }
+                assertTrue(
+                    "cameraX=${engine.cameraX} out of [$minCamX, $maxCamX] for ${w}x$h",
+                    engine.cameraX in (minCamX - 0.01f)..(maxCamX + 0.01f)
+                )
+                assertTrue(
+                    "cameraY=${engine.cameraY} out of [$minCamY, $maxCamY] for ${w}x$h",
+                    engine.cameraY in (minCamY - 0.01f)..(maxCamY + 0.01f)
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `Stage 1 fog-of-war reveals and Recon Beacons grant discovery rewards and completion bonus`() {
+        val engine = GameEngine()
+        engine.viewportWidth = 1280f
+        engine.viewportHeight = 720f
+        engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+
+        val exploration = engine.stage1Exploration!!
+        val initialRevealed = exploration.fogGrid.revealedCount
+        var expectedCredits = 0
+        var expectedXp = 0
+
+        for ((index, sector) in exploration.sectors.withIndex()) {
+            val pickupsBefore = engine.pickups.size
+            val scoreBefore = engine.score
+            engine.player.x = sector.x
+            engine.player.y = sector.y
+            engine.step(1f / 60f)
+
+            assertTrue("Sector ${sector.spec.id} must be marked discovered", sector.spec.id in exploration.runDiscoveredIds)
+            assertTrue("Sector ${sector.spec.id} must be persisted", sector.spec.id in exploration.persistedDiscoveredIds)
+            assertTrue("Score must increase on beacon discovery", engine.score >= scoreBefore + 250)
+            assertTrue("Discovery must spawn a tactical pickup", engine.pickups.size > pickupsBefore)
+            assertEquals(sector.spec.pickupKind, engine.pickups.last().kind)
+
+            expectedCredits += sector.spec.rewardCredits
+            expectedXp += sector.spec.rewardXp
+            if (index == exploration.sectors.lastIndex) {
+                expectedCredits += 50
+                expectedXp += 60
+                assertTrue("All-sectors bonus must be claimed", exploration.fullReconBonusClaimed)
+            }
+        }
+
+        assertTrue("Fog-of-war revealed count must grow after exploring all sectors", exploration.fogGrid.revealedCount > initialRevealed)
+        assertEquals(expectedCredits, engine.earnedCredits)
+        assertEquals(expectedXp, engine.earnedXp)
+        assertEquals(5, engine.currentStage1PersistedDiscoveredSectors().size)
+    }
+
+    @Test
+    fun `existing 2D ground textures remain intact and loadable across all themes`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val textures = BattlefieldTextureCache.getOrLoad(context)
+        for (theme in StageMapTheme.entries) {
+            assertNotNull("Ground paint must be loaded for $theme", textures.groundPaintFor(theme))
+        }
     }
 }

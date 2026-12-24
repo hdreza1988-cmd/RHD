@@ -1542,6 +1542,43 @@ object VersionHistoryCatalog {
                     technicalNotes = "Zero 3D or 2.5D rendering systems remain in active code or assets. All 2D raster textures under img_tex_*, img_desert_ground_*, img_asphalt_road_*, and img_concrete_pad_* are retained."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.10.1",
+            versionCode = 24,
+            releaseDate = "2026-12-24",
+            publicSummary = "Completed final verification and stabilization of the unified pure 2D top-down battlefield across all 150 campaign stages, camera tracking, and Stage 1 exploration rewards.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, visual effects, gameplay, controls, progression, inventory, saves, music, sound settings, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.BUG_FIXES,
+                    title = "Unified 2D Polish & Verification",
+                    description = "Cleaned up minor migration leftovers and verified smooth overhead camera scaling, map boundary clamping, and Stage 1 Recon Beacon rewards and fog-of-war discovery."
+                )
+            ),
+            summary = "Final verification and stabilization pass for RHD's pure 2D top-down migration: removed duplicate BattlefieldCanvas import in MainActivity.kt and expanded Pure2DConversionTest coverage (v1.10.1, versionCode 24).",
+            preservedSystemsSummary = "Preserved all 150 stages, 2D textures and VFX, combat, controls, progression, inventory, saves, music, sound settings, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.BUG_FIXES,
+                    title = "Duplicate Import Cleanup & Expanded 2D Tests",
+                    description = "Removed duplicate BattlefieldCanvas import from MainActivity.kt and added verification tests for Stage 1 Recon Beacon discovery rewards, all-5-beacon completion bonus, fog-of-war reveal growth, viewport scaling and 4-corner camera clamping, 2D texture cache loading, and MainActivity import hygiene.",
+                    affectedFeatures = listOf("MainActivity Imports", "2D Camera & Viewport Scaling", "Stage 1 Recon Rewards", "Automated Verification"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/test/java/com/example/Pure2DConversionTest.kt",
+                        "app/src/test/java/com/example/HomeMusicPolicyAndVersioningTest.kt",
+                        "app/src/test/java/com/example/VersionHistoryAndUiRobolectricTest.kt",
+                        "app/src/test/java/com/example/BattlefieldDiversityV15Test.kt",
+                        "app/src/test/java/com/example/RhdV16ArchitectureTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("No dependency changes; Filament/gltfio remain removed."),
+                    technicalNotes = "Verified zero active 3D/2.5D/Filament/glTF/GLB references across app/, gradle/, build.gradle.kts, and settings.gradle.kts."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

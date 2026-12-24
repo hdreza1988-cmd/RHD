@@ -166,11 +166,11 @@ class HomeMusicPolicyAndVersioningTest {
 
     @Test
     fun `build version metadata matches semantic version properties and latest version history record`() {
-        assertEquals(23, BuildConfig.VERSION_CODE)
-        assertEquals("1.10.0", BuildConfig.VERSION_NAME)
-        assertEquals("1.10.0", AppVersionInfo.versionName)
-        assertEquals(23, AppVersionInfo.versionCode)
-        assertEquals("v1.10.0", AppVersionInfo.displayTag)
+        assertEquals(24, BuildConfig.VERSION_CODE)
+        assertEquals("1.10.1", BuildConfig.VERSION_NAME)
+        assertEquals("1.10.1", AppVersionInfo.versionName)
+        assertEquals(24, AppVersionInfo.versionCode)
+        assertEquals("v1.10.1", AppVersionInfo.displayTag)
         assertTrue(Regex("""^\d+\.\d+\.\d+$""").matches(BuildConfig.VERSION_NAME))
 
         val latestHistory = VersionHistoryCatalog.latestRecord()

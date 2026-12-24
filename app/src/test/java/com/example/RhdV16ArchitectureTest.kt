@@ -412,11 +412,11 @@ class RhdV16ArchitectureTest {
     }
 
     @Test
-    fun `campaign integrity and exact version 1_10_0 code 23 are preserved`() {
+    fun `campaign integrity and exact version 1_10_1 code 24 are preserved`() {
         assertEquals(10, CampaignData.CHAPTER_COUNT)
         assertEquals(150, CampaignData.TOTAL_STAGES)
-        assertEquals("1.10.0", BuildConfig.VERSION_NAME)
-        assertEquals(23, BuildConfig.VERSION_CODE)
+        assertEquals("1.10.1", BuildConfig.VERSION_NAME)
+        assertEquals(24, BuildConfig.VERSION_CODE)
         assertNotNull(CampaignData.getStage(149))
         assertEquals(30, CampaignData.allStages.count { it.isBossStage })
     }
