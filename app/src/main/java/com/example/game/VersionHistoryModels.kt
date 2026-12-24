@@ -1929,6 +1929,76 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.17.0",
+            versionCode = 35,
+            releaseDate = "2026-12-24",
+            publicSummary = "Added gentle blowing desert wind and sand drift in the opening stage, along with desert-camouflaged armored tanks and detailed mortar troops.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Desert Wind, Camo Tanks & Mortar Crew",
+                    description = "Chapter 1 Stage 1 now features subtle drifting desert wind and sand across the ground, weathered camouflaged tank bosses with moving treads, and mortar specialists with visible loading and launch smoke animations."
+                )
+            ),
+            summary = "Added zero-allocation world-space blowing desert wind ribbons and drifting sand grains, pre-baked 4x supersampled desert-camouflage weathered tank boss sprites with animated treads, and upgraded mortar enemy silhouettes with state-driven bracing/loading/firing animations exclusively in Chapter 1 Stage 1.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Desert Wind, Camo Tanks & Mortar Upgrade",
+                    description = "Added zero-allocation world-space blowing desert wind ribbons and drifting sand grains, pre-baked 4x supersampled desert-camouflage weathered tank boss sprites with animated treads, and upgraded mortar enemy silhouettes with state-driven bracing/loading/firing animations exclusively in Chapter 1 Stage 1.",
+                    affectedFeatures = listOf("Stage 1 Desert Wind", "Stage 1 Heavy Tanks", "Stage 1 Mortar Enemy"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1DesertGroundWindLayer.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertTankSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemySpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/test/java/com/example/Stage1WindTankMortarVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.18.0",
+            versionCode = 36,
+            releaseDate = "2026-12-24",
+            publicSummary = "Desert tank and mortar specialist units now appear right in Chapter 1 Stage 1.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Stage 1 Special Enemy Encounters",
+                    description = "Both the armored desert tank and the mortar specialist now enter normal Stage 1 Wave 1 gameplay with balanced damage and pacing, preserving later stages and all progression rules."
+                )
+            ),
+            summary = "Deployed existing desert-camo tank (BOSS_L1) and mortar specialist (MORTAR) directly into normal Chapter 1 Stage 1 Wave 1 gameplay within its 12-enemy budget, tuned for balanced starter survivability, while keeping Stages 2-150 unchanged.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Live Tank & Mortar Units",
+                    description = "Deployed existing desert-camo tank (BOSS_L1) and mortar specialist (MORTAR) directly into normal Chapter 1 Stage 1 Wave 1 gameplay within its 12-enemy budget, tuned for balanced starter survivability, while keeping Stages 2-150 unchanged.",
+                    affectedFeatures = listOf("gameplay", "stage1"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/test/java/com/example/Stage1SpecialUnitsGameplayTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Stage 1 vanguard flags deploy BOSS_L1 (hpMult=0.48, initialFireTimer=3.2s, volleyScale=0.42, cdScale=1.95, hullTurnRate=2.0) and MORTAR (hpMult=0.85, initialFireTimer=1.6s, dmgScale=0.55, cdScale=1.35) inside Wave 1 budget without altering CampaignData or DifficultyProgression gates for Stages 2-150."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

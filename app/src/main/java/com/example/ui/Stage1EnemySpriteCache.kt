@@ -528,35 +528,116 @@ internal object Stage1EnemySpriteCache {
         drawHelmetDome(c, 0xFF171A1D.toInt(), 0xFF33393D.toInt(), 0xFF5D676E.toInt(), Colors.VISOR_RED, radiusX = 10.6f, radiusY = 10.0f, visorSweep = 78f, stripeColor = Colors.RIFLE_HI)
     }
 
-    // 4. MORTAR (artillery harness + large backpack launch tube)
-    private fun bakeMortarTorso(): SpriteLayer = bakeLayer(-16f, -22f, 32f, 44f) { c ->
-        val weave = makeWeaveShader(Colors.MORTAR_BASE, 0x381A141E, 0x26C2AFC9)
-        drawShoulderTorsoBase(c, weave, shoulderW = 16.8f, depth = 9.8f, vestColor = Colors.MORTAR_DEEP, strapColor = 0xFF564A37.toInt(), accentStripe = Colors.VISOR_AMBER)
-    }
-
-    private fun bakeMortarTubePack(): SpriteLayer = bakeLayer(-22f, -14f, 20f, 28f) { c ->
+    // 4. MORTAR (distinctive desert artillery specialist: quilted poncho + copper-clamped tube + folded bipod + twin brass shells)
+    private fun bakeMortarTorso(): SpriteLayer = bakeLayer(-17f, -24f, 34f, 48f) { c ->
+        val weave = makeWeaveShader(Colors.MORTAR_BASE, 0x381A141E, 0x28CBB28D)
+        drawShoulderTorsoBase(
+            c, weave,
+            shoulderW = 17.6f, depth = 10.6f,
+            vestColor = 0xFF4A4332.toInt(),      // weathered olive-khaki ballistic vest
+            strapColor = 0xFF2B222D.toInt(),
+            accentStripe = Colors.VISOR_AMBER
+        )
         val f = newFill()
         val s = newStroke()
-        val r = RectF(-19.5f, -11.5f, -6.0f, 11.5f)
-        f.color = 0xFF474E42.toInt()
-        c.drawRoundRect(r, 3.6f, 3.6f, f)
-        // Copper clamp bands
-        f.color = 0xFFB07842.toInt()
-        c.drawRect(-18.5f, -7.8f, -6.8f, -5.6f, f)
-        c.drawRect(-18.5f, 5.6f, -6.8f, 7.8f, f)
-        // Recessed artillery mortar bore
-        f.color = 0xFF151816.toInt()
-        c.drawCircle(-13.2f, 0f, 5.6f, f)
-        s.color = 0xFF8C9482.toInt()
-        s.strokeWidth = 1.4f
-        c.drawCircle(-13.2f, 0f, 5.6f, s)
-        s.color = Colors.OUTLINE
-        s.strokeWidth = 1.3f
-        c.drawRoundRect(r, 3.6f, 3.6f, s)
+        // Stitched quilted desert-tan shoulder pads for broad artillery crew silhouette
+        for (sy in floatArrayOf(-17.8f, 10.4f)) {
+            val pad = RectF(-7.5f, sy, 7.2f, sy + 7.4f)
+            f.color = 0xFF6B5A42.toInt()
+            c.drawRoundRect(pad, 2.8f, 2.8f, f)
+            s.color = 0xFF3A3022.toInt()
+            s.strokeWidth = 0.9f
+            c.drawLine(-2.8f, sy + 0.8f, -2.8f, sy + 6.6f, s)
+            c.drawLine(2.2f, sy + 0.8f, 2.2f, sy + 6.6f, s)
+            s.color = Colors.OUTLINE
+            s.strokeWidth = 1.2f
+            c.drawRoundRect(pad, 2.8f, 2.8f, s)
+        }
+        // Subtle brass shell loops across front chest harness
+        f.color = Colors.BRASS
+        for (py in floatArrayOf(-6.2f, -3.0f, 0.2f, 3.4f)) {
+            c.drawRoundRect(RectF(5.2f, py, 8.6f, py + 2.0f), 0.7f, 0.7f, f)
+        }
     }
 
-    private fun bakeMortarHead(): SpriteLayer = bakeLayer(-13f, -13f, 26f, 26f) { c ->
-        drawHelmetDome(c, Colors.MORTAR_DEEP, 0xFF393241.toInt(), 0xFF635870.toInt(), Colors.VISOR_AMBER, radiusX = 9.4f, radiusY = 9.0f)
+    private fun bakeMortarTubePack(): SpriteLayer = bakeLayer(-28f, -18f, 26f, 36f) { c ->
+        val f = newFill()
+        val s = newStroke()
+
+        // Folded olive bipod legs splayed neatly at rear corners for unmistakable overhead silhouette
+        s.color = Colors.OUTLINE
+        s.strokeWidth = 4.6f
+        c.drawLine(-9.5f, -5.5f, -23.5f, -13.5f, s)
+        c.drawLine(-9.5f, 2.5f, -22.5f, -2.5f, s)
+        s.color = 0xFF5D6550.toInt()
+        s.strokeWidth = 2.4f
+        c.drawLine(-9.5f, -5.5f, -23.5f, -13.5f, s)
+        c.drawLine(-9.5f, 2.5f, -22.5f, -2.5f, s)
+
+        // Canvas side ammo satchel holding twin visible brass-tipped HE mortar shells (+Y)
+        val satchel = RectF(-18.2f, 4.2f, -6.4f, 15.2f)
+        f.color = 0xFF6B583E.toInt()
+        c.drawRoundRect(satchel, 2.4f, 2.4f, f)
+        for (sy in floatArrayOf(7.2f, 11.8f)) {
+            f.color = 0xFF424B3B.toInt()
+            c.drawCircle(-12.2f, sy, 2.3f, f)
+            f.color = Colors.BRASS
+            c.drawCircle(-12.2f, sy, 1.3f, f)
+        }
+        s.color = Colors.OUTLINE
+        s.strokeWidth = 1.2f
+        c.drawRoundRect(satchel, 2.4f, 2.4f, s)
+
+        // Oversized steel artillery launch tube (-Y center) with copper clamp bands & deep bore
+        val tube = RectF(-22.0f, -12.6f, -5.8f, 6.2f)
+        f.shader = LinearGradient(
+            tube.left, tube.top, tube.left, tube.bottom,
+            intArrayOf(0xFF626A5B.toInt(), 0xFF41473D.toInt(), 0xFF282D26.toInt()),
+            floatArrayOf(0f, 0.5f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        c.drawRoundRect(tube, 4.2f, 4.2f, f)
+        f.shader = null
+        // Copper clamp bands
+        f.color = 0xFFC58547.toInt()
+        c.drawRect(-21.0f, -9.2f, -6.8f, -7.2f, f)
+        c.drawRect(-21.0f, 0.6f, -6.8f, 2.6f, f)
+        // Recessed dark steel mortar bore with highlight rim
+        f.color = 0xFF101311.toInt()
+        c.drawCircle(-14.2f, -3.2f, 5.6f, f)
+        s.color = 0xFF9EA693.toInt()
+        s.strokeWidth = 1.5f
+        c.drawCircle(-14.2f, -3.2f, 5.6f, s)
+        s.color = Colors.OUTLINE
+        s.strokeWidth = 1.4f
+        c.drawRoundRect(tube, 4.2f, 4.2f, s)
+    }
+
+    private fun bakeMortarHead(): SpriteLayer = bakeLayer(-15f, -15f, 30f, 30f) { c ->
+        val f = newFill()
+        val s = newStroke()
+        // Stitched desert artillery boonie / kevlar helmet brim ring
+        val brim = RectF(-12.2f, -11.8f, 12.2f, 11.8f)
+        f.color = 0xFF564937.toInt()
+        c.drawOval(brim, f)
+        s.color = Colors.OUTLINE
+        s.strokeWidth = 1.2f
+        c.drawOval(brim, s)
+
+        drawHelmetDome(c, Colors.MORTAR_DEEP, 0xFF473D52.toInt(), 0xFF746584.toInt(), Colors.VISOR_AMBER, radiusX = 9.2f, radiusY = 8.8f, visorSweep = 76f)
+
+        // Twin brass-rimmed rangefinder binocular lenses facing +X
+        for (gy in floatArrayOf(-3.2f, 3.2f)) {
+            f.color = 0xFF2B241E.toInt()
+            c.drawCircle(7.4f, gy, 2.6f, f)
+            f.color = Colors.VISOR_AMBER
+            c.drawCircle(8.0f, gy, 1.4f, f)
+        }
+        // Ear-muff radio comms cup & whip stub
+        f.color = Colors.DARK_STEEL
+        c.drawRoundRect(RectF(-3.2f, -10.8f, 2.8f, -7.8f), 1.2f, 1.2f, f)
+        f.color = Colors.VISOR_AMBER
+        c.drawCircle(-1.2f, -9.3f, 0.9f, f)
     }
 
     // 5. SNIPER (draped slate-teal ghillie cloak + magenta optic eye)

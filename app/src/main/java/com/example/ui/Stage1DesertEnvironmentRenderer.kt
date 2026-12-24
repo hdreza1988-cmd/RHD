@@ -566,6 +566,20 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             gradPaint.alpha = 255
             gradPaint.shader = null
         }
+
+        // 13. Subtle world-space ground-hugging blowing wind ribbons & drifting sand grains
+        Stage1DesertGroundWindLayer.drawGroundWindAndDust(
+            c = c,
+            worldTime = engine.worldTime,
+            worldWidth = w,
+            worldHeight = h,
+            preset = preset,
+            adaptive = engine.adaptiveProfile,
+            viewL = viewL,
+            viewT = viewT,
+            viewR = viewR,
+            viewB = viewB
+        )
     }
 
     private fun drawWeatheredDesertPad(

@@ -114,16 +114,16 @@ internal object Stage1EnemyRenderer {
         floatArrayOf(0f, 0.5f, 1f),
         Shader.TileMode.CLAMP
     )
-    private val bossHullShadeGrad = LinearGradient(
-        0f, -1f, 0f, 1f,
-        intArrayOf(0x32FFFFFF, 0x00000000, 0x44000000),
-        floatArrayOf(0f, 0.5f, 1f),
-        Shader.TileMode.CLAMP
-    )
     private val bounceAmberGrad = RadialGradient(
         0f, 0f, 1f,
         intArrayOf(0x40FBBF24, 0x00000000),
         null, Shader.TileMode.CLAMP
+    )
+    private val mortarSmokeGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0xD8EFE2CA.toInt(), 0x82D8C7A8.toInt(), 0x00D8C7A8),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP
     )
 
     // Pre-allocated IK result coordinates
@@ -132,6 +132,7 @@ internal object Stage1EnemyRenderer {
 
     fun clearCache() {
         Stage1EnemySpriteCache.clearCache()
+        Stage1DesertTankSpriteCache.clearCache()
     }
 
     /** Deterministic 0..3 cosmetic variant derived from stable enemy ID. */
@@ -153,8 +154,8 @@ internal object Stage1EnemyRenderer {
         EnemyKind.SHIELD_CAPTAIN -> 1.72f
         EnemyKind.DRONE -> 1.30f
         EnemyKind.BOSS_L1 -> 1.18f
-        EnemyKind.BOSS_L2 -> 1.34f
-        EnemyKind.BOSS_L3 -> 1.52f
+        EnemyKind.BOSS_L2 -> 1.32f
+        EnemyKind.BOSS_L3 -> 1.48f
     }
 
     fun drawStage1Enemy(
@@ -193,17 +194,21 @@ internal object Stage1EnemyRenderer {
         val strideSin = sin(e.walkPhase)
         val strideCos = cos(e.walkPhase)
         val walkBob = abs(strideSin) * moveBlend
-        val strideAmp = when (e.kind) {
-            EnemyKind.FLANKER -> 11.2f
-            EnemyKind.BOMBER -> 10.2f
-            EnemyKind.HEAVY, EnemyKind.SHIELD_CAPTAIN -> 7.0f
-            EnemyKind.SNIPER -> 6.0f
+        val isMortarBracing = e.kind == EnemyKind.MORTAR && e.fireTimer in 0f..0.82f
+        val isMortarFiring = e.kind == EnemyKind.MORTAR && (e.fireTimer >= 3.05f || e.muzzleFlashTimer > 0f)
+        val strideAmp = when {
+            isMortarBracing || isMortarFiring -> 2.8f
+            e.kind == EnemyKind.FLANKER -> 11.2f
+            e.kind == EnemyKind.BOMBER -> 10.2f
+            e.kind == EnemyKind.HEAVY || e.kind == EnemyKind.SHIELD_CAPTAIN -> 7.0f
+            e.kind == EnemyKind.SNIPER -> 6.0f
             else -> 8.8f
         } * moveBlend
-        val stanceHalfW = when (e.kind) {
-            EnemyKind.HEAVY, EnemyKind.SHIELD_CAPTAIN -> 8.8f
-            EnemyKind.PYRO, EnemyKind.ROCKETEER -> 7.8f
-            EnemyKind.FLANKER -> 6.2f
+        val stanceHalfW = when {
+            isMortarBracing -> 8.6f
+            e.kind == EnemyKind.HEAVY || e.kind == EnemyKind.SHIELD_CAPTAIN -> 8.8f
+            e.kind == EnemyKind.PYRO || e.kind == EnemyKind.ROCKETEER -> 7.8f
+            e.kind == EnemyKind.FLANKER -> 6.2f
             else -> 7.0f
         }
 
@@ -263,20 +268,25 @@ internal object Stage1EnemyRenderer {
         // 5. Upper body (oriented along e.aimAngle)
         val aimDeg = e.aimAngle * RAD_TO_DEG
         val breathScale = 1f + idleBreath * 0.018f + walkBob * 0.025f
-        val leanFwd = when (e.kind) {
-            EnemyKind.FLANKER -> 2.4f * moveBlend
-            EnemyKind.BOMBER -> 2.2f * moveBlend
-            EnemyKind.SHIELD_CAPTAIN -> 1.2f
+        val leanFwd = when {
+            isMortarBracing -> 1.8f
+            isMortarFiring -> -1.4f
+            e.kind == EnemyKind.FLANKER -> 2.4f * moveBlend
+            e.kind == EnemyKind.BOMBER -> 2.2f * moveBlend
+            e.kind == EnemyKind.SHIELD_CAPTAIN -> 1.2f
             else -> 0.8f * moveBlend
         }
         val bodyTwistDeg = when (e.kind) {
             EnemyKind.FLANKER -> sin(e.walkPhase) * 4.5f * moveBlend
             EnemyKind.BOMBER -> sin(worldTime * 18f + e.id) * 2.8f
             EnemyKind.HEAVY -> sin(e.walkPhase) * 2.2f * moveBlend
+            EnemyKind.MORTAR -> if (isMortarBracing) -6.5f else sin(e.walkPhase) * 2.6f * moveBlend
             else -> sin(e.walkPhase) * 3.0f * moveBlend
         }
         val recoilKick = if (e.muzzleFlashTimer > 0f) {
             (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f) * 3.4f
+        } else if (isMortarFiring) {
+            2.4f
         } else 0f
 
         canvas.save()
@@ -288,10 +298,27 @@ internal object Stage1EnemyRenderer {
             val flutter = when (e.kind) {
                 EnemyKind.FLANKER -> sin(worldTime * 14f + e.id * 0.9f) * (5.5f + 5.5f * moveBlend)
                 EnemyKind.SNIPER -> sin(worldTime * 5.2f + e.id * 1.1f) * (3.2f + 4.8f * moveBlend)
+                EnemyKind.MORTAR -> if (isMortarBracing) 4.0f else sin(e.walkPhase) * 2.2f * moveBlend
                 else -> sin(e.walkPhase) * 2.4f * moveBlend
             }
             val swayY = if (e.kind == EnemyKind.SNIPER || e.kind == EnemyKind.FLANKER) 0f else sin(e.walkPhase) * 0.9f * moveBlend
-            drawLayerFiltered(canvas, gear, -0.5f, swayY, breathScale, flutter, activeFilter)
+            val gearShiftX = if (isMortarFiring) -1.8f else if (isMortarBracing) 0.8f else 0f
+            drawLayerFiltered(canvas, gear, -0.5f + gearShiftX, swayY, breathScale, flutter, activeFilter)
+
+            // Subtle cosmetic shell-loading glint & launch smoke ring over Mortar tube bore (-14.2, -3.2)
+            if (isMortarBracing && !isHit) {
+                val pulse = 0.55f + 0.45f * sin(worldTime * 14f + e.id)
+                fillPaint.color = Colors.VISOR_AMBER
+                fillPaint.alpha = (pulse * 220f).toInt()
+                canvas.drawCircle(-14.2f + gearShiftX, -3.2f + swayY, 2.2f + pulse * 1.4f, fillPaint)
+                fillPaint.alpha = 255
+            } else if (isMortarFiring && !isHit) {
+                val tFire = ((e.fireTimer - 3.05f) / 0.55f).coerceIn(0f, 1f)
+                val puffFade = if (e.muzzleFlashTimer > 0f) 1f else tFire.coerceAtLeast(0.45f)
+                drawRadialGrad(canvas, muzzleOrangeGrad, -14.2f + gearShiftX, -3.2f + swayY, 15.5f * puffFade, (puffFade * 220f).toInt())
+                drawRadialGrad(canvas, mortarSmokeGrad, -18.5f + gearShiftX, -5.8f + swayY, 10.5f + (1f - puffFade) * 6.0f, (puffFade * 215f).toInt())
+                drawRadialGrad(canvas, mortarSmokeGrad, -12.0f + gearShiftX, -1.6f + swayY, 8.2f + (1f - puffFade) * 4.5f, (puffFade * 185f).toInt())
+            }
         }
 
         // 5b. Torso layer (4x supersampled ripstop weave + armor plates + AO)
@@ -601,12 +628,32 @@ internal object Stage1EnemyRenderer {
                 }
             }
             EnemyKind.MORTAR -> {
-                // Compact spotter carbine (rear launch tube is on backGear)
-                drawArmIK(canvas, 2.0f, -13.0f, 15.2f - recoil, 3.8f, 10.2f, 10.4f, 1f, sleeveColor)
-                drawArmIK(canvas, 1.0f, 13.0f, 8.6f - recoil, 7.0f, 7.0f, 7.0f, 1f, sleeveColor)
-                drawDesertRifle(canvas, 22f, -recoil, isMortarCarbine = true)
-                drawLayerFiltered(canvas, glove, 15.2f - recoil, 3.8f, 0.82f, 0f, filter)
-                drawLayerFiltered(canvas, glove, 8.6f - recoil, 7.0f, 0.82f, 0f, filter)
+                val isBracing = e.fireTimer in 0f..0.82f
+                val isFiring = e.fireTimer >= 3.05f || e.muzzleFlashTimer > 0f
+                if (isBracing || isFiring) {
+                    // Left hand braces forward carbine while right hand reaches back to drop shell in mortar tube
+                    drawArmIK(canvas, 1.5f, -13.6f, 12.6f, 3.2f, 9.8f, 10.0f, 1f, sleeveColor)
+                    val handBackX = if (isFiring) -9.5f else -7.2f
+                    val handBackY = if (isFiring) 1.5f else -3.5f
+                    drawArmIK(canvas, -1.0f, 13.6f, handBackX, handBackY, 10.8f, 10.6f, 1f, sleeveColor)
+                    drawDesertRifle(canvas, 21f, -1.5f, isMortarCarbine = true)
+                    drawLayerFiltered(canvas, glove, 12.6f, 3.2f, 0.84f, 0f, filter)
+                    drawLayerFiltered(canvas, glove, handBackX, handBackY, 0.84f, 0f, filter)
+                    if (isBracing && !isHit) {
+                        // Small brass mortar shell visible in loading hand
+                        fillPaint.color = 0xFF475140.toInt()
+                        canvas.drawCircle(handBackX - 1.5f, handBackY, 2.4f, fillPaint)
+                        fillPaint.color = Colors.BRASS
+                        canvas.drawCircle(handBackX - 1.5f, handBackY, 1.2f, fillPaint)
+                    }
+                } else {
+                    // Compact spotter carbine march pose (rear launch tube + bipod on backGear)
+                    drawArmIK(canvas, 2.0f, -13.4f, 15.2f - recoil, 3.8f, 10.2f, 10.4f, 1f, sleeveColor)
+                    drawArmIK(canvas, 1.0f, 13.4f, 8.6f - recoil, 7.0f, 7.0f, 7.0f, 1f, sleeveColor)
+                    drawDesertRifle(canvas, 22f, -recoil, isMortarCarbine = true)
+                    drawLayerFiltered(canvas, glove, 15.2f - recoil, 3.8f, 0.82f, 0f, filter)
+                    drawLayerFiltered(canvas, glove, 8.6f - recoil, 7.0f, 0.82f, 0f, filter)
+                }
             }
             else -> { // RIFLEMAN
                 drawArmIK(canvas, 2.0f, -13.0f, 16.0f - recoil, 3.8f, 10.4f, 10.6f, 1f, sleeveColor)
@@ -799,7 +846,7 @@ internal object Stage1EnemyRenderer {
     }
 
     // -------------------------------------------------------------------------
-    // Upgraded pure 2D Desert Tank Bosses (Stage 1 BOSS_L1 / BOSS_L2 / BOSS_L3)
+    // Upgraded pure 2D Desert-Camo Tank Bosses (Stage 1 BOSS_L1 / BOSS_L2 / BOSS_L3)
     // -------------------------------------------------------------------------
     private fun drawStage1TankBoss(
         canvas: Canvas,
@@ -810,31 +857,14 @@ internal object Stage1EnemyRenderer {
     ) {
         val lvl = e.kind.bossLevel.coerceIn(1, 3)
         val scale = visualScaleFor(e.kind)
+        val bundle = Stage1DesertTankSpriteCache.getOrBuild()
+        val model = bundle.models[lvl] ?: bundle.models.getValue(1)
+        val isHit = e.hitFlash > 0.1f
+        val activeFilter = if (isHit) hitFlashFilter else variantFilters[variant]
+        val accentColor = model.accentColor
+
         val hullW = 92f * scale
         val hullH = 56f * scale
-        val treadH = 16.5f * scale
-        val isHit = e.hitFlash > 0.1f
-
-        val hullColor = if (isHit) 0xFFFFFFFF.toInt() else when (lvl) {
-            1 -> 0xFF47423B.toInt()
-            2 -> 0xFF423438.toInt()
-            else -> 0xFF231F28.toInt()
-        }
-        val hullDark = if (isHit) 0xFFFFFFFF.toInt() else when (lvl) {
-            1 -> 0xFF2D2A26.toInt()
-            2 -> 0xFF2B2224.toInt()
-            else -> 0xFF151218.toInt()
-        }
-        val turretColor = if (isHit) 0xFFFFFFFF.toInt() else when (lvl) {
-            1 -> 0xFF60594E.toInt()
-            2 -> 0xFF683B3F.toInt()
-            else -> 0xFF3E3046.toInt()
-        }
-        val accentColor = when (lvl) {
-            1 -> 0xFFF59E0B.toInt()
-            2 -> 0xFFF97316.toInt()
-            else -> 0xFFEF4444.toInt()
-        }
 
         // Ground danger aura for L2/L3 dreadnoughts
         if (tier >= 1 && lvl >= 2) {
@@ -843,7 +873,7 @@ internal object Stage1EnemyRenderer {
             drawRadialGrad(canvas, grad, e.x, e.y, e.kind.radius * 1.48f, (pulse * 255).toInt())
         }
 
-        // Tread dust wisps when tank is rolling
+        // Tread dust plumes & subtle exhaust haze when tank rolls across desert ground
         val speed = hypot(e.vx, e.vy)
         if (tier >= 1 && speed > 8f) {
             drawTankDustTrail(canvas, e, worldTime, hullW, hullH, variant)
@@ -852,141 +882,118 @@ internal object Stage1EnemyRenderer {
         val bodyDeg = e.bodyAngle * RAD_TO_DEG
         val turretDeg = e.aimAngle * RAD_TO_DEG
 
-        // Grounded NW->SE desert tank cast shadow
-        canvas.save()
-        canvas.translate(e.x + 11f * scale * 0.75f, e.y + 13f * scale * 0.75f)
-        canvas.rotate(bodyDeg)
-        rect.set(-hullW * 0.54f, -hullH * 0.66f, hullW * 0.54f, hullH * 0.66f)
-        fillPaint.color = if (tier >= 1) 0x7A140E08 else 0x58140E08
-        canvas.drawRoundRect(rect, 8f * scale, 8f * scale, fillPaint)
-        canvas.restore()
+        // Grounded dual-layer feathered NW->SE desert cast shadow
+        if (tier >= 1) {
+            drawLayer(
+                canvas, bundle.shadowSoft,
+                e.x + 8.5f * scale, e.y + 10.5f * scale,
+                scale * 1.01f, bodyDeg, alpha = 0xC6
+            )
+        }
+        drawLayer(
+            canvas, bundle.shadowCrisp,
+            e.x + 4.0f * scale, e.y + 5.0f * scale,
+            scale * 0.99f, bodyDeg, alpha = 0xDC
+        )
 
-        // Armored Hull & animated segmented treads
+        // Animated caterpillar tracks + sprockets rendered directly beneath pre-baked camo hull
         canvas.save()
         canvas.translate(e.x, e.y)
+        canvas.scale(scale, scale)
         canvas.rotate(bodyDeg)
 
         val treadColor = variantTreadColors[variant]
-        val treadOffset = ((e.walkPhase * 4.2f) % 10f)
+        val treadOffset = ((e.walkPhase * 4.6f) % 8f).let { if (it < 0f) it + 8f else it }
         for (side in floatArrayOf(-1f, 1f)) {
-            val ty = if (side < 0f) -hullH * 0.5f - treadH * 0.62f else hullH * 0.5f - treadH * 0.38f
-            rect.set(-hullW * 0.56f, ty, hullW * 0.56f, ty + treadH)
+            val ty = if (side < 0f) -35.5f else 22.0f
+            val treadH = 13.5f
+            rect.set(-48.5f, ty, 45.5f, ty + treadH)
             fillPaint.color = treadColor
-            canvas.drawRoundRect(rect, 4f * scale, 4f * scale, fillPaint)
+            canvas.drawRoundRect(rect, 3.5f, 3.5f, fillPaint)
 
-            // Animated metallic cleat bars
-            fillPaint.color = 0xFF4B4F4C.toInt()
-            var cx = -hullW * 0.54f + treadOffset
-            while (cx < hullW * 0.50f) {
-                canvas.drawRect(cx, ty + 1.5f, cx + 3.4f * scale, ty + treadH - 1.5f, fillPaint)
-                cx += 10f * scale
+            // Animated alternating metallic steel cleats
+            var cx = -47.0f + treadOffset
+            var idx = 0
+            while (cx < 42.5f) {
+                fillPaint.color = if (idx % 2 == 0) 0xFF565A56.toInt() else 0xFF3E413E.toInt()
+                canvas.drawRect(cx, ty + 1.4f, cx + 3.2f, ty + treadH - 1.4f, fillPaint)
+                cx += 8.0f
+                idx++
             }
+            // Front drive sprocket & rear idler hub shadows
+            fillPaint.color = 0xFF282B2D.toInt()
+            canvas.drawRect(40.5f, ty + 0.8f, 44.5f, ty + treadH - 0.8f, fillPaint)
+            canvas.drawRect(-47.5f, ty + 0.8f, -43.5f, ty + treadH - 0.8f, fillPaint)
+
             strokePaint.color = Colors.OUTLINE
-            strokePaint.strokeWidth = 2.0f
-            canvas.drawRoundRect(rect, 4f * scale, 4f * scale, strokePaint)
+            strokePaint.strokeWidth = 1.6f
+            canvas.drawRoundRect(rect, 3.5f, 3.5f, strokePaint)
         }
 
-        // Main armored hull chassis with beveled shading
-        rect.set(-hullW * 0.5f, -hullH * 0.5f, hullW * 0.5f, hullH * 0.5f)
-        fillPaint.color = hullColor
-        canvas.drawRoundRect(rect, 6f * scale, 6f * scale, fillPaint)
+        // Pre-baked 4x supersampled desert-camo weathered hull + mudguards + stowage + engine grates
+        drawLayerFiltered(canvas, model.hull, 0f, 0f, 1.0f, 0f, activeFilter)
 
-        if (!isHit) {
-            shaderMatrix.reset()
-            shaderMatrix.setScale(1f, hullH * 0.5f)
-            bossHullShadeGrad.setLocalMatrix(shaderMatrix)
-            fillPaint.shader = bossHullShadeGrad
-            canvas.drawRoundRect(rect, 6f * scale, 6f * scale, fillPaint)
-            fillPaint.shader = null
-        }
-
-        // Recessed front glacis armor plate & side skirts
-        fillPaint.color = hullDark
-        canvas.drawRoundRect(
-            RectF(hullW * 0.16f, -hullH * 0.43f, hullW * 0.46f, hullH * 0.43f),
-            3f * scale, 3f * scale, fillPaint
-        )
-        // High-contrast hazard stripes & rivets
-        fillPaint.color = accentColor
-        canvas.drawRect(-hullW * 0.30f, -hullH * 0.44f, -hullW * 0.30f + 7f * scale, hullH * 0.44f, fillPaint)
-        if (lvl >= 3) {
-            fillPaint.color = Colors.VISOR_AMBER
-            canvas.drawRect(hullW * 0.22f, -hullH * 0.44f, hullW * 0.22f + 5.5f * scale, hullH * 0.44f, fillPaint)
-        }
-        // Corner armor rivets
-        if (!isHit) {
-            fillPaint.color = 0xFF8E959C.toInt()
-            for (rx in floatArrayOf(-hullW * 0.42f, hullW * 0.06f, hullW * 0.40f)) {
-                canvas.drawCircle(rx, -hullH * 0.40f, 1.5f * scale, fillPaint)
-                canvas.drawCircle(rx, hullH * 0.40f, 1.5f * scale, fillPaint)
-            }
-        }
-
-        // Glowing rear exhaust vents
+        // Subtle animated exhaust vent glow pulse on rear armor edge
         val exhaustPulse = 0.72f + 0.28f * sin(worldTime * 11f)
         fillPaint.color = 0xFFF97316.toInt()
-        fillPaint.alpha = (exhaustPulse * 220).toInt()
-        canvas.drawRect(-hullW * 0.50f, -hullH * 0.34f, -hullW * 0.44f, -hullH * 0.14f, fillPaint)
-        canvas.drawRect(-hullW * 0.50f, hullH * 0.14f, -hullW * 0.44f, hullH * 0.34f, fillPaint)
+        fillPaint.alpha = (exhaustPulse * 205).toInt()
+        canvas.drawRect(-49f, -15f, -45.5f, -8f, fillPaint)
+        canvas.drawRect(-49f, 8f, -45.5f, 15f, fillPaint)
         fillPaint.alpha = 255
-
-        strokePaint.color = Colors.OUTLINE
-        strokePaint.strokeWidth = 2.4f
-        canvas.drawRoundRect(rect, 6f * scale, 6f * scale, strokePaint)
         canvas.restore()
 
-        // Rotating armored turret & cannon battery
-        val recoil = if (e.muzzleFlashTimer > 0f) (e.muzzleFlashTimer / 0.16f).coerceIn(0f, 1f) * 6.0f * scale else 0f
+        // Rotating composite-armor turret & recoiling rifled cannon battery
+        val recoil = if (e.muzzleFlashTimer > 0f) (e.muzzleFlashTimer / 0.16f).coerceIn(0f, 1f) * 5.8f else 0f
         canvas.save()
         canvas.translate(e.x, e.y)
+        canvas.scale(scale, scale)
         canvas.rotate(turretDeg)
 
-        val barrelLen = (50f + (lvl - 1) * 7f) * 1.18f * (scale / 1.18f).coerceAtMost(1.25f)
+        val barrelLen = 46f + (lvl - 1) * 5.5f
         if (e.muzzleFlashTimer > 0f) {
             val f = (e.muzzleFlashTimer / 0.16f).coerceIn(0f, 1f)
-            drawRadialGrad(canvas, muzzleAmberGrad, barrelLen + 12f, 0f, 76f + lvl * 12f, (f * 240).toInt())
+            drawRadialGrad(canvas, muzzleAmberGrad, barrelLen + 24f - recoil, 0f, 56f + lvl * 10f, (f * 240).toInt())
         }
 
         when (lvl) {
-            1 -> drawTankBarrel(canvas, 8f * scale - recoil, -5.5f * scale, barrelLen, 11f * scale)
+            1 -> drawTankBarrel(canvas, 14f - recoil, -4.6f, barrelLen, 9.2f)
             2 -> {
-                drawTankBarrel(canvas, 10f * scale - recoil, -13f * scale, barrelLen, 9.2f * scale)
-                drawTankBarrel(canvas, 10f * scale - recoil, 3.8f * scale, barrelLen, 9.2f * scale)
+                drawTankBarrel(canvas, 14f - recoil, -11.6f, barrelLen, 7.8f)
+                drawTankBarrel(canvas, 14f - recoil, 3.8f, barrelLen, 7.8f)
             }
             else -> {
-                drawTankBarrel(canvas, 12f * scale - recoil, -18f * scale, barrelLen - 6f, 8.2f * scale)
-                drawTankBarrel(canvas, 12f * scale - recoil, -5.5f * scale, barrelLen + 5f, 11f * scale)
-                drawTankBarrel(canvas, 12f * scale - recoil, 9.8f * scale, barrelLen - 6f, 8.2f * scale)
+                drawTankBarrel(canvas, 14f - recoil, -16.0f, barrelLen - 5f, 7.2f)
+                drawTankBarrel(canvas, 14f - recoil, -4.6f, barrelLen + 5f, 9.2f)
+                drawTankBarrel(canvas, 14f - recoil, 8.8f, barrelLen - 5f, 7.2f)
             }
         }
 
-        // Turret shell with subtle bevel highlight & whip antenna
-        val tW = 47f * scale
-        val tH = 42f * scale
-        rect.set(-tW * 0.5f, -tH * 0.5f, tW * 0.5f, tH * 0.5f)
-        fillPaint.color = turretColor
-        canvas.drawRoundRect(rect, 8f * scale, 8f * scale, fillPaint)
-        rect.set(-tW * 0.40f, -tH * 0.38f, tW * 0.34f, tH * 0.38f)
-        fillPaint.color = 0x1AFFFFFF
-        canvas.drawRoundRect(rect, 5f * scale, 5f * scale, fillPaint)
-        rect.set(-tW * 0.5f, -tH * 0.5f, tW * 0.5f, tH * 0.5f)
-        strokePaint.color = Colors.OUTLINE
-        strokePaint.strokeWidth = 2.2f
-        canvas.drawRoundRect(rect, 8f * scale, 8f * scale, strokePaint)
-        // Whip antenna
-        strokePaint.color = 0xFF8E959C.toInt()
-        strokePaint.strokeWidth = 1.6f
-        canvas.drawLine(-tW * 0.36f, -tH * 0.34f, -tW * 0.64f, -tH * 0.56f, strokePaint)
-        fillPaint.color = accentColor
-        canvas.drawCircle(-tW * 0.64f, -tH * 0.56f, 2.0f * scale, fillPaint)
+        // Subtle turret contact shadow onto hull roof
+        fillPaint.color = 0x52120D08
+        canvas.drawCircle(2.5f, 3.5f, 22.5f, fillPaint)
 
-        // Commander hatch / glowing reactor core
-        fillPaint.color = 0xFF1A1D21.toInt()
-        canvas.drawCircle(-4f * scale, 0f, 10.5f * scale, fillPaint)
+        // Pre-baked 4x supersampled sloped composite turret
+        drawLayerFiltered(canvas, model.turret, 0f, 0f, 1.0f, 0f, activeFilter)
+
+        // Whip radio antenna with subtle sway
+        val antSway = sin(worldTime * 4.5f + e.id) * 1.4f
+        strokePaint.color = 0xFFA3A8AE.toInt()
+        strokePaint.strokeWidth = 1.25f
+        canvas.drawLine(-20f, -14f, -34f, -24f + antSway, strokePaint)
         fillPaint.color = accentColor
-        canvas.drawCircle(-4f * scale, 0f, (if (lvl >= 2) 5.8f else 4.2f) * scale, fillPaint)
+        canvas.drawCircle(-34f, -24f + antSway, 1.8f, fillPaint)
+
+        // Bolted commander hatch / pulsing armored reactor core
+        fillPaint.color = 0xFF1A1D21.toInt()
+        canvas.drawCircle(-5f, 0f, 9.2f, fillPaint)
+        strokePaint.color = 0xFF565E66.toInt()
+        strokePaint.strokeWidth = 1.1f
+        canvas.drawCircle(-5f, 0f, 9.2f, strokePaint)
+        val corePulse = if (lvl >= 2) 0.85f + 0.15f * sin(worldTime * 6f) else 1f
+        fillPaint.color = accentColor
+        canvas.drawCircle(-5f, 0f, (if (lvl >= 2) 5.2f else 3.8f) * corePulse, fillPaint)
         fillPaint.color = 0xEEFFFFFF.toInt()
-        canvas.drawCircle(-2.5f * scale, -1.6f * scale, 1.8f * scale, fillPaint)
+        canvas.drawCircle(-3.6f, -1.5f, 1.6f, fillPaint)
 
         canvas.restore()
         drawStatusOverlay(canvas, e, worldTime, scale)
@@ -994,16 +1001,25 @@ internal object Stage1EnemyRenderer {
 
     private fun drawTankBarrel(canvas: Canvas, x: Float, y: Float, len: Float, h: Float) {
         rect.set(x, y, x + len, y + h)
-        fillPaint.color = 0xFF22252A.toInt()
-        canvas.drawRoundRect(rect, 2.5f, 2.5f, fillPaint)
-        fillPaint.color = Colors.HI_STEEL
-        canvas.drawRect(x + 4f, y + h * 0.18f, x + len - 6f, y + h * 0.40f, fillPaint)
-        // Muzzle brake collar
-        fillPaint.color = 0xFF393E44.toInt()
-        canvas.drawRect(x + len - 10f, y - 2.0f, x + len + 1.5f, y + h + 2.0f, fillPaint)
+        fillPaint.color = 0xFF282C30.toInt()
+        canvas.drawRoundRect(rect, 2.0f, 2.0f, fillPaint)
+        // Desert-weathered mid-barrel thermal sleeve & top steel specular crease
+        fillPaint.color = 0xFF5A564C.toInt()
+        canvas.drawRect(x + 8f, y + 0.6f, x + len * 0.66f, y + h - 0.6f, fillPaint)
+        fillPaint.color = 0x56FFFFFF
+        canvas.drawRect(x + 3f, y + h * 0.18f, x + len - 7f, y + h * 0.36f, fillPaint)
+        // Bulged bore evacuator / fume extractor cylinder
+        val evX = x + len * 0.50f
+        fillPaint.color = 0xFF393D40.toInt()
+        canvas.drawRoundRect(RectF(evX, y - 1.5f, evX + 9.5f, y + h + 1.5f), 1.8f, 1.8f, fillPaint)
+        // Slotted muzzle brake & soot-darkened bore face
+        fillPaint.color = 0xFF222528.toInt()
+        canvas.drawRoundRect(RectF(x + len - 7.5f, y - 1.8f, x + len + 1.2f, y + h + 1.8f), 1.2f, 1.2f, fillPaint)
+        fillPaint.color = 0xFF0E1012.toInt()
+        canvas.drawRect(x + len - 5.2f, y - 0.8f, x + len - 2.6f, y + h + 0.8f, fillPaint)
         strokePaint.color = Colors.OUTLINE
-        strokePaint.strokeWidth = 1.6f
-        canvas.drawRoundRect(rect, 2.5f, 2.5f, strokePaint)
+        strokePaint.strokeWidth = 1.35f
+        canvas.drawRoundRect(rect, 2.0f, 2.0f, strokePaint)
     }
 
     // -------------------------------------------------------------------------

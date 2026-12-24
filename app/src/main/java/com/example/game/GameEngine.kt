@@ -284,6 +284,8 @@ class GameEngine {
     private var enemiesToSpawnInWave: Int = 0
     private var pendingBossesInStage: Int = 0
     private var bossPendingInCurrentWave: Boolean = false
+    private var stage1VanguardTankPending: Boolean = false
+    private var stage1VanguardMortarPending: Boolean = false
     private var spawnTimer: Float = 0f
     private var waveBreakTimer: Float = 0f
 
@@ -646,6 +648,9 @@ class GameEngine {
         currentWaveNumber = 0
         pendingBossesInStage = stage.bossCount
         bossPendingInCurrentWave = false
+        val isStage1Opening = stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1
+        stage1VanguardTankPending = isStage1Opening
+        stage1VanguardMortarPending = isStage1Opening
         enemiesToSpawnInWave = 0
         waveBreakTimer = 0f
 
@@ -1017,32 +1022,86 @@ class GameEngine {
         val maxActive = maxActiveForWave(currentWaveNumber)
         val allowedNow = min(enemiesToSpawnInWave, (maxActive - enemies.size).coerceAtLeast(0))
         if (spawnTimer <= 0f && allowedNow > 0) {
-            val squadRule = DifficultyProgression.squadDropRule(currentStage, currentWaveNumber)
-            val isSquadDrop = squadRule.maxGroupSize >= 2 && allowedNow >= 2 && rng.nextFloat() < squadRule.chance
-            val groupSize = if (isSquadDrop) {
-                (2 + rng.nextInt(squadRule.maxGroupSize - 1)).coerceAtMost(allowedNow)
+            if (isStage1() && currentWaveNumber == 1 && (stage1VanguardTankPending || stage1VanguardMortarPending)) {
+                var budgetLeft = allowedNow
+                if (stage1VanguardTankPending && budgetLeft > 0) {
+                    val (tx, ty) = findClearStage1VanguardSpot(
+                        preferredX = player.x + 330f,
+                        preferredY = player.y - 84f,
+                        radius = EnemyKind.BOSS_L1.radius
+                    )
+                    spawnEnemyAt(
+                        kind = EnemyKind.BOSS_L1,
+                        waveTier = currentWaveNumber,
+                        x = tx,
+                        y = ty,
+                        hpMultiplier = 0.48f,
+                        initialFireTimerOverride = 3.2f
+                    )
+                    enemies.lastOrNull()?.let { tank ->
+                        val toPlayer = atan2(player.y - tank.y, player.x - tank.x)
+                        tank.bodyAngle = toPlayer
+                        tank.aimAngle = toPlayer
+                    }
+                    spawnFlares += SpawnFlare(tx, ty, life = 1.85f, maxLife = 1.85f, radius = 84f)
+                    waveSpawnedCounts[0]++
+                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    stage1VanguardTankPending = false
+                    budgetLeft--
+                }
+                if (stage1VanguardMortarPending && budgetLeft > 0) {
+                    val (mx, my) = findClearStage1VanguardSpot(
+                        preferredX = player.x + 305f,
+                        preferredY = player.y + 84f,
+                        radius = EnemyKind.MORTAR.radius
+                    )
+                    spawnEnemyAt(
+                        kind = EnemyKind.MORTAR,
+                        waveTier = currentWaveNumber,
+                        x = mx,
+                        y = my,
+                        hpMultiplier = 0.85f,
+                        initialFireTimerOverride = 1.6f
+                    )
+                    enemies.lastOrNull()?.let { mortar ->
+                        val toPlayer = atan2(player.y - mortar.y, player.x - mortar.x)
+                        mortar.bodyAngle = toPlayer
+                        mortar.aimAngle = toPlayer
+                    }
+                    spawnFlares += SpawnFlare(mx, my, life = 1.65f, maxLife = 1.65f, radius = 60f)
+                    waveSpawnedCounts[0]++
+                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    stage1VanguardMortarPending = false
+                }
+                spawnTimer = spawnIntervalForWave(currentWaveNumber)
             } else {
-                1
-            }
+                val squadRule = DifficultyProgression.squadDropRule(currentStage, currentWaveNumber)
+                val isSquadDrop = squadRule.maxGroupSize >= 2 && allowedNow >= 2 && rng.nextFloat() < squadRule.chance
+                val groupSize = if (isSquadDrop) {
+                    (2 + rng.nextInt(squadRule.maxGroupSize - 1)).coerceAtMost(allowedNow)
+                } else {
+                    1
+                }
 
-            val (anchorX, anchorY) = pickRandomEntryPoint()
-            if (groupSize >= 2) {
-                spawnFlares += SpawnFlare(anchorX, anchorY, life = 1.55f, maxLife = 1.55f, radius = 72f)
-                repeat(groupSize) { idx ->
-                    val angle = (idx.toFloat() / groupSize) * (2f * PI.toFloat()) + rng.nextFloat() * 0.6f
-                    val spread = 34f + rng.nextFloat() * 28f
-                    val ex = (anchorX + cos(angle) * spread).coerceIn(70f, worldWidth - 70f)
-                    val ey = (anchorY + sin(angle) * spread).coerceIn(70f, worldHeight - 70f)
-                    spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, ex, ey)
+                val (anchorX, anchorY) = pickRandomEntryPoint()
+                if (groupSize >= 2) {
+                    spawnFlares += SpawnFlare(anchorX, anchorY, life = 1.55f, maxLife = 1.55f, radius = 72f)
+                    repeat(groupSize) { idx ->
+                        val angle = (idx.toFloat() / groupSize) * (2f * PI.toFloat()) + rng.nextFloat() * 0.6f
+                        val spread = 34f + rng.nextFloat() * 28f
+                        val ex = (anchorX + cos(angle) * spread).coerceIn(70f, worldWidth - 70f)
+                        val ey = (anchorY + sin(angle) * spread).coerceIn(70f, worldHeight - 70f)
+                        spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, ex, ey)
+                        waveSpawnedCounts[currentWaveNumber - 1]++
+                        enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    }
+                } else {
+                    spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, anchorX, anchorY)
                     waveSpawnedCounts[currentWaveNumber - 1]++
                     enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                 }
-            } else {
-                spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, anchorX, anchorY)
-                waveSpawnedCounts[currentWaveNumber - 1]++
-                enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                spawnTimer = spawnIntervalForWave(currentWaveNumber)
             }
-            spawnTimer = spawnIntervalForWave(currentWaveNumber)
         }
 
         // Clear stage immediately once all 4 waves (and boss if present) have entered and been defeated
@@ -1071,6 +1130,58 @@ class GameEngine {
         val jitterY = (rng.nextFloat() - 0.5f) * 140f
         return (sx + jitterX).coerceIn(75f, worldWidth - 75f) to
             (sy + jitterY).coerceIn(75f, worldHeight - 75f)
+    }
+
+    private fun isStage1(): Boolean =
+        currentStage.globalIndex == 0 && currentStage.chapterNumber == 1 && currentStage.stageNumber == 1
+
+    private fun findClearStage1VanguardSpot(
+        preferredX: Float,
+        preferredY: Float,
+        radius: Float
+    ): Pair<Float, Float> {
+        val offsets = arrayOf(
+            0f to 0f,
+            -48f to 0f,
+            48f to 0f,
+            0f to -54f,
+            0f to 54f,
+            -84f to 42f,
+            -84f to -42f,
+            68f to -48f,
+            68f to 48f
+        )
+        for ((ox, oy) in offsets) {
+            val cx = (preferredX + ox).coerceIn(120f, worldWidth - 120f)
+            val cy = (preferredY + oy).coerceIn(120f, worldHeight - 120f)
+            if (hypot(cx - player.x, cy - player.y) < 230f) continue
+            var clear = true
+            for (o in obstacles) {
+                if (o.destructible && o.hp <= 0f) continue
+                val nx = cx.coerceIn(o.x, o.x + o.w)
+                val ny = cy.coerceIn(o.y, o.y + o.h)
+                if (hypot(cx - nx, cy - ny) < radius + 16f) {
+                    clear = false
+                    break
+                }
+            }
+            if (clear) {
+                for (other in enemies) {
+                    if (hypot(cx - other.x, cy - other.y) < radius + other.kind.radius + 26f) {
+                        clear = false
+                        break
+                    }
+                }
+            }
+            if (clear) return cx to cy
+        }
+        var rx = preferredX.coerceIn(120f, worldWidth - 120f)
+        var ry = preferredY.coerceIn(120f, worldHeight - 120f)
+        resolveCircleObstacles(rx, ry, radius) { nx, ny ->
+            rx = nx
+            ry = ny
+        }
+        return rx to ry
     }
 
     private fun completeCurrentStage() {
@@ -1238,7 +1349,14 @@ class GameEngine {
     private fun pickEnemyKindForStage(waveNum: Int): EnemyKind =
         DifficultyProgression.pickEnemyKind(currentStage, waveNum, rng)
 
-    private fun spawnEnemyAt(kind: EnemyKind, waveTier: Int, x: Float, y: Float) {
+    private fun spawnEnemyAt(
+        kind: EnemyKind,
+        waveTier: Int,
+        x: Float,
+        y: Float,
+        hpMultiplier: Float = 1f,
+        initialFireTimerOverride: Float? = null
+    ) {
         val tier = waveTier.coerceIn(1, 4)
         val bossHpMult = if (kind.isBoss) DifficultyProgression.bossHpMultiplier(currentStage) else 1f
         val bossCdMult = if (kind.isBoss) DifficultyProgression.bossCooldownMultiplier(currentStage) else 1f
@@ -1248,7 +1366,7 @@ class GameEngine {
             pendingHvtsInWave--
         }
         val hvtHpMult = if (isHvt) 1.25f else 1f
-        val maxHp = kind.baseHp * currentStage.enemyHpScale * difficulty.enemyHpScale * waveHpScale(tier) * bossHpMult * hvtHpMult
+        val maxHp = (kind.baseHp * currentStage.enemyHpScale * difficulty.enemyHpScale * waveHpScale(tier) * bossHpMult * hvtHpMult * hpMultiplier).coerceAtLeast(1f)
         var sx = x.coerceIn(70f, worldWidth - 70f)
         var sy = y.coerceIn(70f, worldHeight - 70f)
         if (!kind.flies) {
@@ -1264,7 +1382,8 @@ class GameEngine {
             y = sy,
             hp = maxHp,
             maxHp = maxHp,
-            fireTimer = (0.65f + rng.nextFloat() * kind.fireCooldown * 0.65f) * waveCooldownScale(tier) * bossCdMult,
+            fireTimer = initialFireTimerOverride
+                ?: ((0.65f + rng.nextFloat() * kind.fireCooldown * 0.65f) * waveCooldownScale(tier) * bossCdMult),
             strafeSign = if (rng.nextBoolean()) 1f else -1f,
             strafeTimer = 1.2f + rng.nextFloat() * 1.8f,
             waveTier = tier,
@@ -1774,7 +1893,8 @@ class GameEngine {
             val spd = hypot(e.vx, e.vy)
             if (spd > 18f) {
                 e.walkPhase += dt * (spd / 28f)
-                e.bodyAngle = lerpAngle(e.bodyAngle, atan2(e.vy, e.vx), dt * 6f)
+                val bodyTurnRate = if (isStage1() && e.kind.isBoss) 2.0f else 6f
+                e.bodyAngle = lerpAngle(e.bodyAngle, atan2(e.vy, e.vx), dt * bodyTurnRate)
             }
             if (e.kind == EnemyKind.DRONE) {
                 e.specialTimer += dt * 16f
@@ -1885,6 +2005,8 @@ class GameEngine {
                     }
                     EnemyKind.MORTAR -> {
                         // Special: Predictive artillery strike with clear telegraph duration
+                        val stage1MortarScale = if (isStage1()) 0.55f else 1f
+                        val stage1MortarCd = if (isStage1()) 1.35f else 1f
                         val leadX = (player.x + player.vx * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
                             .coerceIn(80f, worldWidth - 80f)
                         val leadY = (player.y + player.vy * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
@@ -1895,9 +2017,9 @@ class GameEngine {
                             timer = 1.65f,
                             duration = 1.65f,
                             radius = 104f,
-                            damage = mortarDmg
+                            damage = mortarDmg * stage1MortarScale
                         )
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.7f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.7f) * cdScale * stage1MortarCd
                     }
                     EnemyKind.SNIPER -> {
                         // Special: 0.95s laser-lock telegraph before high-speed piercing rail slug
@@ -1967,11 +2089,13 @@ class GameEngine {
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.5f) * cdScale
                     }
                     EnemyKind.BOSS_L1 -> {
-                        fireEnemyShot(e, angleOffset = 0f, speed = 490f, dmg = 20f * bossDmgMult, heavyShell = true)
-                        fireEnemyShot(e, angleOffset = -0.22f, speed = 420f, dmg = 9f * bossDmgMult)
-                        fireEnemyShot(e, angleOffset = 0.22f, speed = 420f, dmg = 9f * bossDmgMult)
-                        addShake(3.2f)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale * bossCdMult
+                        val stage1Scale = if (isStage1()) 0.42f else 1f
+                        val stage1CdScale = if (isStage1()) 1.95f else 1f
+                        fireEnemyShot(e, angleOffset = 0f, speed = 490f, dmg = 20f * bossDmgMult * stage1Scale, heavyShell = true)
+                        fireEnemyShot(e, angleOffset = -0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
+                        fireEnemyShot(e, angleOffset = 0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
+                        addShake(if (isStage1()) 1.8f else 3.2f)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale * bossCdMult * stage1CdScale
                     }
                     EnemyKind.BOSS_L2 -> {
                         fireEnemyShot(e, angleOffset = -0.10f, speed = 515f, dmg = 19f * bossDmgMult, heavyShell = true)
