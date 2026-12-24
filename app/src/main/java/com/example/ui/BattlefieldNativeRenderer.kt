@@ -55,6 +55,23 @@ internal object BattlefieldNativeRenderer {
         viewR: Float,
         viewB: Float
     ) {
+        val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
+        if (customRenderer != null) {
+            customRenderer.drawWorldTerrainLayer(
+                c = c,
+                context = tex.appContext,
+                engine = engine,
+                tex = tex,
+                preset = preset,
+                labelPaint = labelPaint,
+                viewL = viewL,
+                viewT = viewT,
+                viewR = viewR,
+                viewB = viewB
+            )
+            return
+        }
+
         val w = engine.worldWidth
         val h = engine.worldHeight
         val theme = engine.currentStage.mapTheme
@@ -788,6 +805,12 @@ internal object BattlefieldNativeRenderer {
         engine: GameEngine,
         graphicsPreset: GraphicsPreset
     ) {
+        val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
+        if (customRenderer != null) {
+            customRenderer.drawScreenAtmosphereLayer(c, cw, ch, engine, graphicsPreset)
+            return
+        }
+
         val adaptive = engine.adaptiveProfile
         val effectiveBloom = graphicsPreset.bloomMultiplier * adaptive.bloomScale
         if (graphicsPreset.showSunShafts && adaptive.allowSunShafts) {
@@ -881,13 +904,19 @@ internal object BattlefieldNativeRenderer {
         c.scale(scale, scale)
         c.translate(-camX, -camY)
 
+        val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
         drawWorldTerrain(c, engine, textures, graphicsPreset, defaultLabelPaint, viewL, viewT, viewR, viewB)
         if (graphicsPreset.showGroundDecals) {
             drawScorchAndCasings(c, engine, graphicsPreset, viewL, viewT, viewR, viewB)
         }
         drawVerificationEntities(c, engine, graphicsPreset)
         BattlefieldArchitectureNative.drawObstacles(c, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB)
-        BattlefieldArchitectureNative.drawContextualRoofs(c, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB)
+        customRenderer?.drawObstacleDetailsLayer(c, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB)
+        if (customRenderer != null) {
+            customRenderer.drawContextualRoofsLayer(c, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB)
+        } else {
+            BattlefieldArchitectureNative.drawContextualRoofs(c, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB)
+        }
         drawStage1ExplorationOverlay(c, engine, defaultLabelPaint, viewL, viewT, viewR, viewB)
         drawWorldBorder(c, engine.worldWidth, engine.worldHeight)
         c.restore()
@@ -908,6 +937,21 @@ internal object BattlefieldNativeRenderer {
         viewR: Float,
         viewB: Float
     ) {
+        val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
+        if (customRenderer != null) {
+            customRenderer.drawExplorationOverlayLayer(
+                c = c,
+                context = null,
+                engine = engine,
+                labelPaint = labelPaint,
+                viewL = viewL,
+                viewT = viewT,
+                viewR = viewR,
+                viewB = viewB
+            )
+            return
+        }
+
         val exploration = engine.stage1Exploration ?: return
         val fog = exploration.fogGrid
         val cellW = fog.worldWidth / fog.cols.coerceAtLeast(1)

@@ -43,9 +43,9 @@ class Pure2DConversionTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `version matches 1_10_1 code 24 and all 150 stages start on pure 2D engine`() {
-        assertEquals("1.10.1", BuildConfig.VERSION_NAME)
-        assertEquals(24, BuildConfig.VERSION_CODE)
+    fun `version matches baseline or later and all 150 stages start on pure 2D engine`() {
+        assertTrue(Regex("""^\d+\.\d+\.\d+$""").matches(BuildConfig.VERSION_NAME))
+        assertTrue(BuildConfig.VERSION_CODE >= 24)
         assertEquals(150, CampaignData.TOTAL_STAGES)
 
         val engine = GameEngine()

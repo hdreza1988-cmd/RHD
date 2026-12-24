@@ -68,13 +68,17 @@ class VersionHistoryAndUiRobolectricTest {
     @Test
     fun `internal version records are permanently preserved, newest-first for UI, and leak zero technical details`() {
         val records = VersionHistoryCatalog.records
-        assertEquals(24, records.size)
-        assertEquals((1..24).toList(), records.map { it.versionCode })
-        assertEquals(listOf("1.0.0", "1.0.1", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.4.0", "1.4.1", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0", "1.9.1", "1.10.0", "1.10.1"), records.map { it.versionName })
+        assertTrue(records.size >= 24)
+        assertEquals(BuildConfig.VERSION_CODE, records.size)
+        assertEquals((1..BuildConfig.VERSION_CODE).toList(), records.map { it.versionCode })
+        assertEquals(
+            listOf("1.0.0", "1.0.1", "1.1.0", "1.1.1", "1.1.2", "1.2.0", "1.2.1", "1.2.2", "1.2.3", "1.2.4", "1.3.0", "1.3.1", "1.3.2", "1.3.3", "1.4.0", "1.4.1", "1.5.0", "1.6.0", "1.7.0", "1.8.0", "1.9.0", "1.9.1", "1.10.0", "1.10.1"),
+            records.take(24).map { it.versionName }
+        )
 
         val newestFirst = VersionHistoryCatalog.recordsNewestFirst()
-        assertEquals((24 downTo 1).toList(), newestFirst.map { it.versionCode })
-        assertEquals("1.10.1", newestFirst.first().versionName)
+        assertEquals((BuildConfig.VERSION_CODE downTo 1).toList(), newestFirst.map { it.versionCode })
+        assertEquals(BuildConfig.VERSION_NAME, newestFirst.first().versionName)
         assertEquals("1.0.0", newestFirst.last().versionName)
 
         records.forEach { rec ->
@@ -275,11 +279,11 @@ class VersionHistoryAndUiRobolectricTest {
         composeRule.onNodeWithTag("version_history_current_pill", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithTag("version_history_readonly_badge", useUnmergedTree = true).assertIsDisplayed()
 
-        // Newest version (v1.10.1, code 24) appears first on screen above older versions
-        val latestCard = composeRule.onNodeWithTag("version_record_card_24", useUnmergedTree = true)
+        // Newest version appears first on screen above older versions
+        val latestCard = composeRule.onNodeWithTag("version_record_card_${BuildConfig.VERSION_CODE}", useUnmergedTree = true)
         latestCard.assertIsDisplayed()
         assertTrue(
-            composeRule.onAllNodesWithText("v1.10.1", useUnmergedTree = true)
+            composeRule.onAllNodesWithText(AppVersionInfo.displayTag, useUnmergedTree = true)
                 .fetchSemanticsNodes().size >= 2
         )
 

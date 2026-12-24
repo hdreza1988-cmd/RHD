@@ -1579,6 +1579,46 @@ object VersionHistoryCatalog {
                     technicalNotes = "Verified zero active 3D/2.5D/Filament/glTF/GLB references across app/, gradle/, build.gradle.kts, and settings.gradle.kts."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.11.0",
+            versionCode = 25,
+            releaseDate = "2026-12-24",
+            publicSummary = "Upgraded Chapter 1 Stage 1 with detailed top-down desert textures, natural organic ground transitions, weathered roads and buildings, sector landmarks, desert flora and rocks, enhanced Recon Beacons, smoother fog-of-war, and warm sunlit dust atmosphere.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Desert Visual Overhaul",
+                    description = "Explore a redesigned top-down opening desert outpost featuring natural wind-rippled sand, gravel trails, weathered sandstone courtyards, oasis and convoy landmarks, sparse desert scrub, detailed rooftops, warm lighting, and subtle drifting dust while leaving all later missions unchanged."
+                )
+            ),
+            summary = "Upgraded Chapter 1 Stage 1 exclusively in pure 2D Canvas with bespoke orthographic desert textures, organic multi-ring terrain transitions, weathered roads and sandstone pads, sector landmarks, desert flora/rocks/debris, detailed rooftops, smoother Recon Beacons and fog-of-war, and reusable StageEnvironmentRenderer isolation alongside scripts/update_version.py automatic semantic versioning (v1.11.0, versionCode 25).",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Desert 2D Environment & Automatic Versioning",
+                    description = "Upgraded Chapter 1 Stage 1 exclusively in pure 2D Canvas with bespoke orthographic desert textures, organic multi-ring terrain transitions, weathered roads and sandstone pads, sector landmarks, desert flora/rocks/debris, detailed rooftops, smoother Recon Beacons and fog-of-war, and reusable StageEnvironmentRenderer isolation alongside scripts/update_version.py automatic semantic versioning (v1.11.0, versionCode 25).",
+                    affectedFeatures = listOf("Stage 1 Desert 2D Environment", "Modular Stage Visual Pipeline", "Automatic Semantic Versioning"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/Stage1EnvironmentTextures.kt",
+                        "app/src/main/java/com/example/game/Stage1DesertSceneLayout.kt",
+                        "app/src/main/java/com/example/ui/StageEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/test/java/com/example/Stage1VisualIsolationTest.kt",
+                        "scripts/update_version.py",
+                        "scripts/install_hooks.sh",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

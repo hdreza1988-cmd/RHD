@@ -136,8 +136,8 @@ class BattlefieldDiversityV15Test {
     }
 
     @Test
-    fun `build configuration reports exact version 1_10_1 and versionCode 24`() {
-        assertEquals("1.10.1", BuildConfig.VERSION_NAME)
-        assertEquals(24, BuildConfig.VERSION_CODE)
+    fun `build configuration reports valid monotonic version metadata`() {
+        assertTrue(Regex("""^\d+\.\d+\.\d+$""").matches(BuildConfig.VERSION_NAME))
+        assertTrue(BuildConfig.VERSION_CODE >= 24)
     }
 }

@@ -111,8 +111,12 @@ private fun DrawScope.drawTopDownBattlefield(
         drawSpawnFlares(engine)
         drawPickups(engine, graphicsPreset)
         drawPlayerRangeRing(engine)
+        val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
         BattlefieldArchitectureNative.drawObstacles(
             native, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB
+        )
+        customRenderer?.drawObstacleDetailsLayer(
+            native, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB
         )
         drawAutoLockReticle(engine)
         drawEnemies(engine, graphicsPreset)
@@ -122,9 +126,15 @@ private fun DrawScope.drawTopDownBattlefield(
         drawExplosions(engine, graphicsPreset)
         drawParticles(engine)
         drawSmokePlumes(engine)
-        BattlefieldArchitectureNative.drawContextualRoofs(
-            native, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB
-        )
+        if (customRenderer != null) {
+            customRenderer.drawContextualRoofsLayer(
+                native, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB
+            )
+        } else {
+            BattlefieldArchitectureNative.drawContextualRoofs(
+                native, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB
+            )
+        }
         val adaptive = engine.adaptiveProfile
         if (graphicsPreset.showCloudShadows && adaptive.allowCloudShadows) {
             drawCloudShadows(engine)

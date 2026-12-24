@@ -50,6 +50,7 @@ class BattlefieldTextures(
     val rockWallPaint: Paint,
     private val preloadedGrounds: Map<StageMapTheme, Bitmap> = emptyMap()
 ) {
+    internal val appContext: Context? = context?.applicationContext ?: context
     private val chapterGroundCache = AdaptiveHybridCache<StageMapTheme, Paint>(
         maxEntries = 4,
         maxWeightBytes = 4L * ESTIMATED_GROUND_BYTES + 128L * 1024L
@@ -100,6 +101,9 @@ class BattlefieldTextures(
         floorZoneCache.trimForMemoryPressure(level)
         wallMaterialCache.trimForMemoryPressure(level)
         roofMaterialCache.trimForMemoryPressure(level)
+        if (level == MemoryPressureLevel.CRITICAL && activeTheme != StageMapTheme.DESERT_MILITARY) {
+            Stage1EnvironmentTextures.clearCache()
+        }
     }
 
     fun unpinAll() {
