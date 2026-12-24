@@ -105,6 +105,26 @@ data class Stage1DustWisp(
     val alpha: Int
 )
 
+data class Stage1WindWaveBand(
+    val path: Path,
+    val x: Float,
+    val y: Float,
+    val halfSpan: Float,
+    val strokeWidth: Float,
+    val isHighlight: Boolean,
+    val minPreset: GraphicsPreset
+)
+
+data class Stage1RoadEdgeWear(
+    val path: Path,
+    val minX: Float,
+    val minY: Float,
+    val maxX: Float,
+    val maxY: Float,
+    val isSandEncroach: Boolean,
+    val minPreset: GraphicsPreset
+)
+
 /**
  * Deterministic, collision-safe, zero-per-frame-allocation scene geometry layout
  * built exclusively for Chapter 1 Stage 1 (4200 x 3000 desert outpost).
@@ -112,6 +132,8 @@ data class Stage1DustWisp(
 class Stage1DesertSceneLayout private constructor(
     val organicPatches: List<Stage1OrganicTerrainPatch>,
     val sandDrifts: List<Stage1SandDriftTongue>,
+    val windWaveBands: List<Stage1WindWaveBand>,
+    val roadEdgeWear: List<Stage1RoadEdgeWear>,
     val groundCracks: List<Stage1GroundCrack>,
     val tireTracks: List<Stage1TireTrackSegment>,
     val decorItems: List<Stage1DesertDecorItem>,
@@ -141,6 +163,8 @@ class Stage1DesertSceneLayout private constructor(
 
             val patches = mutableListOf<Stage1OrganicTerrainPatch>()
             val sandDrifts = mutableListOf<Stage1SandDriftTongue>()
+            val windWaves = mutableListOf<Stage1WindWaveBand>()
+            val roadWear = mutableListOf<Stage1RoadEdgeWear>()
             val cracks = mutableListOf<Stage1GroundCrack>()
             val tireTracks = mutableListOf<Stage1TireTrackSegment>()
             val decor = mutableListOf<Stage1DesertDecorItem>()
@@ -207,28 +231,60 @@ class Stage1DesertSceneLayout private constructor(
                 )
             }
 
-            // 2. Wind-carved sand drift tongues encroaching smoothly across road edges & pad borders
+            // 2. Soft wind-carved sand drift ribbons & eroded road-edge shoulders
             for (lane in engine.mapLanes) {
-                val steps = if (lane.isHorizontal) 12 else 9
+                val wearSteps = if (lane.isHorizontal) 26 else 18
+                for (i in 0 until wearSteps) {
+                    val frac = (i + 0.35f) / wearSteps
+                    val topOrLeft = (i % 2 == 0)
+                    val wx = if (lane.isHorizontal) {
+                        lane.x + lane.w * frac + (rng.nextFloat() - 0.5f) * 70f
+                    } else {
+                        if (topOrLeft) lane.x + 2f else lane.x + lane.w - 2f
+                    }
+                    val wy = if (lane.isHorizontal) {
+                        if (topOrLeft) lane.y + 2f else lane.y + lane.h - 2f
+                    } else {
+                        lane.y + lane.h * frac + (rng.nextFloat() - 0.5f) * 65f
+                    }
+                    // Skip central helipad hub so road nexus stays crisp
+                    if (hypot(wx - engine.activeMap.playerSpawnX, wy - engine.activeMap.playerSpawnY) < 235f) continue
+                    val span = 44f + rng.nextFloat() * 72f
+                    val depth = 5f + rng.nextFloat() * 7f
+                    roadWear += buildRoadEdgeWear(
+                        cx = wx,
+                        cy = wy,
+                        horizontalLane = lane.isHorizontal,
+                        onMinEdge = topOrLeft,
+                        span = span,
+                        depth = depth,
+                        rng = rng,
+                        isSandEncroach = (i % 3 != 0),
+                        minPreset = if (i % 2 == 0) GraphicsPreset.LOW else GraphicsPreset.MEDIUM
+                    )
+                }
+
+                val steps = if (lane.isHorizontal) 9 else 7
                 for (i in 0 until steps) {
                     val frac = (i + 0.5f) / steps
                     val topOrLeft = (i % 2 == 0)
                     val sx = if (lane.isHorizontal) {
                         lane.x + lane.w * frac + (rng.nextFloat() - 0.5f) * 90f
                     } else {
-                        if (topOrLeft) lane.x + 10f else lane.x + lane.w - 10f
+                        if (topOrLeft) lane.x + 2f else lane.x + lane.w - 2f
                     }
                     val sy = if (lane.isHorizontal) {
-                        if (topOrLeft) lane.y + 8f else lane.y + lane.h - 8f
+                        if (topOrLeft) lane.y + 2f else lane.y + lane.h - 2f
                     } else {
                         lane.y + lane.h * frac + (rng.nextFloat() - 0.5f) * 80f
                     }
-                    val len = 64f + rng.nextFloat() * 72f
-                    val thick = 22f + rng.nextFloat() * 24f
+                    if (hypot(sx - engine.activeMap.playerSpawnX, sy - engine.activeMap.playerSpawnY) < 265f) continue
+                    val len = 84f + rng.nextFloat() * 76f
+                    val thick = 14f + rng.nextFloat() * 12f
                     val ang = if (lane.isHorizontal) {
-                        if (topOrLeft) 25f + rng.nextFloat() * 35f else -155f + rng.nextFloat() * 35f
+                        if (topOrLeft) 10f + rng.nextFloat() * 16f else -170f + rng.nextFloat() * 16f
                     } else {
-                        if (topOrLeft) 15f + rng.nextFloat() * 25f else 195f + rng.nextFloat() * 25f
+                        if (topOrLeft) 8f + rng.nextFloat() * 16f else 188f + rng.nextFloat() * 16f
                     }
                     sandDrifts += buildSandTongue(
                         x = sx,
@@ -242,20 +298,35 @@ class Stage1DesertSceneLayout private constructor(
                 }
             }
 
-            // Open desert sand ripple tongues
-            repeat(28) { i ->
-                val sx = 180f + rng.nextFloat() * (w - 360f)
-                val sy = 180f + rng.nextFloat() * (h - 360f)
-                if (!isInsideFloorZone(sx, sy, engine.mapFloorZones, margin = 20f)) {
-                    sandDrifts += buildSandTongue(
-                        x = sx,
-                        y = sy,
-                        length = 95f + rng.nextFloat() * 110f,
-                        thickness = 24f + rng.nextFloat() * 22f,
-                        angleDeg = -22f + rng.nextFloat() * 18f,
-                        isLightHighlight = (i % 2 == 0),
-                        minPreset = if (i < 12) GraphicsPreset.MEDIUM else GraphicsPreset.ULTRA
+            // Open desert sand ripple waves & broad wind-swept crests
+            repeat(34) { i ->
+                val sx = 170f + rng.nextFloat() * (w - 340f)
+                val sy = 170f + rng.nextFloat() * (h - 340f)
+                if (!isInsideFloorZone(sx, sy, engine.mapFloorZones, margin = 20f) &&
+                    !isInsideAnyLane(sx, sy, engine.mapLanes, margin = 12f)
+                ) {
+                    val waveSpan = 110f + rng.nextFloat() * 130f
+                    val ang = -24f + rng.nextFloat() * 16f
+                    windWaves += buildWindWaveBand(
+                        cx = sx,
+                        cy = sy,
+                        span = waveSpan,
+                        angleDeg = ang,
+                        strokeWidth = 6f + rng.nextFloat() * 7f,
+                        isHighlight = (i % 2 == 0),
+                        minPreset = if (i < 16) GraphicsPreset.MEDIUM else GraphicsPreset.HIGH
                     )
+                    if (i < 24) {
+                        sandDrifts += buildSandTongue(
+                            x = sx,
+                            y = sy,
+                            length = 110f + rng.nextFloat() * 120f,
+                            thickness = 22f + rng.nextFloat() * 20f,
+                            angleDeg = ang,
+                            isLightHighlight = (i % 2 == 0),
+                            minPreset = if (i < 12) GraphicsPreset.MEDIUM else GraphicsPreset.ULTRA
+                        )
+                    }
                 }
             }
 
@@ -337,10 +408,11 @@ class Stage1DesertSceneLayout private constructor(
                 val py = 110f + rng.nextFloat() * (h - 220f)
                 val clearanceRadius = 46f
                 if (hypot(px - engine.activeMap.playerSpawnX, py - engine.activeMap.playerSpawnY) < 210f) continue
-                if (isInsideAnyLane(px, py, engine.mapLanes, margin = 22f)) continue
-                if (isInsideFloorZone(px, py, engine.mapFloorZones, margin = 30f)) continue
-                if (isInsideConcretePad(px, py, engine.concretePads, margin = 12f) && rng.nextFloat() < 0.72f) continue
+                if (isInsideAnyLane(px, py, engine.mapLanes, margin = 24f)) continue
+                if (isInsideFloorZone(px, py, engine.mapFloorZones, margin = 44f)) continue
+                if (isInsideConcretePad(px, py, engine.concretePads, margin = 16f) && rng.nextFloat() < 0.72f) continue
                 if (isNearObstacle(px, py, engine.obstacles, margin = clearanceRadius)) continue
+                if (isNearBarbedWire(px, py, engine.barbedWireStrips, margin = 46f)) continue
                 if (isNearSectorBeacon(px, py, engine.stage1Exploration, margin = 90f)) continue
 
                 val variant = when (placed % 10) {
@@ -437,6 +509,8 @@ class Stage1DesertSceneLayout private constructor(
             return Stage1DesertSceneLayout(
                 organicPatches = patches,
                 sandDrifts = sandDrifts,
+                windWaveBands = windWaves,
+                roadEdgeWear = roadWear,
                 groundCracks = cracks,
                 tireTracks = tireTracks,
                 decorItems = decor,
@@ -518,19 +592,24 @@ class Stage1DesertSceneLayout private constructor(
             val hl = length * 0.5f
             val ht = thickness * 0.5f
 
+            // Gentle undulating S-curve sand ripple ribbon (avoids sharp diamond shards)
             val path = Path()
-            path.moveTo(x - ca * hl, y - sa * hl)
-            path.quadTo(
-                x - ca * hl * 0.15f + nx * ht * 1.15f,
-                y - sa * hl * 0.15f + ny * ht * 1.15f,
+            path.moveTo(x - ca * hl, y - sa * hl + ny * ht * 0.15f)
+            path.cubicTo(
+                x - ca * hl * 0.35f + nx * ht * 0.95f,
+                y - sa * hl * 0.35f + ny * ht * 0.95f,
+                x + ca * hl * 0.25f + nx * ht * 0.65f,
+                y + sa * hl * 0.25f + ny * ht * 0.65f,
                 x + ca * hl,
-                y + sa * hl
+                y + sa * hl - ny * ht * 0.10f
             )
-            path.quadTo(
-                x + ca * hl * 0.20f - nx * ht * 0.85f,
-                y + sa * hl * 0.20f - ny * ht * 0.85f,
+            path.cubicTo(
+                x + ca * hl * 0.35f - nx * ht * 0.72f,
+                y + sa * hl * 0.35f - ny * ht * 0.72f,
+                x - ca * hl * 0.30f - nx * ht * 0.50f,
+                y - sa * hl * 0.30f - ny * ht * 0.50f,
                 x - ca * hl,
-                y - sa * hl
+                y - sa * hl + ny * ht * 0.15f
             )
             path.close()
             return Stage1SandDriftTongue(
@@ -541,6 +620,101 @@ class Stage1DesertSceneLayout private constructor(
                 isLightHighlight = isLightHighlight,
                 minPreset = minPreset
             )
+        }
+
+        private fun buildWindWaveBand(
+            cx: Float,
+            cy: Float,
+            span: Float,
+            angleDeg: Float,
+            strokeWidth: Float,
+            isHighlight: Boolean,
+            minPreset: GraphicsPreset
+        ): Stage1WindWaveBand {
+            val rad = angleDeg * (PI.toFloat() / 180f)
+            val ca = cos(rad)
+            val sa = sin(rad)
+            val nx = -sa
+            val ny = ca
+            val hs = span * 0.5f
+            val amp = span * 0.085f
+            val path = Path().apply {
+                moveTo(cx - ca * hs, cy - sa * hs)
+                cubicTo(
+                    cx - ca * hs * 0.35f + nx * amp,
+                    cy - sa * hs * 0.35f + ny * amp,
+                    cx + ca * hs * 0.35f - nx * amp,
+                    cy + sa * hs * 0.35f - ny * amp,
+                    cx + ca * hs,
+                    cy + sa * hs
+                )
+            }
+            return Stage1WindWaveBand(
+                path = path,
+                x = cx,
+                y = cy,
+                halfSpan = hs + 14f,
+                strokeWidth = strokeWidth,
+                isHighlight = isHighlight,
+                minPreset = minPreset
+            )
+        }
+
+        private fun buildRoadEdgeWear(
+            cx: Float,
+            cy: Float,
+            horizontalLane: Boolean,
+            onMinEdge: Boolean,
+            span: Float,
+            depth: Float,
+            rng: Random,
+            isSandEncroach: Boolean,
+            minPreset: GraphicsPreset
+        ): Stage1RoadEdgeWear {
+            val path = Path()
+            val dir = if (onMinEdge) 1f else -1f
+            val hs = span * 0.5f
+            val d1 = depth * (0.75f + rng.nextFloat() * 0.45f) * dir
+            val d2 = depth * (0.45f + rng.nextFloat() * 0.50f) * dir
+            if (horizontalLane) {
+                path.moveTo(cx - hs, cy - dir * 7f)
+                path.lineTo(cx + hs, cy - dir * 7f)
+                path.cubicTo(
+                    cx + hs * 0.65f, cy + d2 * 0.8f,
+                    cx + hs * 0.15f, cy + d1,
+                    cx - hs * 0.25f, cy + d1 * 0.85f
+                )
+                path.quadTo(cx - hs * 0.72f, cy + d2 * 0.5f, cx - hs, cy - dir * 7f)
+                path.close()
+                return Stage1RoadEdgeWear(
+                    path = path,
+                    minX = cx - hs - 4f,
+                    minY = cy - depth - 9f,
+                    maxX = cx + hs + 4f,
+                    maxY = cy + depth + 9f,
+                    isSandEncroach = isSandEncroach,
+                    minPreset = minPreset
+                )
+            } else {
+                path.moveTo(cx - dir * 7f, cy - hs)
+                path.lineTo(cx - dir * 7f, cy + hs)
+                path.cubicTo(
+                    cx + d2 * 0.8f, cy + hs * 0.65f,
+                    cx + d1, cy + hs * 0.15f,
+                    cx + d1 * 0.85f, cy - hs * 0.25f
+                )
+                path.quadTo(cx + d2 * 0.5f, cy - hs * 0.72f, cx - dir * 7f, cy - hs)
+                path.close()
+                return Stage1RoadEdgeWear(
+                    path = path,
+                    minX = cx - depth - 9f,
+                    minY = cy - hs - 4f,
+                    maxX = cx + depth + 9f,
+                    maxY = cy + hs + 4f,
+                    isSandEncroach = isSandEncroach,
+                    minPreset = minPreset
+                )
+            }
         }
 
         private fun buildGroundCrack(
@@ -631,6 +805,15 @@ class Stage1DesertSceneLayout private constructor(
                 val cx = x.coerceIn(o.x, o.x + o.w)
                 val cy = y.coerceIn(o.y, o.y + o.h)
                 if (hypot(x - cx, y - cy) < margin) return true
+            }
+            return false
+        }
+
+        private fun isNearBarbedWire(x: Float, y: Float, strips: List<BarbedWireStrip>, margin: Float): Boolean {
+            for (i in strips.indices) {
+                val s = strips[i]
+                val cx = x.coerceIn(s.x, s.x + s.w)
+                if (hypot(x - cx, y - s.y) < margin) return true
             }
             return false
         }

@@ -909,16 +909,26 @@ internal object BattlefieldNativeRenderer {
         if (graphicsPreset.showGroundDecals) {
             drawScorchAndCasings(c, engine, graphicsPreset, viewL, viewT, viewR, viewB)
         }
-        drawVerificationEntities(c, engine, graphicsPreset)
-        BattlefieldArchitectureNative.drawObstacles(c, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB)
+        val renderedCustomObstacles = customRenderer?.drawObstaclesLayer(
+            c, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB
+        ) == true
+        if (!renderedCustomObstacles) {
+            BattlefieldArchitectureNative.drawObstacles(c, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB)
+        }
         customRenderer?.drawObstacleDetailsLayer(c, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB)
+        drawVerificationEntities(c, engine, graphicsPreset)
         if (customRenderer != null) {
             customRenderer.drawContextualRoofsLayer(c, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB)
         } else {
             BattlefieldArchitectureNative.drawContextualRoofs(c, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB)
         }
         drawStage1ExplorationOverlay(c, engine, defaultLabelPaint, viewL, viewT, viewR, viewB)
-        drawWorldBorder(c, engine.worldWidth, engine.worldHeight)
+        val renderedCustomBorder = customRenderer?.drawWorldBorderLayer(
+            c, textures.appContext, engine, textures, graphicsPreset
+        ) == true
+        if (!renderedCustomBorder) {
+            drawWorldBorder(c, engine.worldWidth, engine.worldHeight)
+        }
         c.restore()
 
         drawScreenAtmosphere(c, cw, ch, engine, graphicsPreset)

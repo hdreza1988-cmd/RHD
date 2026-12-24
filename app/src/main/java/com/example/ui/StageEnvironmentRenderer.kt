@@ -36,6 +36,18 @@ interface StageEnvironmentRenderer {
         viewB: Float
     )
 
+    fun drawObstaclesLayer(
+        c: Canvas,
+        context: Context?,
+        engine: GameEngine,
+        tex: BattlefieldTextures,
+        preset: GraphicsPreset,
+        viewL: Float,
+        viewT: Float,
+        viewR: Float,
+        viewB: Float
+    ): Boolean = false
+
     fun drawObstacleDetailsLayer(
         c: Canvas,
         context: Context?,
@@ -47,6 +59,14 @@ interface StageEnvironmentRenderer {
         viewR: Float,
         viewB: Float
     )
+
+    fun drawWorldBorderLayer(
+        c: Canvas,
+        context: Context?,
+        engine: GameEngine,
+        tex: BattlefieldTextures,
+        preset: GraphicsPreset
+    ): Boolean = false
 
     fun drawContextualRoofsLayer(
         c: Canvas,

@@ -112,9 +112,14 @@ private fun DrawScope.drawTopDownBattlefield(
         drawPickups(engine, graphicsPreset)
         drawPlayerRangeRing(engine)
         val customRenderer = StageVisualPipelineRegistry.rendererFor(engine.currentStage)
-        BattlefieldArchitectureNative.drawObstacles(
-            native, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB
-        )
+        val renderedCustomObstacles = customRenderer?.drawObstaclesLayer(
+            native, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB
+        ) == true
+        if (!renderedCustomObstacles) {
+            BattlefieldArchitectureNative.drawObstacles(
+                native, engine.obstacles, textures, engine.worldTime, graphicsPreset, viewL, viewT, viewR, viewB
+            )
+        }
         customRenderer?.drawObstacleDetailsLayer(
             native, textures.appContext, engine, textures, graphicsPreset, viewL, viewT, viewR, viewB
         )
@@ -143,7 +148,12 @@ private fun DrawScope.drawTopDownBattlefield(
             native, engine, textPaint, viewL, viewT, viewR, viewB
         )
         drawFloatingTexts(engine, textPaint)
-        BattlefieldNativeRenderer.drawWorldBorder(native, engine.worldWidth, engine.worldHeight)
+        val renderedCustomBorder = customRenderer?.drawWorldBorderLayer(
+            native, textures.appContext, engine, textures, graphicsPreset
+        ) == true
+        if (!renderedCustomBorder) {
+            BattlefieldNativeRenderer.drawWorldBorder(native, engine.worldWidth, engine.worldHeight)
+        }
     }
 
     // Screen-space atmospheric cinema VFX tinted per chapter

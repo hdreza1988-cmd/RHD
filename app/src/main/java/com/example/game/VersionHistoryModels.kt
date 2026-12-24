@@ -1619,6 +1619,37 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.12.0",
+            versionCode = 26,
+            releaseDate = "2026-12-24",
+            publicSummary = "Enhanced the Chapter 1 Stage 1 desert ground transitions, weathered roads, and cover structures including sandbags, barriers, crates, containers, and compound walls while keeping all stages, combat, and progress unchanged.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Desert & Cover Visual Upgrade",
+                    description = "Refined sand and clay terrain blending with wind ripples, subtle erosion along road shoulders, and detailed 2D top-down cover surfaces with grounded contact shadows exclusively in Chapter 1 Stage 1."
+                )
+            ),
+            summary = "Upgraded Chapter 1 Stage 1 ground blending and redesigned sandbags, concrete Jersey barriers, containers, wooden crates, compound walls, barbed wire fences, props, and world perimeter in pure 2D Canvas while keeping Stages 2..150 and all gameplay/collisions untouched.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Desert Terrain & Obstacle Redesign",
+                    description = "Upgraded Chapter 1 Stage 1 ground blending and redesigned sandbags, concrete Jersey barriers, containers, wooden crates, compound walls, barbed wire fences, props, and world perimeter in pure 2D Canvas while keeping Stages 2..150 and all gameplay/collisions untouched.",
+                    affectedFeatures = listOf("Chapter 1 Stage 1 Desert Visuals", "Pure 2D Top-Down Obstacle Redesign"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Zero per-frame allocations; coprime anti-tiling shader passes; obstacle footprint invariance verified against MapBuilder; verified across LOW/MEDIUM/HIGH/ULTRA presets via Stage1VisualIsolationTest."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

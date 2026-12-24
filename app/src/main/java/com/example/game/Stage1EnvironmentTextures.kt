@@ -21,8 +21,12 @@ import java.lang.ref.WeakReference
  */
 class Stage1EnvironmentTextures private constructor(
     val sandRipplePaint: Paint,
+    val sandAntiTilePaint: Paint,
+    val sandLightWindPaint: Paint,
     val compactedDirtPaint: Paint,
-    val sandstoneFlagstonePaint: Paint
+    val dirtAntiTilePaint: Paint,
+    val sandstoneFlagstonePaint: Paint,
+    val stoneWarmConcretePaint: Paint
 ) {
     companion object {
         @Volatile
@@ -73,8 +77,24 @@ class Stage1EnvironmentTextures private constructor(
 
             return Stage1EnvironmentTextures(
                 sandRipplePaint = buildTiledPaint(sandBmp, worldTileSize = 540f, multiplyArgb = 0xFFE8D3B2.toInt()),
+                sandAntiTilePaint = buildTiledPaint(
+                    sandBmp, worldTileSize = 890f, multiplyArgb = 0xFFD9BE98.toInt(),
+                    rotateDeg = 31f, translateX = 210f, translateY = 140f
+                ),
+                sandLightWindPaint = buildTiledPaint(
+                    sandBmp, worldTileSize = 680f, multiplyArgb = 0xFFF4E2C1.toInt(),
+                    rotateDeg = -18f, translateX = 95f, translateY = 310f
+                ),
                 compactedDirtPaint = buildTiledPaint(dirtBmp, worldTileSize = 460f, multiplyArgb = 0xFFEAD4BE.toInt()),
-                sandstoneFlagstonePaint = buildTiledPaint(stoneBmp, worldTileSize = 310f, multiplyArgb = 0xFFEAE0D0.toInt())
+                dirtAntiTilePaint = buildTiledPaint(
+                    dirtBmp, worldTileSize = 740f, multiplyArgb = 0xFFE3C8AF.toInt(),
+                    rotateDeg = -27f, translateX = 160f, translateY = 220f
+                ),
+                sandstoneFlagstonePaint = buildTiledPaint(stoneBmp, worldTileSize = 310f, multiplyArgb = 0xFFEAE0D0.toInt()),
+                stoneWarmConcretePaint = buildTiledPaint(
+                    stoneBmp, worldTileSize = 420f, multiplyArgb = 0xFFDFD4BE.toInt(),
+                    rotateDeg = 90f, translateX = 80f, translateY = 110f
+                )
             )
         }
 
@@ -94,10 +114,19 @@ class Stage1EnvironmentTextures private constructor(
             }
         }
 
-        private fun buildTiledPaint(bmp: Bitmap, worldTileSize: Float, multiplyArgb: Int): Paint {
+        private fun buildTiledPaint(
+            bmp: Bitmap,
+            worldTileSize: Float,
+            multiplyArgb: Int,
+            rotateDeg: Float = 0f,
+            translateX: Float = 0f,
+            translateY: Float = 0f
+        ): Paint {
             val shader = BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
             val matrix = Matrix().apply {
-                setScale(worldTileSize / bmp.width.coerceAtLeast(1), worldTileSize / bmp.height.coerceAtLeast(1))
+                if (rotateDeg != 0f) setRotate(rotateDeg)
+                postScale(worldTileSize / bmp.width.coerceAtLeast(1), worldTileSize / bmp.height.coerceAtLeast(1))
+                if (translateX != 0f || translateY != 0f) postTranslate(translateX, translateY)
             }
             shader.setLocalMatrix(matrix)
             return Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG).apply {

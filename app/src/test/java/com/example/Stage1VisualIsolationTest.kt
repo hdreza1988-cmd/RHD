@@ -60,19 +60,37 @@ class Stage1VisualIsolationTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val s1Tex = Stage1EnvironmentTextures.getOrLoad(context)
         assertNotNull(s1Tex.sandRipplePaint.shader)
+        assertNotNull(s1Tex.sandAntiTilePaint.shader)
+        assertNotNull(s1Tex.sandLightWindPaint.shader)
         assertNotNull(s1Tex.compactedDirtPaint.shader)
+        assertNotNull(s1Tex.dirtAntiTilePaint.shader)
         assertNotNull(s1Tex.sandstoneFlagstonePaint.shader)
+        assertNotNull(s1Tex.stoneWarmConcretePaint.shader)
 
         val engine = GameEngine()
         engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
         val baselineMap = MapBuilder.buildMap(CampaignData.getStage(0))
         assertEquals(baselineMap.obstacles.size, engine.obstacles.size)
+        for (i in baselineMap.obstacles.indices) {
+            val base = baselineMap.obstacles[i]
+            val live = engine.obstacles[i]
+            assertEquals(base.id, live.id)
+            assertEquals(base.x, live.x, 0.001f)
+            assertEquals(base.y, live.y, 0.001f)
+            assertEquals(base.w, live.w, 0.001f)
+            assertEquals(base.h, live.h, 0.001f)
+            assertEquals(base.kind, live.kind)
+            assertEquals(base.role, live.role)
+            assertEquals(base.destructible, live.destructible)
+        }
         assertEquals(baselineMap.lanes, engine.mapLanes)
         assertEquals(baselineMap.pads, engine.concretePads)
 
         val layout = Stage1DesertSceneLayout.buildFreshForVerification(engine)
         assertTrue("Expected organic spline terrain patches", layout.organicPatches.size >= 16)
         assertTrue("Expected wind-blown sand drifts", layout.sandDrifts.size >= 30)
+        assertTrue("Expected wind wave bands", layout.windWaveBands.size >= 24)
+        assertTrue("Expected eroded road shoulder segments", layout.roadEdgeWear.size >= 24)
         assertTrue("Expected desert props/flora/rocks", layout.decorItems.size >= 100)
 
         // Ensure decorative rocks/flora stay clear of player spawn and obstacles
@@ -89,6 +107,13 @@ class Stage1VisualIsolationTest {
                     hypot(item.x - cx, item.y - cy) >= 35f
                 )
             }
+            for (wire in engine.barbedWireStrips) {
+                val wx = item.x.coerceIn(wire.x, wire.x + wire.w)
+                assertTrue(
+                    "Decor item must not overlap barbed wire fence",
+                    hypot(item.x - wx, item.y - wire.y) >= 40f
+                )
+            }
         }
 
         // Verify decorative detail density scales cleanly across GraphicsPreset
@@ -100,7 +125,20 @@ class Stage1VisualIsolationTest {
     }
 
     @Test
-    fun `Stage 1 and Stage 2 DESERT_MILITARY render distinctly in 2D Canvas across presets`() {
+    fun `Stage 1 exploration Recon Beacons and fog reveal remain intact`() {
+        val engine = GameEngine()
+        engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
+        val exploration = engine.stage1Exploration
+        assertNotNull(exploration)
+        assertEquals(5, exploration!!.sectors.size)
+        val initialRevealed = exploration.fogGrid.revealedCount
+        val target = exploration.sectors.first()
+        exploration.fogGrid.revealAround(target.x, target.y)
+        assertTrue(exploration.fogGrid.revealedCount > initialRevealed)
+    }
+
+    @Test
+    fun `Stage 1 and Stage 2 DESERT_MILITARY render distinctly in 2D Canvas across all 4 presets`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val textures = BattlefieldTextureCache.getOrLoad(context)
 
@@ -140,9 +178,14 @@ class Stage1VisualIsolationTest {
         )
 
         val previewDir = java.io.File("build/reports/stage1_preview").apply { mkdirs() }
-        java.io.File(previewDir, "stage1_center_high.png").outputStream().use {
-            bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+        for (preset in GraphicsPreset.entries) {
+            BattlefieldNativeRenderer.renderVerificationFrame(c1, 1280, 720, eng1, textures, preset)
+            assertTrue(bmp1.getPixel(640, 360) != 0)
+            java.io.File(previewDir, "stage1_${preset.name.lowercase()}.png").outputStream().use {
+                bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+            }
         }
+
         val nwBeacon = eng1.stage1Exploration!!.sectors.last()
         eng1.stage1Exploration!!.fogGrid.revealAround(nwBeacon.x, nwBeacon.y)
         BattlefieldNativeRenderer.renderVerificationFrame(
@@ -153,10 +196,16 @@ class Stage1VisualIsolationTest {
             bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
         }
 
-        // Also ensure LOW preset renders cleanly on Stage 1 without errors
-        BattlefieldNativeRenderer.renderVerificationFrame(c1, 1280, 720, eng1, textures, GraphicsPreset.LOW)
-        val lowCenter = bmp1.getPixel(640, 360)
-        assertTrue(lowCenter != 0)
+        val eastDepot = eng1.stage1Exploration!!.sectors.firstOrNull { it.spec.id == "s1_east_depot" }
+            ?: eng1.stage1Exploration!!.sectors[2]
+        eng1.stage1Exploration!!.fogGrid.revealAround(eastDepot.x, eastDepot.y)
+        BattlefieldNativeRenderer.renderVerificationFrame(
+            c1, 1280, 720, eng1, textures, GraphicsPreset.HIGH,
+            overrideCamX = eastDepot.x, overrideCamY = eastDepot.y
+        )
+        java.io.File(previewDir, "stage1_east_depot.png").outputStream().use {
+            bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+        }
 
         bmp1.recycle()
         bmp2.recycle()
