@@ -125,18 +125,80 @@ data class Stage1RoadEdgeWear(
     val minPreset: GraphicsPreset
 )
 
+enum class Stage1StoryKind {
+    OASIS_REED_CLUMP,
+    OASIS_PALM_CLUSTER,
+    ROLLED_TARP,
+    PALLET_SKID,
+    FUEL_DRUM_CLUSTER,
+    CONDUIT_HATCH,
+    WATCHTOWER_ANCHOR
+}
+
+data class Stage1StoryProp(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val rotationDeg: Float,
+    val kind: Stage1StoryKind,
+    val seed: Int,
+    val minPreset: GraphicsPreset
+)
+
+data class Stage1SectorWash(
+    val x: Float,
+    val y: Float,
+    val radius: Float,
+    val primaryArgb: Int,
+    val secondaryArgb: Int,
+    val minPreset: GraphicsPreset
+)
+
+data class Stage1RoadMarking(
+    val x: Float,
+    val y: Float,
+    val angleDeg: Float,
+    val label: String,
+    val argb: Int,
+    val minPreset: GraphicsPreset
+)
+
+data class Stage1HeatShimmerZone(
+    val x: Float,
+    val y: Float,
+    val width: Float,
+    val height: Float,
+    val phase: Float,
+    val minPreset: GraphicsPreset
+)
+
+data class Stage1CloudShadow(
+    val baseNx: Float,
+    val baseNy: Float,
+    val radiusX: Float,
+    val radiusY: Float,
+    val speedX: Float,
+    val speedY: Float,
+    val alpha: Int
+)
+
 /**
  * Deterministic, collision-safe, zero-per-frame-allocation scene geometry layout
  * built exclusively for Chapter 1 Stage 1 (4200 x 3000 desert outpost).
  */
 class Stage1DesertSceneLayout private constructor(
     val organicPatches: List<Stage1OrganicTerrainPatch>,
+    val sectorWashes: List<Stage1SectorWash>,
     val sandDrifts: List<Stage1SandDriftTongue>,
     val windWaveBands: List<Stage1WindWaveBand>,
     val roadEdgeWear: List<Stage1RoadEdgeWear>,
     val groundCracks: List<Stage1GroundCrack>,
     val tireTracks: List<Stage1TireTrackSegment>,
+    val roadMarkings: List<Stage1RoadMarking>,
     val decorItems: List<Stage1DesertDecorItem>,
+    val storyProps: List<Stage1StoryProp>,
+    val heatShimmerZones: List<Stage1HeatShimmerZone>,
+    val cloudShadows: List<Stage1CloudShadow>,
     val lightPools: List<Stage1WarmLightPool>,
     val dustWisps: List<Stage1DustWisp>
 ) {
@@ -162,12 +224,17 @@ class Stage1DesertSceneLayout private constructor(
             val rng = Random(101_001L)
 
             val patches = mutableListOf<Stage1OrganicTerrainPatch>()
+            val sectorWashes = mutableListOf<Stage1SectorWash>()
             val sandDrifts = mutableListOf<Stage1SandDriftTongue>()
             val windWaves = mutableListOf<Stage1WindWaveBand>()
             val roadWear = mutableListOf<Stage1RoadEdgeWear>()
             val cracks = mutableListOf<Stage1GroundCrack>()
             val tireTracks = mutableListOf<Stage1TireTrackSegment>()
+            val roadMarkings = mutableListOf<Stage1RoadMarking>()
             val decor = mutableListOf<Stage1DesertDecorItem>()
+            val storyProps = mutableListOf<Stage1StoryProp>()
+            val heatZones = mutableListOf<Stage1HeatShimmerZone>()
+            val cloudShadows = mutableListOf<Stage1CloudShadow>()
             val lightPools = mutableListOf<Stage1WarmLightPool>()
             val wisps = mutableListOf<Stage1DustWisp>()
 
@@ -214,8 +281,8 @@ class Stage1DesertSceneLayout private constructor(
                 )
             }
 
-            // Natural sector ground transitions (e.g. gravel around West Convoy, sandstone around North Watchtower/South Relay/Oasis)
-            engine.stage1Exploration?.sectors?.forEachIndexed { idx, sector ->
+            // Natural sector ground transitions & distinct sector coloration washes
+            engine.stage1Exploration?.sectors?.forEach { sector ->
                 val kind = when (sector.spec.id) {
                     "s1_west_convoy" -> Stage1SurfaceKind.COMPACTED_DIRT
                     "s1_nw_oasis" -> Stage1SurfaceKind.GRAVEL_BASIN
@@ -224,9 +291,24 @@ class Stage1DesertSceneLayout private constructor(
                 patches += createOrganicPatch(
                     x = sector.x,
                     y = sector.y,
-                    radius = sector.spec.triggerRadius * 1.45f,
+                    radius = sector.spec.triggerRadius * 1.55f,
                     kind = kind,
                     rng = rng,
+                    minPreset = GraphicsPreset.LOW
+                )
+                val (primaryWash, secondaryWash) = when (sector.spec.id) {
+                    "s1_nw_oasis" -> 0x2B256B60 to 0x2277B86C
+                    "s1_north_watchtower" -> 0x2A9E4D27 to 0x1ED28D49
+                    "s1_west_convoy" -> 0x285B321C to 0x1C3B281B
+                    "s1_east_depot" -> 0x24C6BFB0 to 0x1E8F8577
+                    else -> 0x2AF0DFBE to 0x1CBCE4F0
+                }
+                sectorWashes += Stage1SectorWash(
+                    x = sector.x,
+                    y = sector.y,
+                    radius = sector.spec.triggerRadius * 2.35f,
+                    primaryArgb = primaryWash,
+                    secondaryArgb = secondaryWash,
                     minPreset = GraphicsPreset.LOW
                 )
             }
@@ -464,12 +546,89 @@ class Stage1DesertSceneLayout private constructor(
                 placed++
             }
 
-            // 6. Warm afternoon sunlit desert lighting pools
+            // 6. Sector storytelling props (abandoned outpost history & lush oasis palms/reeds, strictly collision-clear)
+            val sectorAnchorCandidates = buildList {
+                engine.stage1Exploration?.sectors?.forEach { sector ->
+                    when (sector.spec.id) {
+                        "s1_nw_oasis" -> {
+                            add(Triple(sector.x - 148f, sector.y - 14f, Stage1StoryKind.OASIS_PALM_CLUSTER))
+                            add(Triple(sector.x + 128f, sector.y - 95f, Stage1StoryKind.OASIS_REED_CLUMP))
+                            add(Triple(sector.x - 146f, sector.y - 102f, Stage1StoryKind.OASIS_REED_CLUMP))
+                            add(Triple(sector.x + 116f, sector.y + 118f, Stage1StoryKind.OASIS_PALM_CLUSTER))
+                        }
+                        "s1_north_watchtower" -> {
+                            add(Triple(sector.x - 118f, sector.y - 88f, Stage1StoryKind.WATCHTOWER_ANCHOR))
+                            add(Triple(sector.x + 118f, sector.y - 88f, Stage1StoryKind.WATCHTOWER_ANCHOR))
+                            add(Triple(sector.x - 134f, sector.y + 92f, Stage1StoryKind.FUEL_DRUM_CLUSTER))
+                            add(Triple(sector.x + 126f, sector.y + 96f, Stage1StoryKind.PALLET_SKID))
+                        }
+                        "s1_west_convoy" -> {
+                            add(Triple(sector.x - 112f, sector.y - 96f, Stage1StoryKind.ROLLED_TARP))
+                            add(Triple(sector.x + 104f, sector.y - 108f, Stage1StoryKind.FUEL_DRUM_CLUSTER))
+                            add(Triple(sector.x - 122f, sector.y + 104f, Stage1StoryKind.PALLET_SKID))
+                            add(Triple(sector.x + 118f, sector.y + 104f, Stage1StoryKind.ROLLED_TARP))
+                        }
+                        "s1_east_depot" -> {
+                            add(Triple(sector.x - 126f, sector.y - 104f, Stage1StoryKind.PALLET_SKID))
+                            add(Triple(sector.x + 124f, sector.y - 106f, Stage1StoryKind.FUEL_DRUM_CLUSTER))
+                            add(Triple(sector.x - 124f, sector.y + 108f, Stage1StoryKind.ROLLED_TARP))
+                            add(Triple(sector.x + 126f, sector.y + 102f, Stage1StoryKind.PALLET_SKID))
+                        }
+                        else -> {
+                            add(Triple(sector.x - 114f, sector.y - 98f, Stage1StoryKind.CONDUIT_HATCH))
+                            add(Triple(sector.x + 114f, sector.y + 98f, Stage1StoryKind.CONDUIT_HATCH))
+                            add(Triple(sector.x - 126f, sector.y + 92f, Stage1StoryKind.FUEL_DRUM_CLUSTER))
+                            add(Triple(sector.x + 120f, sector.y - 96f, Stage1StoryKind.PALLET_SKID))
+                        }
+                    }
+                }
+                // Central outpost approach storytelling props outside main landing lanes
+                add(Triple(engine.activeMap.playerSpawnX - 285f, engine.activeMap.playerSpawnY - 210f, Stage1StoryKind.PALLET_SKID))
+                add(Triple(engine.activeMap.playerSpawnX + 290f, engine.activeMap.playerSpawnY + 215f, Stage1StoryKind.FUEL_DRUM_CLUSTER))
+                add(Triple(engine.activeMap.playerSpawnX - 310f, engine.activeMap.playerSpawnY + 215f, Stage1StoryKind.ROLLED_TARP))
+                add(Triple(engine.activeMap.playerSpawnX + 295f, engine.activeMap.playerSpawnY - 215f, Stage1StoryKind.CONDUIT_HATCH))
+            }
+
+            sectorAnchorCandidates.forEachIndexed { idx, (candX, candY, kind) ->
+                val resolved = findClearStorySpot(
+                    targetX = candX,
+                    targetY = candY,
+                    engine = engine,
+                    decorItems = decor,
+                    storyProps = storyProps,
+                    margin = 48f
+                )
+                if (resolved != null) {
+                    val (rx, ry) = resolved
+                    val isOasisFlora = kind == Stage1StoryKind.OASIS_PALM_CLUSTER || kind == Stage1StoryKind.OASIS_REED_CLUMP
+                    storyProps += Stage1StoryProp(
+                        x = rx,
+                        y = ry,
+                        radius = if (kind == Stage1StoryKind.OASIS_PALM_CLUSTER) 34f else 22f + (idx % 3) * 4f,
+                        rotationDeg = ((idx * 53) % 360).toFloat(),
+                        kind = kind,
+                        seed = 700 + idx * 19,
+                        minPreset = if (isOasisFlora || idx % 2 == 0) GraphicsPreset.LOW else GraphicsPreset.MEDIUM
+                    )
+                }
+            }
+
+            // 7. Faded painted road chevrons & outpost sector directional markings (guiding curiosity organically)
+            val spawnX = engine.activeMap.playerSpawnX
+            val spawnY = engine.activeMap.playerSpawnY
+            roadMarkings += Stage1RoadMarking(spawnX - 340f, spawnY, 180f, "CONVOY", 0x52E6C574, GraphicsPreset.LOW)
+            roadMarkings += Stage1RoadMarking(spawnX + 340f, spawnY, 0f, "DEPOT", 0x52E6C574, GraphicsPreset.LOW)
+            roadMarkings += Stage1RoadMarking(spawnX, spawnY - 310f, -90f, "OP-01", 0x52E6C574, GraphicsPreset.LOW)
+            roadMarkings += Stage1RoadMarking(spawnX, spawnY + 310f, 90f, "RELAY", 0x52E6C574, GraphicsPreset.LOW)
+            roadMarkings += Stage1RoadMarking(spawnX - 880f, spawnY, 180f, "W-04", 0x44DCC38C, GraphicsPreset.MEDIUM)
+            roadMarkings += Stage1RoadMarking(spawnX + 880f, spawnY, 0f, "BAY-2", 0x44DCC38C, GraphicsPreset.MEDIUM)
+
+            // 8. Warm afternoon sunlit desert & sector-tinted ambient lighting pools
             lightPools += Stage1WarmLightPool(
-                x = engine.activeMap.playerSpawnX,
-                y = engine.activeMap.playerSpawnY,
-                radius = 440f,
-                coreArgb = 0x26FFE0A6,
+                x = spawnX,
+                y = spawnY,
+                radius = 450f,
+                coreArgb = 0x28FFE0A6,
                 edgeArgb = 0x00FFE0A6,
                 minPreset = GraphicsPreset.LOW
             )
@@ -477,7 +636,7 @@ class Stage1DesertSceneLayout private constructor(
                 x = engine.activeMap.bossArenaCenterX,
                 y = engine.activeMap.bossArenaCenterY,
                 radius = 460f,
-                coreArgb = 0x22FFD28A,
+                coreArgb = 0x24FFD28A,
                 edgeArgb = 0x00FFD28A,
                 minPreset = GraphicsPreset.MEDIUM
             )
@@ -486,21 +645,36 @@ class Stage1DesertSceneLayout private constructor(
                 lightPools += Stage1WarmLightPool(
                     x = sector.x,
                     y = sector.y,
-                    radius = 290f,
-                    coreArgb = if (isOasis) 0x2499F6E4 else 0x20FDE68A,
+                    radius = 320f,
+                    coreArgb = if (isOasis) 0x2699F6E4 else 0x22FDE68A,
                     edgeArgb = 0x00000000,
                     minPreset = GraphicsPreset.MEDIUM
                 )
             }
 
-            // 7. Subtle animated drifting desert dust wisps (screen-space fractional anchors)
-            repeat(10) { idx ->
+            // 9. Desert heat shimmer zones over sun-baked asphalt stretches & southern flats (HIGH/ULTRA)
+            heatZones += Stage1HeatShimmerZone(spawnX - 760f, spawnY - 24f, 220f, 74f, 0.2f, GraphicsPreset.HIGH)
+            heatZones += Stage1HeatShimmerZone(spawnX + 760f, spawnY + 18f, 220f, 74f, 1.8f, GraphicsPreset.HIGH)
+            heatZones += Stage1HeatShimmerZone(spawnX - 18f, spawnY - 640f, 130f, 120f, 3.1f, GraphicsPreset.HIGH)
+            heatZones += Stage1HeatShimmerZone(spawnX + 24f, spawnY + 680f, 150f, 130f, 4.4f, GraphicsPreset.HIGH)
+            heatZones += Stage1HeatShimmerZone(1460f, 2380f, 260f, 120f, 2.5f, GraphicsPreset.ULTRA)
+            heatZones += Stage1HeatShimmerZone(2780f, 2380f, 260f, 120f, 5.2f, GraphicsPreset.ULTRA)
+
+            // 10. Soft drifting desert cloud shadows (rendered cleanly with feathered gradient in world space)
+            cloudShadows += Stage1CloudShadow(0.18f, 0.28f, 480f, 280f, 18f, 7f, 34)
+            cloudShadows += Stage1CloudShadow(0.62f, 0.18f, 540f, 310f, 15f, 6f, 30)
+            cloudShadows += Stage1CloudShadow(0.84f, 0.56f, 440f, 250f, 22f, 8f, 32)
+            cloudShadows += Stage1CloudShadow(0.36f, 0.72f, 580f, 330f, 16f, 6f, 36)
+            cloudShadows += Stage1CloudShadow(0.10f, 0.88f, 410f, 240f, 20f, 7f, 28)
+
+            // 11. Subtle animated drifting desert dust wisps (screen-space fractional anchors)
+            repeat(12) { idx ->
                 wisps += Stage1DustWisp(
-                    baseX = ((idx * 0.173f) % 1.0f),
-                    baseY = ((idx * 0.291f + 0.08f) % 1.0f),
-                    length = 110f + (idx % 4) * 55f,
-                    thickness = 16f + (idx % 3) * 10f,
-                    speed = 0.028f + (idx % 3) * 0.012f,
+                    baseX = ((idx * 0.157f) % 1.0f),
+                    baseY = ((idx * 0.271f + 0.06f) % 1.0f),
+                    length = 120f + (idx % 4) * 58f,
+                    thickness = 16f + (idx % 3) * 11f,
+                    speed = 0.024f + (idx % 3) * 0.011f,
                     phase = idx * 1.15f,
                     alpha = 18 + (idx % 3) * 6
                 )
@@ -508,15 +682,67 @@ class Stage1DesertSceneLayout private constructor(
 
             return Stage1DesertSceneLayout(
                 organicPatches = patches,
+                sectorWashes = sectorWashes,
                 sandDrifts = sandDrifts,
                 windWaveBands = windWaves,
                 roadEdgeWear = roadWear,
                 groundCracks = cracks,
                 tireTracks = tireTracks,
+                roadMarkings = roadMarkings,
                 decorItems = decor,
+                storyProps = storyProps,
+                heatShimmerZones = heatZones,
+                cloudShadows = cloudShadows,
                 lightPools = lightPools,
                 dustWisps = wisps
             )
+        }
+
+        private fun findClearStorySpot(
+            targetX: Float,
+            targetY: Float,
+            engine: GameEngine,
+            decorItems: List<Stage1DesertDecorItem>,
+            storyProps: List<Stage1StoryProp>,
+            margin: Float
+        ): Pair<Float, Float>? {
+            fun isClear(x: Float, y: Float): Boolean {
+                if (x < 90f || x > engine.worldWidth - 90f || y < 90f || y > engine.worldHeight - 90f) return false
+                if (hypot(x - engine.activeMap.playerSpawnX, y - engine.activeMap.playerSpawnY) < 190f) return false
+                if (isInsideAnyLane(x, y, engine.mapLanes, margin = 20f)) return false
+                if (isNearObstacle(x, y, engine.obstacles, margin = margin)) return false
+                if (isNearBarbedWire(x, y, engine.barbedWireStrips, margin = 42f)) return false
+                if (isNearSectorBeacon(x, y, engine.stage1Exploration, margin = 76f)) return false
+                for (i in decorItems.indices) {
+                    val item = decorItems[i]
+                    if (hypot(x - item.x, y - item.y) < item.radius + 34f) return false
+                }
+                for (i in storyProps.indices) {
+                    val existing = storyProps[i]
+                    if (hypot(x - existing.x, y - existing.y) < existing.radius + 42f) return false
+                }
+                // Keep compound doorway thresholds clear while allowing deep courtyard interior or outer yard
+                for (z in engine.mapFloorZones) {
+                    val onWallBandX = x in (z.x - 48f)..(z.x + z.w + 48f) && y in (z.y - 48f)..(z.y + z.h + 48f)
+                    if (onWallBandX) {
+                        val safelyInsideCourtyard = x in (z.x + 76f)..(z.x + z.w - 76f) &&
+                            y in (z.y + 76f)..(z.y + z.h - 76f)
+                        if (!safelyInsideCourtyard) return false
+                    }
+                }
+                return true
+            }
+            if (isClear(targetX, targetY)) return targetX to targetY
+            for (r in 1..4) {
+                val dist = r * 42f
+                for (step in 0 until 8) {
+                    val ang = (step.toFloat() / 8f) * (2f * PI.toFloat())
+                    val cx = targetX + cos(ang) * dist
+                    val cy = targetY + sin(ang) * dist
+                    if (isClear(cx, cy)) return cx to cy
+                }
+            }
+            return null
         }
 
         private fun createOrganicPatch(

@@ -142,7 +142,12 @@ private fun DrawScope.drawTopDownBattlefield(
         }
         val adaptive = engine.adaptiveProfile
         if (graphicsPreset.showCloudShadows && adaptive.allowCloudShadows) {
-            drawCloudShadows(engine)
+            val renderedCustomClouds = customRenderer?.drawCloudShadowsLayer(
+                native, engine, graphicsPreset, viewL, viewT, viewR, viewB
+            ) == true
+            if (!renderedCustomClouds) {
+                drawCloudShadows(engine)
+            }
         }
         BattlefieldNativeRenderer.drawStage1ExplorationOverlay(
             native, engine, textPaint, viewL, viewT, viewR, viewB

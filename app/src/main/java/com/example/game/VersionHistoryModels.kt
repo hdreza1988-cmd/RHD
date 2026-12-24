@@ -1650,6 +1650,43 @@ object VersionHistoryCatalog {
                     technicalNotes = "Zero per-frame allocations; coprime anti-tiling shader passes; obstacle footprint invariance verified against MapBuilder; verified across LOW/MEDIUM/HIGH/ULTRA presets via Stage1VisualIsolationTest."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.13.0",
+            versionCode = 27,
+            releaseDate = "2026-12-24",
+            publicSummary = "Explore five visually distinct outpost sectors in Chapter 1 Stage 1 with drifting cloud shadows, gentle desert breeze motion, weathered outpost details, and animated Recon Beacons.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Living Desert & Exploration Upgrade",
+                    description = "Added distinct ground tones and landmark details across the oasis, watchtower, convoy road, cargo depot, and south relay alongside subtle animated breeze sway, soft cloud shadows, gentle heat shimmer, abandoned outpost markings, and animated Recon Beacon indicators while keeping all combat, controls, saves, and Stages 2 to 150 unchanged."
+                )
+            ),
+            summary = "Upgraded Chapter 1 Stage 1 in pure 2D top-down Canvas with distinct sector identities, gentle living atmosphere (dust wisps, swaying desert flora, drifting cloud shadows, subtle heat shimmer), abandoned outpost environmental storytelling, and animated Recon Beacon sweeps while preserving Stages 2..150, collisions, progression, and performance.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Stage 1 Desert Exploration & Living Atmosphere",
+                    description = "Upgraded Chapter 1 Stage 1 in pure 2D top-down Canvas with distinct sector identities, gentle living atmosphere (dust wisps, swaying desert flora, drifting cloud shadows, subtle heat shimmer), abandoned outpost environmental storytelling, and animated Recon Beacon sweeps while preserving Stages 2..150, collisions, progression, and performance.",
+                    affectedFeatures = listOf("Chapter 1 Stage 1 Sector Identity", "Living 2D Desert Atmosphere", "Environmental Storytelling & Recon Beacons"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/Stage1DesertSceneLayout.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/StageEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/test/java/com/example/Stage1VisualIsolationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Pure 2D Canvas exploration upgrade isolated strictly to globalIndex == 0 with cached shaders/gradients, GraphicsPreset & AdaptivePerformanceProfile gating, and collision-clear prop placement."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

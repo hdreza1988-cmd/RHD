@@ -91,6 +91,16 @@ interface StageEnvironmentRenderer {
         viewB: Float
     )
 
+    fun drawCloudShadowsLayer(
+        c: Canvas,
+        engine: GameEngine,
+        preset: GraphicsPreset,
+        viewL: Float,
+        viewT: Float,
+        viewR: Float,
+        viewB: Float
+    ): Boolean = false
+
     fun drawScreenAtmosphereLayer(
         c: Canvas,
         cw: Float,

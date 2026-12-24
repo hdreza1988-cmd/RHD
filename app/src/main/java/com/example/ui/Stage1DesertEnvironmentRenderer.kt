@@ -19,7 +19,12 @@ import com.example.game.ResolvedStage1Sector
 import com.example.game.Stage1DesertDecorItem
 import com.example.game.Stage1DesertSceneLayout
 import com.example.game.Stage1EnvironmentTextures
+import com.example.game.Stage1HeatShimmerZone
 import com.example.game.Stage1PropVariant
+import com.example.game.Stage1RoadMarking
+import com.example.game.Stage1SectorWash
+import com.example.game.Stage1StoryKind
+import com.example.game.Stage1StoryProp
 import com.example.game.Stage1SurfaceKind
 import com.example.game.StageSpec
 import kotlin.math.PI
@@ -95,6 +100,27 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         floatArrayOf(0f, 0.56f, 1f),
         Shader.TileMode.CLAMP
     )
+    private val cloudShadowGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0xA40E0A06.toInt(), 0x56100C08, 0x00100C08),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val sectorWashGradients = HashMap<Int, RadialGradient>(8)
+
+    private fun washGradientFor(primaryArgb: Int, secondaryArgb: Int): RadialGradient {
+        val key = primaryArgb xor (secondaryArgb shl 1)
+        sectorWashGradients[key]?.let { return it }
+        val midFadeArgb = (secondaryArgb and 0x00FFFFFF) or (((secondaryArgb ushr 25) and 0x7F) shl 24)
+        val built = RadialGradient(
+            0f, 0f, 1f,
+            intArrayOf(primaryArgb, secondaryArgb, midFadeArgb, 0x00000000),
+            floatArrayOf(0f, 0.36f, 0.72f, 1f),
+            Shader.TileMode.CLAMP
+        )
+        sectorWashGradients[key] = built
+        return built
+    }
 
     @Volatile
     private var appContext: Context? = null
@@ -206,6 +232,26 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             c.drawPath(p.ringMidPath, fillPaint)
         }
 
+        // Distinct broad sector coloration washes (NW oasis damp earth, N ochre ridge, W convoy clay, E chalk, S alkali)
+        val sectorWashes = layout.sectorWashes
+        for (i in sectorWashes.indices) {
+            val sw = sectorWashes[i]
+            if (presetRank(sw.minPreset) > maxRank) continue
+            if (sw.x + sw.radius < viewL || sw.x - sw.radius > viewR ||
+                sw.y + sw.radius < viewT || sw.y - sw.radius > viewB
+            ) {
+                continue
+            }
+            val grad = washGradientFor(sw.primaryArgb, sw.secondaryArgb)
+            shaderMatrix.reset()
+            shaderMatrix.setScale(sw.radius, sw.radius * 0.88f)
+            shaderMatrix.postTranslate(sw.x, sw.y)
+            grad.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = grad
+            c.drawCircle(sw.x, sw.y, sw.radius, gradPaint)
+        }
+        gradPaint.shader = null
+
         // 3. Weathered sandstone-and-concrete pads with feathered skirts (no harsh boxy edges)
         val pads = engine.concretePads
         for (i in pads.indices) {
@@ -231,6 +277,15 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 continue
             }
             drawNaturalDesertRoad(c, lane, tex, s1Tex, maxRank)
+        }
+
+        // Faded outpost directional stencils & chevrons on weathered tarmac
+        val roadMarkings = layout.roadMarkings
+        for (i in roadMarkings.indices) {
+            val rm = roadMarkings[i]
+            if (presetRank(rm.minPreset) > maxRank) continue
+            if (rm.x + 80f < viewL || rm.x - 80f > viewR || rm.y + 80f < viewT || rm.y - 80f > viewB) continue
+            drawStage1RoadMarking(c, rm, labelPaint)
         }
 
         // Eroded asphalt shoulders & sand encroachments softening road edges
@@ -317,8 +372,8 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         if (sectors != null) {
             for (i in sectors.indices) {
                 val s = sectors[i]
-                if (s.x + 260f < viewL || s.x - 260f > viewR || s.y + 260f < viewT || s.y - 260f > viewB) continue
-                drawSectorLandmarkGround(c, s, tex, s1Tex, preset, maxRank)
+                if (s.x + 280f < viewL || s.x - 280f > viewR || s.y + 280f < viewT || s.y - 280f > viewB) continue
+                drawSectorLandmarkGround(c, s, tex, s1Tex, engine.worldTime, preset, maxRank)
             }
         }
 
@@ -342,7 +397,7 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             Stage1DesertObstacleRenderer.drawDesertBarbedWireFence(c, s.x, s.y, s.w, s1Tex, preset.showShadows)
         }
 
-        // 10. Decorative rocks, small stones, sparse desert plants & scattered debris (frustum culled + LOD scaled)
+        // 10. Decorative rocks, small stones, sparse desert plants, storytelling vignettes & swaying oasis flora
         val decor = layout.decorItems
         for (i in decor.indices) {
             val item = decor[i]
@@ -352,7 +407,31 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
             drawDesertDecorItem(c, item, tex, engine.worldTime, preset)
         }
 
-        // 11. Warm afternoon sunlit desert pools (pre-cached scaled shader, zero per-frame allocations)
+        val stories = layout.storyProps
+        for (i in stories.indices) {
+            val sp = stories[i]
+            if (presetRank(sp.minPreset) > maxRank) continue
+            val m = sp.radius * 1.9f
+            if (sp.x + m < viewL || sp.x - m > viewR || sp.y + m < viewT || sp.y - m > viewB) continue
+            drawStage1StoryProp(c, sp, s1Tex, engine.worldTime, preset)
+        }
+
+        // 11. Subtle desert heat shimmer over sun-baked expanses (HIGH/ULTRA + adaptive dust)
+        if (maxRank >= 2 && engine.adaptiveProfile.allowAmbientDust) {
+            val heatZones = layout.heatShimmerZones
+            for (i in heatZones.indices) {
+                val hz = heatZones[i]
+                if (presetRank(hz.minPreset) > maxRank) continue
+                if (hz.x + hz.width < viewL || hz.x - hz.width > viewR ||
+                    hz.y + hz.height < viewT || hz.y - hz.height > viewB
+                ) {
+                    continue
+                }
+                drawHeatShimmerZone(c, hz, engine.worldTime)
+            }
+        }
+
+        // 12. Warm afternoon sunlit desert pools (pre-cached scaled shader, zero per-frame allocations)
         if (preset.showDynamicLighting || maxRank >= 1) {
             val pools = layout.lightPools
             for (i in pools.indices) {
@@ -363,7 +442,7 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 ) {
                     continue
                 }
-                val isOasis = lp.coreArgb == 0x2499F6E4
+                val isOasis = lp.coreArgb == 0x2499F6E4 || lp.coreArgb == 0x2699F6E4
                 val grad = if (isOasis) oasisPoolGradient else warmSunPoolGradient
                 shaderMatrix.reset()
                 shaderMatrix.setScale(lp.radius, lp.radius)
@@ -567,11 +646,45 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         }
     }
 
+    private fun drawStage1RoadMarking(
+        c: Canvas,
+        rm: Stage1RoadMarking,
+        labelPaint: Paint
+    ) {
+        c.save()
+        c.translate(rm.x, rm.y)
+        c.rotate(rm.angleDeg)
+        strokePaint.color = rm.argb
+        strokePaint.strokeWidth = 3.2f
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        c.drawLine(-10f, -14f, 6f, 0f, strokePaint)
+        c.drawLine(6f, 0f, -10f, 14f, strokePaint)
+        c.drawLine(-24f, -14f, -8f, 0f, strokePaint)
+        c.drawLine(-8f, 0f, -24f, 14f, strokePaint)
+        val savedSize = labelPaint.textSize
+        val savedColor = labelPaint.color
+        labelPaint.textSize = 13f
+        labelPaint.color = rm.argb
+        // Keep stencil text readable right-side-up when approach points West (180 deg)
+        if (rm.angleDeg > 135f || rm.angleDeg < -135f) {
+            c.save()
+            c.rotate(180f)
+            c.drawText(rm.label, 52f, 4.5f, labelPaint)
+            c.restore()
+        } else {
+            c.drawText(rm.label, -52f, 4.5f, labelPaint)
+        }
+        labelPaint.textSize = savedSize
+        labelPaint.color = savedColor
+        c.restore()
+    }
+
     private fun drawSectorLandmarkGround(
         c: Canvas,
         sector: ResolvedStage1Sector,
         tex: BattlefieldTextures,
         s1Tex: Stage1EnvironmentTextures,
+        worldTime: Float,
         preset: GraphicsPreset,
         maxRank: Int
     ) {
@@ -579,101 +692,132 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         val sy = sector.y
         when (sector.spec.id) {
             "s1_nw_oasis" -> {
-                // Desert Oasis Ruin: ancient sandstone plaza ring + mineral seepage basin + scrub reed stones
+                // Desert Oasis Ruin: travertine plaza ring + mineral seepage pool + animated water ripples
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
                 shaderLayerPaint.alpha = 215
-                c.drawCircle(sx, sy, 118f, shaderLayerPaint)
+                c.drawCircle(sx, sy, 124f, shaderLayerPaint)
                 strokePaint.color = 0x99574836.toInt()
                 strokePaint.strokeWidth = 6f
-                c.drawCircle(sx, sy, 108f, strokePaint)
+                c.drawCircle(sx, sy, 112f, strokePaint)
 
-                // Shallow turquoise-mineral seepage pool offset slightly from beacon center
+                // Shallow turquoise-mineral seepage pool offset cleanly beside center beacon
                 val px = sx - 58f
                 val py = sy + 44f
-                fillPaint.color = 0x88245B63.toInt()
-                rect.set(px - 52f, py - 34f, px + 52f, py + 34f)
+                fillPaint.color = 0x48382C1E
+                rect.set(px - 64f, py - 42f, px + 64f, py + 42f)
                 c.drawOval(rect, fillPaint)
-                fillPaint.color = 0xAA389EA3.toInt()
-                rect.set(px - 36f, py - 22f, px + 36f, py + 22f)
+                fillPaint.color = 0x921F5660.toInt()
+                rect.set(px - 56f, py - 36f, px + 56f, py + 36f)
                 c.drawOval(rect, fillPaint)
-                strokePaint.color = 0x88A7F3D0.toInt()
-                strokePaint.strokeWidth = 2.2f
+                fillPaint.color = 0xB8329CA1.toInt()
+                rect.set(px - 40f, py - 24f, px + 40f, py + 24f)
+                c.drawOval(rect, fillPaint)
+                fillPaint.color = 0x44A7F3D0
+                val rippleShift = if (preset == GraphicsPreset.LOW) 0f else sin(worldTime * 2.1f) * 3.5f
+                rect.set(px - 22f + rippleShift, py - 12f, px + 22f + rippleShift, py + 12f)
+                c.drawOval(rect, fillPaint)
+                strokePaint.color = 0x7AA7F3D0.toInt()
+                strokePaint.strokeWidth = 2.0f
+                rect.set(px - 40f, py - 24f, px + 40f, py + 24f)
                 c.drawOval(rect, strokePaint)
                 if (maxRank >= 1) {
-                    fillPaint.color = 0xFF3E5E36.toInt()
-                    c.drawCircle(px + 48f, py - 20f, 11f, fillPaint)
-                    c.drawCircle(px - 46f, py + 18f, 9f, fillPaint)
+                    // Wet travertine rim pebbles & mineral salt crust
+                    fillPaint.color = 0x9CE8DEC8.toInt()
+                    c.drawCircle(px + 54f, py - 16f, 5f, fillPaint)
+                    c.drawCircle(px - 52f, py + 14f, 4.5f, fillPaint)
+                    c.drawCircle(px + 18f, py + 34f, 4f, fillPaint)
                 }
             }
             "s1_north_watchtower" -> {
-                // Forward Watchtower foundation: octagonal concrete & sandstone footing + amber beacon corners
-                rect.set(sx - 96f, sy - 96f, sx + 96f, sy + 96f)
+                // Forward Watchtower foundation: stepped ochre ridge apron + guy-wire anchors + soft spotlight sweep
+                rect.set(sx - 104f, sy - 104f, sx + 104f, sy + 104f)
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
                 shaderLayerPaint.alpha = 235
-                c.drawRoundRect(rect, 24f, 24f, shaderLayerPaint)
+                c.drawRoundRect(rect, 26f, 26f, shaderLayerPaint)
+                fillPaint.color = 0x1E8F4B25
+                c.drawRoundRect(rect, 26f, 26f, fillPaint)
                 strokePaint.color = 0xAA463B2E.toInt()
                 strokePaint.strokeWidth = 5f
-                c.drawRoundRect(rect, 24f, 24f, strokePaint)
+                c.drawRoundRect(rect, 26f, 26f, strokePaint)
                 strokePaint.color = 0x88D99A3B.toInt()
                 strokePaint.strokeWidth = 2.5f
-                c.drawCircle(sx, sy, 68f, strokePaint)
-                // Steel lattice footing anchor marks
+                c.drawCircle(sx, sy, 72f, strokePaint)
+                // Soft watchtower lookout spotlight cone when dynamic lighting enabled
+                if (preset.showDynamicLighting && maxRank >= 1) {
+                    val beamAng = -115f + sin(worldTime * 0.65f) * 48f
+                    fillPaint.color = 0x1AFDE68A
+                    rect.set(sx - 210f, sy - 210f, sx + 210f, sy + 210f)
+                    c.drawArc(rect, beamAng, 34f, true, fillPaint)
+                }
                 fillPaint.color = 0xFF282C32.toInt()
-                val off = 66f
+                val off = 68f
                 c.drawCircle(sx - off, sy - off, 8f, fillPaint)
                 c.drawCircle(sx + off, sy - off, 8f, fillPaint)
                 c.drawCircle(sx - off, sy + off, 8f, fillPaint)
                 c.drawCircle(sx + off, sy + off, 8f, fillPaint)
             }
             "s1_west_convoy" -> {
-                // Ambush Convoy Marker: diesel oil stain, skid tracks & scattered tarp ground mat
-                fillPaint.color = 0x6A161310
-                rect.set(sx - 88f, sy - 50f, sx + 88f, sy + 50f)
+                // Ambush Convoy Marker: russet clay turnaround, scorch/diesel seepage & skid arcs
+                fillPaint.color = 0x5C161310
+                rect.set(sx - 98f, sy - 56f, sx + 98f, sy + 56f)
                 c.drawOval(rect, fillPaint)
                 shaderLayerPaint.shader = s1Tex.compactedDirtPaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.compactedDirtPaint.colorFilter
                 shaderLayerPaint.alpha = 215
-                c.drawCircle(sx, sy, 76f, shaderLayerPaint)
+                c.drawCircle(sx, sy, 82f, shaderLayerPaint)
+                // Curved dual convoy brake skid tracks
+                strokePaint.color = 0x5819120D
+                strokePaint.strokeWidth = 4.5f
+                c.drawArc(sx - 110f, sy - 46f, sx + 30f, sy + 92f, -110f, 75f, false, strokePaint)
+                c.drawArc(sx - 96f, sy - 32f, sx + 44f, sy + 106f, -110f, 75f, false, strokePaint)
                 fillPaint.color = 0x884A5D3E.toInt()
-                rect.set(sx - 68f, sy - 42f, sx - 26f, sy + 8f)
+                rect.set(sx - 72f, sy - 44f, sx - 28f, sy + 10f)
                 c.drawRoundRect(rect, 6f, 6f, fillPaint)
                 strokePaint.color = 0x7AD99A3B
                 strokePaint.strokeWidth = 3f
                 c.drawCircle(sx, sy, 58f, strokePaint)
             }
             "s1_east_depot" -> {
-                // East Cargo Depot: paved loading bay stencils & fork skid strips
-                rect.set(sx - 102f, sy - 86f, sx + 102f, sy + 86f)
+                // East Cargo Depot: chalk concrete loading bay chevrons, pallet tracks & bay corner paint
+                rect.set(sx - 108f, sy - 90f, sx + 108f, sy + 90f)
                 shaderLayerPaint.shader = tex.concretePaint.shader
                 shaderLayerPaint.colorFilter = tex.concretePaint.colorFilter
-                shaderLayerPaint.alpha = 230
+                shaderLayerPaint.alpha = 235
                 c.drawRoundRect(rect, 14f, 14f, shaderLayerPaint)
                 strokePaint.color = 0x99DFAA40.toInt()
                 strokePaint.strokeWidth = 4f
-                c.drawRect(sx - 84f, sy - 68f, sx + 84f, sy + 68f, strokePaint)
+                c.drawRect(sx - 88f, sy - 70f, sx + 88f, sy + 70f, strokePaint)
                 fillPaint.color = 0x70E5A93B
-                c.drawRect(sx - 74f, sy - 58f, sx - 44f, sy - 50f, fillPaint)
-                c.drawRect(sx + 44f, sy + 50f, sx + 74f, sy + 58f, fillPaint)
+                c.drawRect(sx - 78f, sy - 60f, sx - 44f, sy - 52f, fillPaint)
+                c.drawRect(sx + 44f, sy + 52f, sx + 78f, sy + 60f, fillPaint)
+                if (maxRank >= 1) {
+                    strokePaint.color = 0x38201B16
+                    strokePaint.strokeWidth = 2.4f
+                    c.drawLine(sx - 84f, sy + 18f, sx + 84f, sy + 18f, strokePaint)
+                    c.drawLine(sx - 84f, sy + 32f, sx + 84f, sy + 32f, strokePaint)
+                }
             }
             else -> {
-                // South Comms Relay: conduit cable lines & solar pad mounts
-                rect.set(sx - 92f, sy - 92f, sx + 92f, sy + 92f)
+                // South Comms Relay: alkali salt apron, armored fiber conduits & pulsing telemetry nodes
+                rect.set(sx - 98f, sy - 98f, sx + 98f, sy + 98f)
                 shaderLayerPaint.shader = s1Tex.sandstoneFlagstonePaint.shader
                 shaderLayerPaint.colorFilter = s1Tex.sandstoneFlagstonePaint.colorFilter
                 shaderLayerPaint.alpha = 225
                 c.drawRoundRect(rect, 18f, 18f, shaderLayerPaint)
                 strokePaint.color = 0xAA38BDF8.toInt()
                 strokePaint.strokeWidth = 3f
-                c.drawLine(sx - 74f, sy - 20f, sx + 74f, sy - 20f, strokePaint)
+                c.drawLine(sx - 80f, sy - 20f, sx + 80f, sy - 20f, strokePaint)
                 strokePaint.color = 0xAAECA838.toInt()
-                c.drawLine(sx - 20f, sy - 74f, sx - 20f, sy + 74f, strokePaint)
-                // Ground-mounted solar wing silhouettes clear of center beacon
+                c.drawLine(sx - 20f, sy - 80f, sx - 20f, sy + 80f, strokePaint)
                 if (preset != GraphicsPreset.LOW) {
                     fillPaint.color = 0xCC172842.toInt()
-                    c.drawRect(sx + 38f, sy - 66f, sx + 78f, sy - 30f, fillPaint)
-                    c.drawRect(sx - 78f, sy + 30f, sx - 38f, sy + 66f, fillPaint)
+                    c.drawRect(sx + 38f, sy - 68f, sx + 80f, sy - 30f, fillPaint)
+                    c.drawRect(sx - 80f, sy + 30f, sx - 38f, sy + 68f, fillPaint)
+                    val nodePulse = ((0.5f + 0.5f * sin(worldTime * 3.4f)) * 220).toInt()
+                    fillPaint.color = 0x0038BDF8 or (nodePulse shl 24)
+                    c.drawCircle(sx - 20f, sy - 20f, 5.5f, fillPaint)
                 }
             }
         }
@@ -738,15 +882,21 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
         preset: GraphicsPreset
     ) {
         val r = item.radius
-        val sway = if (preset == GraphicsPreset.LOW || (item.variant != Stage1PropVariant.DESERT_SCRUB && item.variant != Stage1PropVariant.DRY_AGAVE)) {
+        val isFlora = item.variant == Stage1PropVariant.DESERT_SCRUB || item.variant == Stage1PropVariant.DRY_AGAVE
+        val sway = if (preset == GraphicsPreset.LOW || !isFlora) {
             0f
         } else {
-            sin(worldTime * 1.9f + item.seed * 0.4f) * 1.5f
+            sin(worldTime * 1.85f + item.seed * 0.35f) * 2.1f
+        }
+        val breezeAngle = if (preset == GraphicsPreset.LOW || !isFlora) {
+            0f
+        } else {
+            sin(worldTime * 1.35f + item.seed * 0.55f) * 2.6f
         }
 
         c.save()
-        c.translate(item.x + sway, item.y)
-        c.rotate(item.rotationDeg)
+        c.translate(item.x + sway, item.y + sway * 0.35f)
+        c.rotate(item.rotationDeg + breezeAngle)
         when (item.variant) {
             Stage1PropVariant.BOULDER_CLUSTER -> {
                 // Soft drifted sand base collar so rocks settle into desert earth naturally
@@ -1061,7 +1211,7 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 c.drawLine(sx + ca * (trigR - 10f), sy + sa * (trigR - 10f), sx + ca * (trigR + 8f), sy + sa * (trigR + 8f), strokePaint)
             }
 
-            // Undiscovered expanding ping pulse + radar sweep hand
+            // Undiscovered expanding ping pulse + translucent radar sweep sector cone
             if (!discovered) {
                 val pingT = (engine.worldTime * 0.75f + i * 0.2f) % 1f
                 val pingR = 28f + pingT * 82f
@@ -1070,10 +1220,15 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
                 strokePaint.strokeWidth = 3.2f
                 c.drawCircle(sx, sy, pingR, strokePaint)
 
-                val sweepRad = (engine.worldTime * 2.2f + i * 1.1f)
-                strokePaint.color = 0x8822D3EE.toInt()
+                val sweepDeg = ((engine.worldTime * 126f + i * 65f) % 360f)
+                fillPaint.color = 0x2622D3EE
+                rect.set(sx - 56f, sy - 56f, sx + 56f, sy + 56f)
+                c.drawArc(rect, sweepDeg - 34f, 34f, true, fillPaint)
+
+                val sweepRad = sweepDeg * (PI.toFloat() / 180f)
+                strokePaint.color = 0x9922D3EE.toInt()
                 strokePaint.strokeWidth = 2.6f
-                c.drawLine(sx, sy, sx + cos(sweepRad) * 52f, sy + sin(sweepRad) * 52f, strokePaint)
+                c.drawLine(sx, sy, sx + cos(sweepRad) * 56f, sy + sin(sweepRad) * 56f, strokePaint)
             }
 
             // Pylon ground shadow + steel armored base disc
@@ -1106,6 +1261,220 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
 
         labelPaint.textSize = savedSize
         labelPaint.color = savedColor
+    }
+
+    private fun drawStage1StoryProp(
+        c: Canvas,
+        prop: Stage1StoryProp,
+        s1Tex: Stage1EnvironmentTextures,
+        worldTime: Float,
+        preset: GraphicsPreset
+    ) {
+        val r = prop.radius
+        val isFlora = prop.kind == Stage1StoryKind.OASIS_PALM_CLUSTER || prop.kind == Stage1StoryKind.OASIS_REED_CLUMP
+        val sway = if (preset != GraphicsPreset.LOW && isFlora) sin(worldTime * 1.7f + prop.seed * 0.3f) * 2.4f else 0f
+        c.save()
+        c.translate(prop.x + sway, prop.y + sway * 0.3f)
+        c.rotate(prop.rotationDeg + sway * 0.9f)
+        when (prop.kind) {
+            Stage1StoryKind.OASIS_PALM_CLUSTER -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x52120D08
+                    c.drawCircle(7f, 8f, r * 0.94f, fillPaint)
+                }
+                val fronds = 7
+                for (k in 0 until fronds) {
+                    val ang = (k.toFloat() / fronds) * 360f
+                    c.save()
+                    c.rotate(ang)
+                    tmpPath.reset()
+                    tmpPath.moveTo(0f, -r * 0.14f)
+                    tmpPath.quadTo(r * 0.56f, -r * 0.34f, r * 1.12f, 0f)
+                    tmpPath.quadTo(r * 0.56f, r * 0.30f, 0f, r * 0.14f)
+                    tmpPath.close()
+                    fillPaint.color = if (k % 2 == 0) 0xFF335B2B.toInt() else 0xFF4C7A3C.toInt()
+                    c.drawPath(tmpPath, fillPaint)
+                    strokePaint.color = 0x628BB467
+                    strokePaint.strokeWidth = 1.4f
+                    c.drawLine(r * 0.08f, 0f, r * 0.98f, 0f, strokePaint)
+                    c.restore()
+                }
+                fillPaint.color = 0xFF5A4128.toInt()
+                c.drawCircle(0f, 0f, r * 0.20f, fillPaint)
+            }
+            Stage1StoryKind.OASIS_REED_CLUMP -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x48120D08
+                    c.drawCircle(4f, 5f, r * 0.78f, fillPaint)
+                }
+                for (k in 0 until 6) {
+                    val ang = (k.toFloat() / 6f) * 360f
+                    c.save()
+                    c.rotate(ang)
+                    strokePaint.color = if (k % 2 == 0) 0xFF4A733A.toInt() else 0xFF6B8E4A.toInt()
+                    strokePaint.strokeWidth = 2.6f
+                    strokePaint.strokeCap = Paint.Cap.ROUND
+                    c.drawLine(0f, 0f, r * 0.92f, 0f, strokePaint)
+                    fillPaint.color = 0xFF584027.toInt()
+                    c.drawCircle(r * 0.86f, 0f, 2.4f, fillPaint)
+                    c.restore()
+                }
+            }
+            Stage1StoryKind.ROLLED_TARP -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x5C120D08
+                    c.drawRoundRect(RectF(-r + 3f, -r * 0.42f + 4f, r + 3f, r * 0.42f + 4f), 6f, 6f, fillPaint)
+                }
+                rect.set(-r, -r * 0.40f, r, r * 0.40f)
+                fillPaint.color = 0xFF7B6B46.toInt()
+                c.drawRoundRect(rect, 6f, 6f, fillPaint)
+                strokePaint.color = 0xFF3E3321.toInt()
+                strokePaint.strokeWidth = 2.0f
+                c.drawRoundRect(rect, 6f, 6f, strokePaint)
+                strokePaint.color = 0xFF2B2419.toInt()
+                strokePaint.strokeWidth = 2.6f
+                c.drawLine(-r * 0.42f, -r * 0.38f, -r * 0.42f, r * 0.38f, strokePaint)
+                c.drawLine(r * 0.42f, -r * 0.38f, r * 0.42f, r * 0.38f, strokePaint)
+            }
+            Stage1StoryKind.PALLET_SKID -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x4A120D08
+                    c.drawRect(-r * 0.85f + 3f, -r * 0.72f + 3f, r * 0.85f + 3f, r * 0.72f + 3f, fillPaint)
+                }
+                fillPaint.color = 0xFF6B4E30.toInt()
+                c.drawRect(-r * 0.85f, -r * 0.70f, r * 0.85f, -r * 0.34f, fillPaint)
+                c.drawRect(-r * 0.85f, -r * 0.16f, r * 0.85f, r * 0.18f, fillPaint)
+                c.drawRect(-r * 0.85f, r * 0.36f, r * 0.85f, r * 0.70f, fillPaint)
+                fillPaint.color = 0xFF4F3822.toInt()
+                c.drawRect(-r * 0.72f, -r * 0.72f, -r * 0.48f, r * 0.72f, fillPaint)
+                c.drawRect(r * 0.48f, -r * 0.72f, r * 0.72f, r * 0.72f, fillPaint)
+                shaderLayerPaint.shader = s1Tex.sandLightWindPaint.shader
+                shaderLayerPaint.colorFilter = s1Tex.sandLightWindPaint.colorFilter
+                shaderLayerPaint.alpha = 86
+                c.drawRect(-r * 0.8f, -r * 0.7f, r * 0.4f, r * 0.3f, shaderLayerPaint)
+            }
+            Stage1StoryKind.FUEL_DRUM_CLUSTER -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x56120D08
+                    c.drawCircle(-r * 0.25f + 4f, 4f, r * 0.48f, fillPaint)
+                    c.drawCircle(r * 0.38f + 4f, -r * 0.18f + 4f, r * 0.42f, fillPaint)
+                }
+                drawTopDownFuelDrum(c, -r * 0.25f, 0f, r * 0.46f, 0xFF9C4E2C.toInt())
+                drawTopDownFuelDrum(c, r * 0.38f, -r * 0.18f, r * 0.40f, 0xFF56603F.toInt())
+            }
+            Stage1StoryKind.CONDUIT_HATCH -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x4E120D08
+                    c.drawRect(-r * 0.72f + 3f, -r * 0.56f + 3f, r * 0.72f + 3f, r * 0.56f + 3f, fillPaint)
+                }
+                fillPaint.color = 0xFF3E3B36.toInt()
+                c.drawRect(-r * 0.72f, -r * 0.56f, r * 0.72f, r * 0.56f, fillPaint)
+                strokePaint.color = 0xFFD99A3B.toInt()
+                strokePaint.strokeWidth = 2.0f
+                c.drawRect(-r * 0.62f, -r * 0.46f, r * 0.62f, r * 0.46f, strokePaint)
+                fillPaint.color = 0xFF22D3EE.toInt()
+                c.drawCircle(r * 0.28f, 0f, 2.5f, fillPaint)
+            }
+            Stage1StoryKind.WATCHTOWER_ANCHOR -> {
+                if (preset.showShadows) {
+                    fillPaint.color = 0x52120D08
+                    c.drawRect(-r * 0.65f + 3f, -r * 0.65f + 3f, r * 0.65f + 3f, r * 0.65f + 3f, fillPaint)
+                }
+                fillPaint.color = 0xFF6B5D4A.toInt()
+                c.drawRect(-r * 0.65f, -r * 0.65f, r * 0.65f, r * 0.65f, fillPaint)
+                fillPaint.color = 0xFF25282C.toInt()
+                c.drawCircle(0f, 0f, r * 0.24f, fillPaint)
+                strokePaint.color = 0xFFD99A3B.toInt()
+                strokePaint.strokeWidth = 2.0f
+                c.drawRect(-r * 0.65f, -r * 0.65f, r * 0.65f, r * 0.65f, strokePaint)
+            }
+        }
+        c.restore()
+    }
+
+    private fun drawTopDownFuelDrum(c: Canvas, cx: Float, cy: Float, radius: Float, bodyColor: Int) {
+        fillPaint.color = 0xFF221B15.toInt()
+        c.drawCircle(cx, cy, radius + 1.5f, fillPaint)
+        fillPaint.color = bodyColor
+        c.drawCircle(cx, cy, radius, fillPaint)
+        strokePaint.color = 0x62FDE6C4
+        strokePaint.strokeWidth = 1.4f
+        c.drawArc(cx - radius * 0.85f, cy - radius * 0.85f, cx + radius * 0.85f, cy + radius * 0.85f, -155f, 105f, false, strokePaint)
+        fillPaint.color = 0xFF1F2226.toInt()
+        c.drawCircle(cx - radius * 0.36f, cy - radius * 0.22f, radius * 0.16f, fillPaint)
+    }
+
+    private fun drawHeatShimmerZone(c: Canvas, hz: Stage1HeatShimmerZone, worldTime: Float) {
+        val bands = 3
+        strokePaint.strokeCap = Paint.Cap.ROUND
+        strokePaint.strokeWidth = 3.6f
+        for (b in 0 until bands) {
+            val drift = sin(worldTime * 2.8f + hz.phase + b * 1.4f)
+            val y = hz.y - hz.height * 0.28f + b * (hz.height * 0.28f) + drift * 3.5f
+            val alpha = (14 + (b % 2) * 8)
+            strokePaint.color = (alpha shl 24) or 0x00FDE7BE
+            tmpPath.reset()
+            val x0 = hz.x - hz.width * 0.46f + drift * 6f
+            val x1 = hz.x + hz.width * 0.46f + drift * 6f
+            tmpPath.moveTo(x0, y)
+            tmpPath.cubicTo(
+                x0 + hz.width * 0.28f, y - 6f * drift,
+                x0 + hz.width * 0.62f, y + 6f * drift,
+                x1, y
+            )
+            c.drawPath(tmpPath, strokePaint)
+        }
+    }
+
+    override fun drawCloudShadowsLayer(
+        c: Canvas,
+        engine: GameEngine,
+        preset: GraphicsPreset,
+        viewL: Float,
+        viewT: Float,
+        viewR: Float,
+        viewB: Float
+    ): Boolean {
+        if (!preset.showCloudShadows || !engine.adaptiveProfile.allowCloudShadows) return true
+        val layout = Stage1DesertSceneLayout.getOrBuild(engine)
+        val clouds = layout.cloudShadows
+        val w = engine.worldWidth
+        val h = engine.worldHeight
+        val t = engine.worldTime
+        for (i in clouds.indices) {
+            val cl = clouds[i]
+            val wrapW = w + cl.radiusX * 2f
+            val wrapH = h + cl.radiusY * 2f
+            val cx = ((cl.baseNx * w + t * cl.speedX) % wrapW) - cl.radiusX
+            val cy = ((cl.baseNy * h + t * cl.speedY) % wrapH) - cl.radiusY
+            val maxR = max(cl.radiusX, cl.radiusY) * 1.35f
+            if (cx + maxR < viewL || cx - maxR > viewR || cy + maxR < viewT || cy - maxR > viewB) continue
+
+            // Main feathered desert cloud umbra
+            shaderMatrix.reset()
+            shaderMatrix.setScale(cl.radiusX, cl.radiusY)
+            shaderMatrix.postTranslate(cx, cy)
+            cloudShadowGradient.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = cloudShadowGradient
+            gradPaint.alpha = cl.alpha
+            c.drawOval(cx - cl.radiusX, cy - cl.radiusY, cx + cl.radiusX, cy + cl.radiusY, gradPaint)
+
+            // Secondary offset lobe so clouds read organically rather than geometric ovals
+            val lx = cx + cl.radiusX * 0.42f
+            val ly = cy + cl.radiusY * 0.28f
+            val lrx = cl.radiusX * 0.68f
+            val lry = cl.radiusY * 0.72f
+            shaderMatrix.reset()
+            shaderMatrix.setScale(lrx, lry)
+            shaderMatrix.postTranslate(lx, ly)
+            cloudShadowGradient.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = cloudShadowGradient
+            gradPaint.alpha = (cl.alpha * 0.78f).toInt()
+            c.drawOval(lx - lrx, ly - lry, lx + lrx, ly + lry, gradPaint)
+        }
+        gradPaint.alpha = 255
+        gradPaint.shader = null
+        return true
     }
 
     override fun drawScreenAtmosphereLayer(

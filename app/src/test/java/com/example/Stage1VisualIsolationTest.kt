@@ -88,12 +88,17 @@ class Stage1VisualIsolationTest {
 
         val layout = Stage1DesertSceneLayout.buildFreshForVerification(engine)
         assertTrue("Expected organic spline terrain patches", layout.organicPatches.size >= 16)
+        assertTrue("Expected distinct sector washes", layout.sectorWashes.size == 5)
         assertTrue("Expected wind-blown sand drifts", layout.sandDrifts.size >= 30)
         assertTrue("Expected wind wave bands", layout.windWaveBands.size >= 24)
         assertTrue("Expected eroded road shoulder segments", layout.roadEdgeWear.size >= 24)
         assertTrue("Expected desert props/flora/rocks", layout.decorItems.size >= 100)
+        assertTrue("Expected sector storytelling props", layout.storyProps.size >= 12)
+        assertTrue("Expected directional road markings", layout.roadMarkings.size >= 4)
+        assertTrue("Expected heat shimmer zones", layout.heatShimmerZones.size >= 4)
+        assertTrue("Expected soft cloud shadows", layout.cloudShadows.size >= 4)
 
-        // Ensure decorative rocks/flora stay clear of player spawn and obstacles
+        // Ensure decorative rocks/flora & storytelling props stay clear of player spawn, obstacles, and barbed wire
         for (item in layout.decorItems) {
             assertTrue(
                 "Decor item must clear player spawn",
@@ -112,6 +117,26 @@ class Stage1VisualIsolationTest {
                 assertTrue(
                     "Decor item must not overlap barbed wire fence",
                     hypot(item.x - wx, item.y - wire.y) >= 40f
+                )
+            }
+        }
+        for (sp in layout.storyProps) {
+            assertTrue(
+                "Story prop must clear player spawn",
+                hypot(sp.x - engine.activeMap.playerSpawnX, sp.y - engine.activeMap.playerSpawnY) >= 180f
+            )
+            for (o in engine.obstacles) {
+                val cx = sp.x.coerceIn(o.x, o.x + o.w)
+                val cy = sp.y.coerceIn(o.y, o.y + o.h)
+                assertTrue(
+                    "Story prop must not overlap obstacle bounds",
+                    hypot(sp.x - cx, sp.y - cy) >= 36f
+                )
+            }
+            for (item in layout.decorItems) {
+                assertTrue(
+                    "Story prop must not overlap decorative item",
+                    hypot(sp.x - item.x, sp.y - item.y) >= item.radius + 32f
                 )
             }
         }
@@ -186,25 +211,24 @@ class Stage1VisualIsolationTest {
             }
         }
 
-        val nwBeacon = eng1.stage1Exploration!!.sectors.last()
-        eng1.stage1Exploration!!.fogGrid.revealAround(nwBeacon.x, nwBeacon.y)
-        BattlefieldNativeRenderer.renderVerificationFrame(
-            c1, 1280, 720, eng1, textures, GraphicsPreset.HIGH,
-            overrideCamX = nwBeacon.x, overrideCamY = nwBeacon.y
+        val sectors = eng1.stage1Exploration!!.sectors
+        val fileMap = mapOf(
+            "s1_nw_oasis" to "stage1_oasis_beacon.png",
+            "s1_east_depot" to "stage1_east_depot.png",
+            "s1_west_convoy" to "stage1_west_convoy.png",
+            "s1_north_watchtower" to "stage1_north_watchtower.png",
+            "s1_south_relay" to "stage1_south_relay.png"
         )
-        java.io.File(previewDir, "stage1_oasis_beacon.png").outputStream().use {
-            bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
-        }
-
-        val eastDepot = eng1.stage1Exploration!!.sectors.firstOrNull { it.spec.id == "s1_east_depot" }
-            ?: eng1.stage1Exploration!!.sectors[2]
-        eng1.stage1Exploration!!.fogGrid.revealAround(eastDepot.x, eastDepot.y)
-        BattlefieldNativeRenderer.renderVerificationFrame(
-            c1, 1280, 720, eng1, textures, GraphicsPreset.HIGH,
-            overrideCamX = eastDepot.x, overrideCamY = eastDepot.y
-        )
-        java.io.File(previewDir, "stage1_east_depot.png").outputStream().use {
-            bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+        for (sector in sectors) {
+            val fname = fileMap[sector.spec.id] ?: continue
+            eng1.stage1Exploration!!.fogGrid.revealAround(sector.x, sector.y)
+            BattlefieldNativeRenderer.renderVerificationFrame(
+                c1, 1280, 720, eng1, textures, GraphicsPreset.HIGH,
+                overrideCamX = sector.x, overrideCamY = sector.y
+            )
+            java.io.File(previewDir, fname).outputStream().use {
+                bmp1.compress(Bitmap.CompressFormat.PNG, 95, it)
+            }
         }
 
         bmp1.recycle()

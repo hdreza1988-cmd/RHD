@@ -922,6 +922,9 @@ internal object BattlefieldNativeRenderer {
         } else {
             BattlefieldArchitectureNative.drawContextualRoofs(c, engine.mapFloorZones, theme, textures, engine, graphicsPreset, viewL, viewT, viewR, viewB)
         }
+        if (graphicsPreset.showCloudShadows && engine.adaptiveProfile.allowCloudShadows) {
+            customRenderer?.drawCloudShadowsLayer(c, engine, graphicsPreset, viewL, viewT, viewR, viewB)
+        }
         drawStage1ExplorationOverlay(c, engine, defaultLabelPaint, viewL, viewT, viewR, viewB)
         val renderedCustomBorder = customRenderer?.drawWorldBorderLayer(
             c, textures.appContext, engine, textures, graphicsPreset
