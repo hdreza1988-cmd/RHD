@@ -1999,6 +1999,113 @@ object VersionHistoryCatalog {
                     technicalNotes = "Stage 1 vanguard flags deploy BOSS_L1 (hpMult=0.48, initialFireTimer=3.2s, volleyScale=0.42, cdScale=1.95, hullTurnRate=2.0) and MORTAR (hpMult=0.85, initialFireTimer=1.6s, dmgScale=0.55, cdScale=1.35) inside Wave 1 budget without altering CampaignData or DifficultyProgression gates for Stages 2-150."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.18.1",
+            versionCode = 37,
+            releaseDate = "2026-12-24",
+            publicSummary = "Refined firing flashes, smooth weapon recoil, reload animations and HUD indicators, and team-colored projectile trails in Chapter 1 Stage 1 while preserving all gameplay mechanics and progression.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Combat Animation & Visual Feedback Polish",
+                    description = "Added smooth lowered-weapon reload poses with live HUD progress bars, synchronized muzzle flashes and subtle recoil recovery across characters, reduced excessive camera shake, and upgraded directional glowing projectile trails with clear team color contrast in Chapter 1 Stage 1."
+                )
+            ),
+            summary = "Polished pure 2D character firing flashes, smooth recoil recovery, lowered-weapon reload pose with HUD progress indicators, restrained Stage 1 camera shake, and team-distinct glowing projectile trails exclusively in Chapter 1 Stage 1 while preserving Stages 2-150.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Action Animation, Reload Pose & Projectile Polish",
+                    description = "Polished pure 2D character firing flashes, smooth recoil recovery, lowered-weapon reload pose with HUD progress indicators, restrained Stage 1 camera shake, and team-distinct glowing projectile trails exclusively in Chapter 1 Stage 1 while preserving Stages 2-150.",
+                    affectedFeatures = listOf("Stage 1 Action Visuals & Recoil", "Player Reload Pose & HUD Indicator", "Stage 1 Team-Distinct Projectile Trails"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Zero-allocation Stage1OperatorRenderer reload/recoil blend + weapon-aligned Layer 8i flash, Stage1EnemyRenderer 64-slot bounded recoil tracker + mortar/drone/shield/pyro/tank flashes, GameHud/ControlsOverlay reload bars, and Stage1ProjectileRenderer with 48-slot spark pool and preset scaling strictly gated to Stage 1."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.18.2",
+            versionCode = 38,
+            releaseDate = "2026-12-24",
+            publicSummary = "Refined enemy entrances and softened weapon flashes and screen shake in Chapter 1 Stage 1.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Visual Polish",
+                    description = "Enemies now arrive smoothly outside your active view or with a brief arrival cue and fade-in, while firing flashes, projectile glow, and impact reactions look cleaner and easier on the eyes."
+                )
+            ),
+            summary = "Eliminated abrupt Stage 1 enemy pop-in with viewport-aware offscreen spawns, pre-spawn vanguard cues, and smooth fade-ins while restraining muzzle flashes, glow, screen shake, and recoil transitions.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Refine Stage 1 Spawn Cues and Action Animation Polish",
+                    description = "Eliminated abrupt Stage 1 enemy pop-in with viewport-aware offscreen spawns, pre-spawn vanguard cues, and smooth fade-ins while restraining muzzle flashes, glow, screen shake, and recoil transitions.",
+                    affectedFeatures = listOf("Stage 1 Spawn Lifecycle", "Stage 1 Visual Polish"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/ui/EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1ProjectileRenderer.kt",
+                        "app/src/test/java/com/example/Stage1SpawnAndAnimationRefineTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.18.3",
+            versionCode = 39,
+            releaseDate = "2026-12-24",
+            publicSummary = "Updated Chapter 1 Stage 1 so every enemy unit arrives strictly from beyond the visible viewport with natural movement onto the desert battlefield.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Chapter 1 Stage 1 Off-Screen Enemy Spawning",
+                    description = "Removed visible in-view spawning and fade-in transitions in Chapter 1 Stage 1. All enemy units, including armored tanks and mortar teams, now deploy strictly off-screen outside the visible camera view, safety margin, camera shake, and full unit footprint before advancing naturally into the arena while preserving all 150 campaign stages."
+                )
+            ),
+            summary = "Enforced strict off-screen Stage 1 spawn validation against camera transform, zoom, follow offset, shake, safety margin, and full unit footprint with pending queue deferral and natural inward movement.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Strict Off-Screen Spawning",
+                    description = "Enforced strict off-screen Stage 1 spawn validation against camera transform, zoom, follow offset, shake, safety margin, and full unit footprint with pending queue deferral and natural inward movement.",
+                    affectedFeatures = listOf("stage1-offscreen-spawn-validation"),
+                    changedFiles = listOf(
+                        "GameEngine.kt",
+                        "GameModels.kt",
+                        "BattlefieldCanvas.kt",
+                        "Stage1EnemyRenderer.kt",
+                        "Stage1SpawnAndAnimationRefineTest.kt",
+                        "Stage1SpecialUnitsGameplayTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

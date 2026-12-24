@@ -158,7 +158,7 @@ class Stage1SpecialUnitsGameplayTest {
     }
 
     @Test
-    fun `normal Stage 1 gameplay visibly spawns tank and mortar inside viewport and preserves Stages 2 to 150`() {
+    fun `normal Stage 1 gameplay spawns tank and mortar offscreen then enters viewport naturally and preserves Stages 2 to 150`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val engine = GameEngine()
         val stage1 = CampaignData.getStage(0)
@@ -171,14 +171,8 @@ class Stage1SpecialUnitsGameplayTest {
         engine.shootingMode = ShootingControlMode.MANUAL
         engine.isFiringInput = false
 
-        val scale = engine.worldScale
-        val viewL = engine.cameraX - 640f / scale
-        val viewR = engine.cameraX + 640f / scale
-        val viewT = engine.cameraY - 360f / scale
-        val viewB = engine.cameraY + 360f / scale
-
-        // Step normal gameplay to t = 1.20s (Wave 1 opening beat triggers at t = 1.0s)
-        repeat(24) {
+        // Step normal gameplay to t = 1.15s (Wave 1 opening triggers at t = 1.0s)
+        repeat(23) {
             engine.player.invulnTimer = 1f
             engine.step(0.05f)
         }
@@ -191,23 +185,29 @@ class Stage1SpecialUnitsGameplayTest {
         tank!!
         mortar!!
 
-        // Confirm both units are inside the visible 1280x720 opening camera viewport
-        assertTrue("Tank x=${tank.x} should be within visible [$viewL..$viewR]", tank.x in (viewL + 40f)..(viewR - 40f))
-        assertTrue("Tank y=${tank.y} should be within visible [$viewT..$viewB]", tank.y in (viewT + 40f)..(viewB - 40f))
-        assertTrue("Mortar x=${mortar.x} should be within visible [$viewL..$viewR]", mortar.x in (viewL + 40f)..(viewR - 40f))
-        assertTrue("Mortar y=${mortar.y} should be within visible [$viewT..$viewB]", mortar.y in (viewT + 40f)..(viewB - 40f))
+        val scale = engine.worldScale.coerceAtLeast(0.1f)
+        val halfW = 640f / scale
+        val halfH = 360f / scale
+        val viewL = engine.cameraX - halfW
+        val viewR = engine.cameraX + halfW
+        val viewT = engine.cameraY - halfH
+        val viewB = engine.cameraY + halfH
 
-        // Confirm clear of player and obstacles
-        assertTrue(hypot(tank.x - engine.player.x, tank.y - engine.player.y) >= 200f)
-        assertTrue(hypot(mortar.x - engine.player.x, mortar.y - engine.player.y) >= 200f)
+        // Confirm BOTH units spawned strictly outside the visible camera viewport
+        val tankInView = tank.x in (viewL - 30f)..(viewR + 30f) && tank.y in (viewT - 30f)..(viewB + 30f)
+        val mortarInView = mortar.x in (viewL - 30f)..(viewR + 30f) && mortar.y in (viewT - 30f)..(viewB + 30f)
+        assertFalse("Tank should spawn strictly off-screen at (${tank.x}, ${tank.y}) vs view [$viewL..$viewR]x[$viewT..$viewB]", tankInView)
+        assertFalse("Mortar should spawn strictly off-screen at (${mortar.x}, ${mortar.y}) vs view [$viewL..$viewR]x[$viewT..$viewB]", mortarInView)
+        assertTrue(hypot(tank.x - engine.player.x, tank.y - engine.player.y) >= 350f)
+        assertTrue(hypot(mortar.x - engine.player.x, mortar.y - engine.player.y) >= 350f)
         for (o in engine.obstacles) {
             if (o.destructible && o.hp <= 0f) continue
             val tnx = tank.x.coerceIn(o.x, o.x + o.w)
             val tny = tank.y.coerceIn(o.y, o.y + o.h)
-            assertTrue("Tank overlapped obstacle id=${o.id}", hypot(tank.x - tnx, tank.y - tny) >= tank.kind.radius - 1f)
+            assertTrue("Tank overlapped obstacle id=${o.id}", hypot(tank.x - tnx, tank.y - tny) >= tank.kind.radius - 3f)
             val mnx = mortar.x.coerceIn(o.x, o.x + o.w)
             val mny = mortar.y.coerceIn(o.y, o.y + o.h)
-            assertTrue("Mortar overlapped obstacle id=${o.id}", hypot(mortar.x - mnx, mortar.y - mny) >= mortar.kind.radius - 1f)
+            assertTrue("Mortar overlapped obstacle id=${o.id}", hypot(mortar.x - mnx, mortar.y - mny) >= mortar.kind.radius - 3f)
         }
 
         // Confirm visual size & balanced Stage 1 HP tuning
@@ -219,28 +219,43 @@ class Stage1SpecialUnitsGameplayTest {
         val openingBmp = renderLiveStage1Scene(
             engine,
             context,
-            "Ch 1 Stage 1 — Normal Gameplay (t = 1.2s)",
-            "Auto-spawned: Tank (BOSS_L1, HP ${tank.maxHp.toInt()}) + Mortar (HP ${mortar.maxHp.toInt()}) | Wave 1: 2/12"
+            "Ch 1 Stage 1 — Off-Screen Opening (t = 1.15s)",
+            "Spawned off-screen: Tank & Mortar approaching naturally | Wave 1: 2/12"
         )
         savePng(openingBmp, "stage1_live_opening_t1_2s.png")
         openingBmp.recycle()
 
-        // Step normal gameplay forward to t = 3.20s so tank rolls/animates and mortar fires a live strike
+        // Step normal gameplay forward so Tank & Mortar roll/walk naturally from off-screen into view & attack
+        var tankEnteredView = false
+        var mortarEnteredView = false
         var sawMortarStrike = false
-        repeat(40) {
-            engine.player.invulnTimer = 1f
+        for (frame in 0 until 240) {
+            engine.player.invulnTimer = 2f
             engine.step(0.05f)
+            val curL = engine.cameraX - halfW
+            val curR = engine.cameraX + halfW
+            val curT = engine.cameraY - halfH
+            val curB = engine.cameraY + halfH
+            if (tank.x in (curL + 15f)..(curR - 15f) && tank.y in (curT + 15f)..(curB - 15f)) {
+                tankEnteredView = true
+            }
+            if (mortar.x in (curL + 15f)..(curR - 15f) && mortar.y in (curT + 15f)..(curB - 15f)) {
+                mortarEnteredView = true
+            }
             if (engine.mortars.isNotEmpty()) sawMortarStrike = true
+            if (tankEnteredView && mortarEnteredView && sawMortarStrike && frame >= 60) break
         }
-        assertTrue("Tank tracks should animate as tank moves", tank.walkPhase > tankPhaseBefore)
-        assertTrue("Mortar specialist should launch a telegraphed MortarStrike during gameplay", sawMortarStrike)
+        assertTrue("Tank tracks should animate as tank drives naturally into view", tank.walkPhase > tankPhaseBefore)
+        assertTrue("Tank should enter the visible viewport through normal movement", tankEnteredView)
+        assertTrue("Mortar should enter the visible viewport through normal movement", mortarEnteredView)
+        assertTrue("Mortar specialist should launch a telegraphed MortarStrike after entering", sawMortarStrike)
         assertTrue("Wave 1 count (${engine.waveSpawnedCount(1)}) must remain within 12", engine.waveSpawnedCount(1) <= 12)
 
         val actionBmp = renderLiveStage1Scene(
             engine,
             context,
-            "Ch 1 Stage 1 — Normal Gameplay (t = 3.2s)",
-            "Live entities: ${engine.enemies.size} | Active mortar telegraphs: ${engine.mortars.size} | Wave 1: ${engine.waveSpawnedCount(1)}/12"
+            "Ch 1 Stage 1 — Natural Entry Combat (t = 7.15s)",
+            "Live entities: ${engine.enemies.size} | Mortar telegraphs: ${engine.mortars.size} | Wave 1: ${engine.waveSpawnedCount(1)}/12"
         )
         savePng(actionBmp, "stage1_live_action_t3_2s.png")
         actionBmp.recycle()

@@ -1,7 +1,7 @@
 {
-  "last_batch_fingerprint": "3af4cad55f354b26e4cbfa85700247a12cf41c742831ff611d199cbb8b4670c7",
-  "last_batch_id": "stage1-special-units-presence-v1",
-  "last_version_code": 36,
-  "last_version_name": "1.18.0",
+  "last_batch_fingerprint": "3903ebd60fd26f864664fe11e822ae716875b9907551d7898de6c079c55d2588",
+  "last_batch_id": "stage1-offscreen-enemy-spawning",
+  "last_version_code": 39,
+  "last_version_name": "1.18.3",
   "updated_at": "2026-12-24"
 }

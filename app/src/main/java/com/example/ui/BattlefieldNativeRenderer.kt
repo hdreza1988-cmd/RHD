@@ -1131,8 +1131,9 @@ internal object BattlefieldNativeRenderer {
             c.restore()
         }
 
-        // Player: Stage 1 uses upgraded layered tactical operator; Stages 2..150 remain untouched
+        // Player: Stage 1 uses upgraded layered tactical operator + stylized projectiles; Stages 2..150 remain untouched
         if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+            Stage1ProjectileRenderer.drawStage1Projectiles(c, engine, preset)
             Stage1OperatorRenderer.drawOperatorPlayer(c, engine, engine.deathAnimProgress, preset)
             return
         }

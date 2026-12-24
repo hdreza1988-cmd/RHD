@@ -135,7 +135,15 @@ private fun DrawScope.drawTopDownBattlefield(
         } else {
             drawJokerPlayer(engine, engine.deathAnimProgress)
         }
-        drawBullets(engine, graphicsPreset)
+        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+            Stage1ProjectileRenderer.drawStage1Projectiles(
+                canvas = native,
+                engine = engine,
+                preset = graphicsPreset
+            )
+        } else {
+            drawBullets(engine, graphicsPreset)
+        }
         drawGrenades(engine)
         drawExplosions(engine, graphicsPreset)
         drawParticles(engine)
@@ -183,8 +191,13 @@ private fun DrawScope.drawTopDownBattlefield(
 
     // Brief warm atmospheric flash on heavy explosions / tank kills
     val effectiveBloom = graphicsPreset.bloomMultiplier * adaptive.bloomScale
+    val isStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
     if (graphicsPreset.showDynamicLighting && engine.explosionLightFlash > 0.01f) {
-        val flashAlpha = (engine.explosionLightFlash * 0.24f * effectiveBloom).coerceIn(0f, 0.34f)
+        val flashAlpha = if (isStage1) {
+            (engine.explosionLightFlash * 0.11f * effectiveBloom).coerceIn(0f, 0.10f)
+        } else {
+            (engine.explosionLightFlash * 0.24f * effectiveBloom).coerceIn(0f, 0.34f)
+        }
         drawRect(
             color = TacticalAmberBright.copy(alpha = flashAlpha)
         )

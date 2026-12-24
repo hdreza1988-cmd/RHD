@@ -136,16 +136,20 @@ internal object Stage1OperatorRenderer {
     private var lastWorldTime = -1f
     private var lastAimAngle = 0f
     private var smoothTurnLagDeg = 0f
+    private var smoothReloadBlend = 0f
+    private var lastReloadProgress = 0f
 
     fun clearCache() {
         Stage1OperatorSpriteCache.clearCache()
     }
 
-    /** Reset secondary turn-lag tracking (useful for deterministic screenshot tests). */
+    /** Reset secondary visual-only motion tracking (useful for deterministic screenshot tests). */
     fun resetVisualMotion() {
         lastWorldTime = -1f
         lastAimAngle = 0f
         smoothTurnLagDeg = 0f
+        smoothReloadBlend = 0f
+        lastReloadProgress = 0f
     }
 
     fun drawOperatorPlayer(
@@ -166,27 +170,48 @@ internal object Stage1OperatorRenderer {
         val tier = presetTier(graphicsPreset, engine)
         val sprites = Stage1OperatorSpriteCache.getOrBuild()
 
-        // Smooth visual-only turn lag for subtle backpack & hem secondary movement
+        val reloadProgress = if (!isDead && p.reloadTimer > 0f) {
+            val totalReload = engine.armoryState.effectiveReloadTime(p.weapon).coerceAtLeast(0.1f)
+            (1f - p.reloadTimer / totalReload).coerceIn(0f, 1f)
+        } else -1f
+
+        val targetReloadPose = if (reloadProgress >= 0f) {
+            reloadPoseBlendCurve(reloadProgress)
+        } else 0f
+
+        // Smooth visual-only turn lag & reload pose blend (never affects gameplay timing)
         val nowTime = engine.worldTime
-        val turnLagDeg = if (isDead || lastWorldTime < 0f || nowTime < lastWorldTime || nowTime - lastWorldTime > 0.35f) {
+        val isFirstOrJump = isDead || lastWorldTime < 0f || nowTime < lastWorldTime || nowTime - lastWorldTime > 0.35f
+        val dtVisual = if (isFirstOrJump) 0f else (nowTime - lastWorldTime).coerceIn(0.001f, 0.05f)
+        val turnLagDeg = if (isFirstOrJump) {
             smoothTurnLagDeg = 0f
+            smoothReloadBlend = targetReloadPose
+            lastReloadProgress = if (reloadProgress >= 0f) reloadProgress else 0f
             lastWorldTime = nowTime
             lastAimAngle = p.aimAngle
             0f
         } else {
-            val dt = (nowTime - lastWorldTime).coerceIn(0.001f, 0.05f)
             val angDelta = shortestAngleDelta(lastAimAngle, p.aimAngle)
-            val rawLag = (-angDelta / dt * 0.42f).coerceIn(-6.5f, 6.5f)
-            val decay = (dt * 9.5f).coerceAtMost(1f)
+            val rawLag = (-angDelta / dtVisual * 0.42f).coerceIn(-6.5f, 6.5f)
+            val decay = (dtVisual * 9.5f).coerceAtMost(1f)
             smoothTurnLagDeg += (rawLag - smoothTurnLagDeg) * decay
+            val reloadSlew = (dtVisual * 12.5f).coerceAtMost(1f)
+            smoothReloadBlend += (targetReloadPose - smoothReloadBlend) * reloadSlew
+            if (reloadProgress >= 0f) {
+                lastReloadProgress = reloadProgress
+            } else if (smoothReloadBlend < 0.01f) {
+                lastReloadProgress = 0f
+            }
             lastWorldTime = nowTime
             lastAimAngle = p.aimAngle
             smoothTurnLagDeg
         }
+        val reloadBlend = if (isDead) 0f else smoothReloadBlend.coerceIn(0f, 1f)
+        val reloadPhase = if (reloadProgress >= 0f) reloadProgress else lastReloadProgress
 
-        // 1. Tactical laser sight (fades cleanly on death)
-        if (deathT < 0.35f) {
-            val laserFade = (1f - deathT / 0.35f).coerceIn(0f, 1f)
+        // 1. Tactical laser sight (fades cleanly on death and softens when weapon is lowered for reload)
+        if (deathT < 0.35f && reloadBlend < 0.88f) {
+            val laserFade = (1f - deathT / 0.35f).coerceIn(0f, 1f) * (1f - reloadBlend).coerceIn(0f, 1f)
             val laserLen = if (engine.lockedEnemyId != null) {
                 engine.lockedEnemyDistance.coerceIn(30f, effRange)
             } else {
@@ -226,15 +251,24 @@ internal object Stage1OperatorRenderer {
         val walkCounter = cos(p.walkPhase)
         val walkBob = abs(walkCycle) * moveBlend
 
-        val shootT = if (isDead) 0f else (p.shootAnimTimer / 0.24f).coerceIn(0f, 1f)
-        val shootKick = sin(shootT * PI.toFloat()).coerceAtLeast(0f)
+        // Smoothstep recoil recovery: immediate crisp punch on firing frame, silky blend back to neutral
+        val shootDuration = (0.16f + p.weapon.recoilShake * 0.015f).coerceIn(0.16f, 0.28f)
+        val rawShootT = if (isDead) 0f else (p.shootAnimTimer / shootDuration).coerceIn(0f, 1f)
+        val shootEase = rawShootT * rawShootT * (3f - 2f * rawShootT)
+        val weaponRecoilWeight = when (p.weapon) {
+            WeaponType.BARRETT_M82, WeaponType.RPG7 -> 1.24f
+            WeaponType.REMINGTON_870, WeaponType.SPAS_12 -> 1.18f
+            WeaponType.PISTOL, WeaponType.UZI, WeaponType.MP5 -> 0.84f
+            else -> 1.0f
+        }
+        val shootKick = (shootEase * weaponRecoilWeight).coerceIn(0f, 1.24f)
 
         val collectT = if (isDead) 0f else (p.collectAnimTimer / 0.62f).coerceIn(0f, 1f)
         val collectArc = sin(collectT * PI.toFloat()).coerceAtLeast(0f)
 
         val hurtT = if (isDead) 0f else (p.hurtAnimTimer / 0.44f).coerceIn(0f, 1f)
         val hurtImpulse = sin(hurtT * PI.toFloat()).coerceAtLeast(0f)
-        val hurtShake = sin(hurtT * 24f) * hurtT * 2.4f
+        val hurtShake = sin(hurtT * 16f) * hurtT * 1.4f
 
         val flinchDist = if (isDead) {
             sin(min(deathT, 0.45f) / 0.45f * (PI.toFloat() * 0.5f)) * 13.0f * visualScale
@@ -243,11 +277,6 @@ internal object Stage1OperatorRenderer {
         }
         val cx = p.x + p.hurtDirX * flinchDist + hurtShake
         val cy = p.y + p.hurtDirY * flinchDist * 0.85f
-
-        val reloadProgress = if (!isDead && p.reloadTimer > 0f) {
-            val totalReload = engine.armoryState.effectiveReloadTime(p.weapon).coerceAtLeast(0.1f)
-            (1f - p.reloadTimer / totalReload).coerceIn(0f, 1f)
-        } else -1f
 
         // 3. Death crimson pool gently blooming under fallen operator
         if (deathT > 0.2f) {
@@ -308,13 +337,13 @@ internal object Stage1OperatorRenderer {
         val bodyScale = visualScale * when {
             isDead -> 1f + sin(min(deathT, 0.3f) / 0.3f * PI.toFloat()) * 0.04f - deathT * 0.04f
             isVictory -> 1f + abs(sin(p.idlePhase * 2.4f)) * 0.06f + sin(victoryT * PI.toFloat()) * 0.06f
-            else -> 1f + walkBob * 0.032f + collectArc * 0.075f - hurtImpulse * 0.035f
+            else -> 1f + walkBob * 0.032f + collectArc * 0.075f - hurtImpulse * 0.035f - reloadBlend * 0.025f
         }
-        val shoulderBreath = 1f + idleBreath * 0.030f * (1f - moveBlend) + collectArc * 0.035f - hurtImpulse * 0.04f
+        val shoulderBreath = 1f + idleBreath * 0.030f * (1f - moveBlend) + collectArc * 0.035f - hurtImpulse * 0.04f - reloadBlend * 0.03f
         val torsoTwistDeg = when {
             isDead -> deathT * 52f
             isVictory -> sin(p.idlePhase * 2.1f) * 12f + sin(victoryT * PI.toFloat()) * 360f
-            else -> (walkCycle * 5.2f * moveBlend) - (shootKick * 4.2f) - (hurtImpulse * 9.5f) + (idleSway * 1.8f * (1f - moveBlend))
+            else -> (walkCycle * 5.2f * moveBlend) - (shootKick * 3.8f) - (hurtImpulse * 7.2f) - (reloadBlend * 11.5f) + (idleSway * 1.8f * (1f - moveBlend))
         }
 
         // 7. LOWER BODY LAYER (legs & combat boots follow movement heading smoothly)
@@ -335,15 +364,22 @@ internal object Stage1OperatorRenderer {
         canvas.restore()
 
         // 8. UPPER BODY LAYER (jacket hem, backpack, torso, IK arms, weapon, helmet, sun lighting)
-        val gunRecoilX = 5.0f - p.recoilOffset - shootKick * 2.4f
+        val reloadTuckKick = if (reloadBlend > 0.05f && reloadPhase in 0.68f..0.90f) {
+            sin(((reloadPhase - 0.68f) / 0.22f) * PI.toFloat()) * 1.6f * reloadBlend
+        } else 0f
+        val gunRecoilX = 5.0f - (p.recoilOffset * 0.65f + shootKick * 3.8f) * (1f - reloadBlend * 0.72f) - reloadTuckKick
         val weaponMountY = 10.6f
         val isDashing = p.dashTimer > 0f
         val hitMix = (p.hitFlash * 0.55f).coerceIn(0f, 0.55f)
-        val muzzleFlashActive = !isDead && p.muzzleFlashTimer > 0f
+        val muzzleMax = if (p.weapon == WeaponType.RPG7) 0.14f else 0.065f
+        val flashRatio = if (!isDead && p.muzzleFlashTimer > 0f) (p.muzzleFlashTimer / muzzleMax).coerceIn(0.15f, 1f) else 0f
+        val muzzleFlashActive = flashRatio > 0f
+        val torsoRecoilBackX = -shootKick * 1.9f
 
         canvas.save()
         canvas.translate(cx, cy)
         canvas.rotate(torsoDeg + torsoTwistDeg)
+        canvas.translate(torsoRecoilBackX, 0f)
         canvas.scale(bodyScale, bodyScale * shoulderBreath)
 
         // Muzzle light bloom beneath/around gun barrel (tight local desert bounce)
@@ -352,12 +388,15 @@ internal object Stage1OperatorRenderer {
             val mx = gunRecoilX + muzzleLen + 5f
             val my = weaponMountY
             val bloomGrad = if (p.overchargeTimer > 0f) muzzleBloomCyanGrad else muzzleBloomAmberGrad
+            val bloomR = 19f + flashRatio * 6f
             shaderMatrix.reset()
-            shaderMatrix.setScale(38f, 38f)
+            shaderMatrix.setScale(bloomR, bloomR)
             shaderMatrix.postTranslate(mx, my)
             bloomGrad.setLocalMatrix(shaderMatrix)
             fillPaint.shader = bloomGrad
-            canvas.drawCircle(mx, my, 38f, fillPaint)
+            fillPaint.alpha = (flashRatio * 112f).toInt().coerceIn(0, 140)
+            canvas.drawCircle(mx, my, bloomR, fillPaint)
+            fillPaint.alpha = 255
             fillPaint.shader = null
         }
 
@@ -396,22 +435,31 @@ internal object Stage1OperatorRenderer {
             canvas.drawRoundRect(rect, 11f, 11f, strokePaint)
         }
 
-        // Layer 8d: Weapon silhouette (aligned dead-straight ahead of right firing pocket)
-        val weaponShiftX = if (isDead) deathT * 11f else 0f
-        val weaponShiftY = if (isDead) deathT * 14f else 0f
-        val weaponDropRot = if (isDead) deathT * 36f else 0f
+        // Layer 8d: Weapon silhouette (aligned ahead of firing pocket, smoothly tucked downward/inward during reload)
+        val weaponShiftX = if (isDead) deathT * 11f else -4.6f * reloadBlend
+        val weaponShiftY = if (isDead) deathT * 14f else -5.4f * reloadBlend
+        val weaponRotDeg = if (isDead) deathT * 36f else (-30f * reloadBlend - shootKick * 2.4f * (1f - reloadBlend))
+        val weaponScale = if (isDead) 1f else (1f - 0.13f * reloadBlend)
+        val weaponPivotX = gunRecoilX + weaponShiftX
+        val weaponPivotY = weaponMountY + weaponShiftY
         val isTwoHanded = p.weapon != WeaponType.PISTOL && p.weapon != WeaponType.REVOLVER
         canvas.save()
-        canvas.translate(gunRecoilX + weaponShiftX, weaponMountY + weaponShiftY)
-        canvas.rotate(weaponDropRot)
+        canvas.translate(weaponPivotX, weaponPivotY)
+        canvas.rotate(weaponRotDeg)
+        canvas.scale(weaponScale, weaponScale)
         drawDesertWeaponSilhouette(canvas, p.weapon, p.overchargeTimer > 0f && !isDead, showHighlight = tier >= 1)
         canvas.restore()
 
         // Layer 8e: Articulated 2-bone IK arms + armored warm-brown tactical gloves
+        // Keep right firing glove locked directly onto the rotated/lowered weapon grip
+        val gripRad = weaponRotDeg * (PI / 180.0).toFloat()
+        val gripCos = cos(gripRad)
+        val gripSin = sin(gripRad)
+        val localGripX = 7.2f * weaponScale
         val rightShoulderX = 2.6f
         val rightShoulderY = 14.2f
-        val rightHandX = if (isDead) 5f + deathT * 6f else gunRecoilX + 7.2f
-        val rightHandY = if (isDead) 20f + deathT * 8f else weaponMountY + 0.5f
+        val rightHandX = if (isDead) 5f + deathT * 6f else weaponPivotX + localGripX * gripCos
+        val rightHandY = if (isDead) 20f + deathT * 8f else weaponPivotY + localGripX * gripSin
         drawArticulatedArm(
             c = canvas,
             sprites = sprites,
@@ -425,8 +473,48 @@ internal object Stage1OperatorRenderer {
 
         val leftShoulderX = 3.2f
         val leftShoulderY = -13.6f
-        val supportHandX = if (isTwoHanded) gunRecoilX + 13.8f else gunRecoilX + 8.6f
-        val supportHandY = if (isTwoHanded) weaponMountY - 2.4f else weaponMountY - 2.8f
+        val normalSupportX = (if (isTwoHanded) 13.8f else 8.6f) * weaponScale
+        val normalSupportY = if (isTwoHanded) -2.4f else -2.8f
+        val forendX = weaponPivotX + normalSupportX * gripCos - normalSupportY * gripSin
+        val forendY = weaponPivotY + normalSupportX * gripSin + normalSupportY * gripCos
+        val magwellX = weaponPivotX + (10.5f * weaponScale) * gripCos
+        val magwellY = weaponPivotY + (10.5f * weaponScale) * gripSin
+
+        // Two-beat magazine-swap hand path during reload, blended seamlessly with reloadBlend
+        val reloadLeftX: Float
+        val reloadLeftY: Float
+        val showSpareMag: Boolean
+        when {
+            reloadPhase < 0.30f -> {
+                val t = (reloadPhase / 0.30f).coerceIn(0f, 1f)
+                val s = t * t * (3f - 2f * t)
+                reloadLeftX = forendX * (1f - s) + (-1.2f) * s
+                reloadLeftY = forendY * (1f - s) + (-6.8f) * s
+                showSpareMag = t > 0.55f
+            }
+            reloadPhase < 0.66f -> {
+                val t = ((reloadPhase - 0.30f) / 0.36f).coerceIn(0f, 1f)
+                val s = t * t * (3f - 2f * t)
+                reloadLeftX = (-1.2f) * (1f - s) + magwellX * s
+                reloadLeftY = (-6.8f) * (1f - s) + (magwellY - 1.5f) * s
+                showSpareMag = true
+            }
+            reloadPhase < 0.86f -> {
+                val t = ((reloadPhase - 0.66f) / 0.20f).coerceIn(0f, 1f)
+                val rackPull = sin(t * PI.toFloat()) * 2.6f
+                reloadLeftX = magwellX - rackPull * gripCos
+                reloadLeftY = magwellY - 1.0f - rackPull * gripSin
+                showSpareMag = t < 0.32f
+            }
+            else -> {
+                val t = ((reloadPhase - 0.86f) / 0.14f).coerceIn(0f, 1f)
+                val s = t * t * (3f - 2f * t)
+                reloadLeftX = magwellX * (1f - s) + forendX * s
+                reloadLeftY = (magwellY - 1.0f) * (1f - s) + forendY * s
+                showSpareMag = false
+            }
+        }
+
         val leftHandX: Float
         val leftHandY: Float
         when {
@@ -435,18 +523,39 @@ internal object Stage1OperatorRenderer {
                 leftHandY = -21f - deathT * 8f
             }
             collectT > 0.02f -> {
-                leftHandX = supportHandX * (1f - collectArc) + 14.0f * collectArc
-                leftHandY = supportHandY * (1f - collectArc) + (-13.5f) * collectArc
+                leftHandX = forendX * (1f - collectArc) + 14.0f * collectArc
+                leftHandY = forendY * (1f - collectArc) + (-13.5f) * collectArc
             }
             hurtT > 0.05f -> {
                 leftHandX = gunRecoilX + 8.5f
                 leftHandY = -2.2f - hurtImpulse * 5.0f
             }
+            reloadBlend > 0.01f -> {
+                val idleForendY = forendY + walkCycle * 0.75f * moveBlend
+                leftHandX = forendX * (1f - reloadBlend) + reloadLeftX * reloadBlend
+                leftHandY = idleForendY * (1f - reloadBlend) + reloadLeftY * reloadBlend
+            }
             else -> {
-                leftHandX = supportHandX
-                leftHandY = supportHandY + walkCycle * 0.75f * moveBlend
+                leftHandX = forendX
+                leftHandY = forendY + walkCycle * 0.75f * moveBlend
             }
         }
+
+        if (!isDead && reloadBlend > 0.35f && showSpareMag) {
+            canvas.save()
+            canvas.translate(leftHandX + 2.2f, leftHandY + 0.6f)
+            canvas.rotate(weaponRotDeg + 28f)
+            fillPaint.color = Palette.OUTLINE
+            rect.set(-3.2f, -2.0f, 3.2f, 2.0f)
+            canvas.drawRoundRect(rect, 0.9f, 0.9f, fillPaint)
+            fillPaint.color = 0xFF282E34.toInt()
+            rect.set(-2.4f, -1.3f, 2.4f, 1.3f)
+            canvas.drawRoundRect(rect, 0.6f, 0.6f, fillPaint)
+            fillPaint.color = Palette.BRASS_HI
+            canvas.drawRect(1.0f, -1.0f, 2.3f, 1.0f, fillPaint)
+            canvas.restore()
+        }
+
         drawArticulatedArm(
             c = canvas,
             sprites = sprites,
@@ -465,10 +574,13 @@ internal object Stage1OperatorRenderer {
             isDead -> -deathT * 24f
             collectT > 0.05f -> collectArc * 8f
             hurtT > 0.05f -> -hurtImpulse * 12f
-            shootT > 0.05f -> -shootKick * 2.2f
-            else -> idleSway * 2.5f * (1f - moveBlend) + walkCycle * 1.8f * moveBlend - turnLagDeg * 0.35f
+            else -> (idleSway * 2.5f * (1f - moveBlend) + walkCycle * 1.8f * moveBlend - turnLagDeg * 0.35f - shootKick * 3.2f - reloadBlend * 8.5f)
         }
-        val headShiftX = if (isDead) -deathT * 2.0f else 1.2f - hurtImpulse * 1.6f + shootKick * 0.6f + idleBreath * 0.3f * (1f - moveBlend)
+        val headShiftX = if (isDead) {
+            -deathT * 2.0f
+        } else {
+            1.2f - hurtImpulse * 1.6f - shootKick * 0.8f + reloadBlend * 0.75f + idleBreath * 0.3f * (1f - moveBlend)
+        }
         canvas.save()
         canvas.translate(headShiftX, 0f)
         canvas.rotate(headTiltDeg)
@@ -498,51 +610,91 @@ internal object Stage1OperatorRenderer {
         if (muzzleFlashActive && tier >= 3) {
             val bounceGrad = if (p.overchargeTimer > 0f) muzzleBounceCyanGrad else muzzleBounceAmberGrad
             shaderMatrix.reset()
-            shaderMatrix.setScale(17f, 17f)
+            shaderMatrix.setScale(12.5f, 12.5f)
             shaderMatrix.postTranslate(12f, weaponMountY)
             bounceGrad.setLocalMatrix(shaderMatrix)
             fillPaint.shader = bounceGrad
-            canvas.drawCircle(12f, weaponMountY, 17f, fillPaint)
+            fillPaint.alpha = (flashRatio * 130f).toInt().coerceIn(0, 150)
+            canvas.drawCircle(12f, weaponMountY, 12.5f, fillPaint)
+            fillPaint.alpha = 255
             fillPaint.shader = null
         }
 
         // Hit-flash white overlay clipped to torso contour
         if (hitMix > 0.04f) {
-            fillPaint.color = Color.argb((hitMix * 125).toInt().coerceIn(0, 125), 255, 240, 225)
+            fillPaint.color = Color.argb((hitMix * 90).toInt().coerceIn(0, 90), 255, 240, 225)
             rect.set(-10.5f, -18.5f, 10.8f, 18.5f)
             canvas.drawRoundRect(rect, 10.5f, 10.5f, fillPaint)
         }
 
-        // Layer 8i: Tapered tactical muzzle flash & fading smoke puff
+        // Layer 8i: Stylized multi-jet tactical muzzle flash & fading barrel wisp (aligned with weapon barrel)
         if (!isDead) {
-            val muzzleX = gunRecoilX + operatorWeaponMuzzleOffset(p.weapon)
-            if (p.muzzleFlashTimer > 0f) {
+            val muzzleLocalX = operatorWeaponMuzzleOffset(p.weapon)
+            if (flashRatio > 0f) {
                 val flashCol = if (p.overchargeTimer > 0f) overchargeCyanArgb else laserColorArgb
-                val flashSize = when (p.weapon) {
-                    WeaponType.REMINGTON_870, WeaponType.SPAS_12, WeaponType.BARRETT_M82, WeaponType.RPG7 -> 20f
-                    else -> 15f
+                val baseFlashSize = when (p.weapon) {
+                    WeaponType.REMINGTON_870, WeaponType.SPAS_12, WeaponType.BARRETT_M82, WeaponType.RPG7 -> 18.5f
+                    WeaponType.MINIGUN, WeaponType.M249 -> 15.5f
+                    else -> 13.5f
                 }
+                val flashSize = baseFlashSize * (0.60f + 0.40f * flashRatio)
+                val sideWing = flashSize * 0.50f
+
+                canvas.save()
+                canvas.translate(weaponPivotX, weaponPivotY)
+                canvas.rotate(weaponRotDeg)
+                canvas.scale(weaponScale, weaponScale)
+
+                // Outer stylized compensator flash star (forward crown + two angled side brake ports)
                 tmpPath.reset()
-                tmpPath.moveTo(muzzleX - 1f, weaponMountY)
-                tmpPath.lineTo(muzzleX + flashSize * 0.45f, weaponMountY - flashSize * 0.28f)
-                tmpPath.lineTo(muzzleX + flashSize * 0.35f, weaponMountY - flashSize * 0.10f)
-                tmpPath.lineTo(muzzleX + flashSize, weaponMountY)
-                tmpPath.lineTo(muzzleX + flashSize * 0.35f, weaponMountY + flashSize * 0.10f)
-                tmpPath.lineTo(muzzleX + flashSize * 0.45f, weaponMountY + flashSize * 0.28f)
+                tmpPath.moveTo(muzzleLocalX - 1.2f, 0f)
+                tmpPath.lineTo(muzzleLocalX + sideWing * 0.36f, -sideWing)
+                tmpPath.lineTo(muzzleLocalX + flashSize * 0.36f, -flashSize * 0.16f)
+                tmpPath.lineTo(muzzleLocalX + flashSize, 0f)
+                tmpPath.lineTo(muzzleLocalX + flashSize * 0.36f, flashSize * 0.16f)
+                tmpPath.lineTo(muzzleLocalX + sideWing * 0.36f, sideWing)
                 tmpPath.close()
                 fillPaint.color = flashCol
+                fillPaint.alpha = (flashRatio * 195f).toInt().coerceIn(55, 210)
                 canvas.drawPath(tmpPath, fillPaint)
+
+                // Hot inner flash core aligned with bore
+                tmpPath.reset()
+                tmpPath.moveTo(muzzleLocalX + 0.5f, 0f)
+                tmpPath.lineTo(muzzleLocalX + flashSize * 0.32f, -flashSize * 0.11f)
+                tmpPath.lineTo(muzzleLocalX + flashSize * 0.66f, 0f)
+                tmpPath.lineTo(muzzleLocalX + flashSize * 0.32f, flashSize * 0.11f)
+                tmpPath.close()
                 fillPaint.color = Color.WHITE
-                canvas.drawCircle(muzzleX + 1.8f, weaponMountY, 2.5f, fillPaint)
-            } else if (shootT > 0.06f) {
-                val puffAlpha = (shootT * 0.28f * 255).toInt().coerceIn(0, 72)
-                val drift = (1f - shootT) * 13f
+                fillPaint.alpha = (flashRatio * 215f).toInt().coerceIn(85, 225)
+                canvas.drawPath(tmpPath, fillPaint)
+                canvas.drawCircle(muzzleLocalX + 1.8f, 0f, 2.2f * (0.65f + 0.35f * flashRatio), fillPaint)
+                fillPaint.alpha = 255
+                canvas.restore()
+            } else if (rawShootT > 0.08f && reloadBlend < 0.25f) {
+                val puffAlpha = (rawShootT * 0.30f * 255).toInt().coerceIn(0, 76)
+                val drift = (1f - rawShootT) * 13.5f
                 fillPaint.color = (puffAlpha shl 24) or 0x00D8D0C4
-                canvas.drawCircle(muzzleX + 2.5f + drift, weaponMountY - drift * 0.2f, 2.8f + drift * 0.28f, fillPaint)
+                canvas.drawCircle(weaponPivotX + muzzleLocalX + 2.5f + drift, weaponPivotY - drift * 0.18f, 2.6f + drift * 0.26f, fillPaint)
             }
         }
 
         canvas.restore()
+    }
+
+    private fun reloadPoseBlendCurve(progress: Float): Float {
+        val p = progress.coerceIn(0f, 1f)
+        return when {
+            p < 0.14f -> {
+                val t = p / 0.14f
+                t * t * (3f - 2f * t)
+            }
+            p > 0.86f -> {
+                val t = (1f - p) / 0.14f
+                t * t * (3f - 2f * t)
+            }
+            else -> 1f
+        }
     }
 
     private fun drawLowerBodyLayer(

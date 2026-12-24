@@ -57,7 +57,7 @@ internal object Stage1EnemyRenderer {
 
     // Cached effects & color filters (4 deterministic cosmetic variants + hit flash)
     private val dashAuraEffect = DashPathEffect(floatArrayOf(14f, 11f), 0f)
-    private val hitFlashFilter = PorterDuffColorFilter(0xD8FFFFFF.toInt(), PorterDuff.Mode.SRC_ATOP)
+    private val hitFlashFilter = PorterDuffColorFilter(0x52FFF5EB, PorterDuff.Mode.SRC_ATOP)
     private val variantFilters = arrayOf<PorterDuffColorFilter?>(
         null,                                                               // 0: crisp base raider
         PorterDuffColorFilter(0x28D6B88A, PorterDuff.Mode.SRC_ATOP),        // 1: warm desert sand dust
@@ -126,13 +126,83 @@ internal object Stage1EnemyRenderer {
         Shader.TileMode.CLAMP
     )
 
+    private val muzzleCrimsonGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0xD8FF3864.toInt(), 0x72E11D48, 0x00000000),
+        floatArrayOf(0f, 0.50f, 1f),
+        Shader.TileMode.CLAMP
+    )
+
     // Pre-allocated IK result coordinates
     private var ikElbowX = 0f
     private var ikElbowY = 0f
 
+    // Bounded 64-slot cosmetic firing recoil & recovery ring (zero per-frame heap allocations)
+    private const val RECOIL_SLOTS = 64
+    private const val ENEMY_RECOIL_DURATION = 0.22f
+    private const val TANK_RECOIL_DURATION = 0.28f
+    private val recoilIds = IntArray(RECOIL_SLOTS) { -1 }
+    private val recoilStartTime = FloatArray(RECOIL_SLOTS) { -1f }
+    private val recoilLastFlash = FloatArray(RECOIL_SLOTS)
+    private val recoilLastSeen = FloatArray(RECOIL_SLOTS)
+
     fun clearCache() {
         Stage1EnemySpriteCache.clearCache()
         Stage1DesertTankSpriteCache.clearCache()
+        resetVisualMotion()
+    }
+
+    /** Reset bounded enemy firing recoil history (used by deterministic screenshot tests). */
+    fun resetVisualMotion() {
+        for (i in 0 until RECOIL_SLOTS) {
+            recoilIds[i] = -1
+            recoilStartTime[i] = -1f
+            recoilLastFlash[i] = 0f
+            recoilLastSeen[i] = -1f
+        }
+    }
+
+    private fun sampleEnemyRecoilAndFlash(
+        e: EnemyEntity,
+        worldTime: Float,
+        flashMax: Float,
+        recoilDuration: Float
+    ): Pair<Float, Float> {
+        val flashRatio = if (e.muzzleFlashTimer > 0f) {
+            (e.muzzleFlashTimer / flashMax).coerceIn(0.18f, 1f)
+        } else 0f
+
+        var slot = (e.id and (RECOIL_SLOTS - 1))
+        var chosen = slot
+        for (probe in 0 until 4) {
+            val idx = (slot + probe) and (RECOIL_SLOTS - 1)
+            if (recoilIds[idx] == e.id || recoilIds[idx] == -1 || worldTime - recoilLastSeen[idx] > 1.5f) {
+                chosen = idx
+                break
+            }
+        }
+        slot = chosen
+        if (recoilIds[slot] != e.id || worldTime < recoilLastSeen[slot] || worldTime - recoilLastSeen[slot] > 0.5f) {
+            recoilIds[slot] = e.id
+            recoilStartTime[slot] = if (e.muzzleFlashTimer > 0f) worldTime else -1f
+            recoilLastFlash[slot] = e.muzzleFlashTimer
+        } else if (e.muzzleFlashTimer > 0f && e.muzzleFlashTimer > recoilLastFlash[slot] + 0.012f) {
+            recoilStartTime[slot] = worldTime
+        }
+        recoilLastFlash[slot] = e.muzzleFlashTimer
+        recoilLastSeen[slot] = worldTime
+
+        val startT = recoilStartTime[slot]
+        val decayRecoil = if (startT >= 0f) {
+            val age = (worldTime - startT).coerceAtLeast(0f)
+            if (age < recoilDuration) {
+                val u = 1f - age / recoilDuration
+                u * u
+            } else 0f
+        } else 0f
+
+        val recoilStrength = kotlin.math.max(flashRatio, decayRecoil).coerceIn(0f, 1f)
+        return recoilStrength to flashRatio
     }
 
     /** Deterministic 0..3 cosmetic variant derived from stable enemy ID. */
@@ -187,13 +257,17 @@ internal object Stage1EnemyRenderer {
         val model = bundle.models[e.kind] ?: bundle.models.getValue(EnemyKind.RIFLEMAN)
         val speed = hypot(e.vx, e.vy)
         val moveBlend = (speed / 72f).coerceIn(0f, 1f)
-        val isHit = e.hitFlash > 0.1f
+        val isHit = e.hitFlash > 0.22f
 
         // Per-archetype idle & stride motion profiles
         val idleBreath = sin(worldTime * 2.15f + e.id * 1.37f)
         val strideSin = sin(e.walkPhase)
         val strideCos = cos(e.walkPhase)
         val walkBob = abs(strideSin) * moveBlend
+
+        // Normalized cosmetic flash + smooth 220ms body recoil & recovery
+        val flashMax = if (e.kind == EnemyKind.MORTAR) 0.10f else 0.08f
+        val (recoilImpulse, flashRatio) = sampleEnemyRecoilAndFlash(e, worldTime, flashMax, ENEMY_RECOIL_DURATION)
         val isMortarBracing = e.kind == EnemyKind.MORTAR && e.fireTimer in 0f..0.82f
         val isMortarFiring = e.kind == EnemyKind.MORTAR && (e.fireTimer >= 3.05f || e.muzzleFlashTimer > 0f)
         val strideAmp = when {
@@ -237,12 +311,12 @@ internal object Stage1EnemyRenderer {
             alpha = 0xE6
         )
 
-        // Subtle ground bounce glow on ULTRA when firing
-        if (tier >= 3 && e.muzzleFlashTimer > 0f && e.kind != EnemyKind.SNIPER) {
-            val f = (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f)
-            val gx = e.x + cos(e.aimAngle) * 26f * scale
-            val gy = e.y + sin(e.aimAngle) * 26f * scale
-            drawRadialGrad(canvas, bounceAmberGrad, gx, gy, 34f * scale, (f * 255).toInt())
+        // Subtle ground bounce glow on HIGH/ULTRA when firing
+        if (tier >= 2 && flashRatio > 0f && e.kind != EnemyKind.SNIPER) {
+            val gx = e.x + cos(e.aimAngle) * 24f * scale
+            val gy = e.y + sin(e.aimAngle) * 24f * scale
+            val bounceAlpha = (flashRatio * (if (tier >= 3) 96f else 62f)).toInt()
+            drawRadialGrad(canvas, bounceAmberGrad, gx, gy, 22f * scale, bounceAlpha)
         }
 
         // 4. Lower body (decoupled along e.bodyAngle — continuous legs + cached boots)
@@ -265,7 +339,7 @@ internal object Stage1EnemyRenderer {
         drawLayerFiltered(canvas, bundle.boot, rightX + 1.0f, stanceHalfW, 1.0f + rightLift * 0.05f, 0f, activeFilter)
         canvas.restore()
 
-        // 5. Upper body (oriented along e.aimAngle)
+        // 5. Upper body (oriented along e.aimAngle, with smooth recoil reaction & recovery)
         val aimDeg = e.aimAngle * RAD_TO_DEG
         val breathScale = 1f + idleBreath * 0.018f + walkBob * 0.025f
         val leanFwd = when {
@@ -282,16 +356,18 @@ internal object Stage1EnemyRenderer {
             EnemyKind.HEAVY -> sin(e.walkPhase) * 2.2f * moveBlend
             EnemyKind.MORTAR -> if (isMortarBracing) -6.5f else sin(e.walkPhase) * 2.6f * moveBlend
             else -> sin(e.walkPhase) * 3.0f * moveBlend
+        } - recoilImpulse * 2.8f
+
+        val recoilWeight = when (e.kind) {
+            EnemyKind.HEAVY, EnemyKind.ROCKETEER, EnemyKind.SNIPER -> 3.1f
+            EnemyKind.PYRO, EnemyKind.SHIELD_CAPTAIN -> 2.2f
+            else -> 2.6f
         }
-        val recoilKick = if (e.muzzleFlashTimer > 0f) {
-            (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f) * 3.4f
-        } else if (isMortarFiring) {
-            2.4f
-        } else 0f
+        val recoilKick = recoilImpulse * recoilWeight + (if (isMortarFiring && recoilImpulse < 0.1f) 1.8f else 0f)
 
         canvas.save()
         canvas.rotate(aimDeg + bodyTwistDeg)
-        canvas.translate(leanFwd - recoilKick * 0.35f, 0f)
+        canvas.translate(leanFwd - recoilKick * 0.42f, 0f)
 
         // 5a. Secondary-motion back gear (scarf / ghillie cape / fuel tanks / mortar tube / ammo pack)
         model.backGear?.let { gear ->
@@ -300,12 +376,12 @@ internal object Stage1EnemyRenderer {
                 EnemyKind.SNIPER -> sin(worldTime * 5.2f + e.id * 1.1f) * (3.2f + 4.8f * moveBlend)
                 EnemyKind.MORTAR -> if (isMortarBracing) 4.0f else sin(e.walkPhase) * 2.2f * moveBlend
                 else -> sin(e.walkPhase) * 2.4f * moveBlend
-            }
+            } - recoilImpulse * 2.4f
             val swayY = if (e.kind == EnemyKind.SNIPER || e.kind == EnemyKind.FLANKER) 0f else sin(e.walkPhase) * 0.9f * moveBlend
-            val gearShiftX = if (isMortarFiring) -1.8f else if (isMortarBracing) 0.8f else 0f
+            val gearShiftX = (if (isMortarFiring) -1.8f else if (isMortarBracing) 0.8f else 0f) - recoilImpulse * 0.9f
             drawLayerFiltered(canvas, gear, -0.5f + gearShiftX, swayY, breathScale, flutter, activeFilter)
 
-            // Subtle cosmetic shell-loading glint & launch smoke ring over Mortar tube bore (-14.2, -3.2)
+            // Subtle cosmetic shell-loading glint & stylized launch flash + smoke over Mortar tube bore (-14.2, -3.2)
             if (isMortarBracing && !isHit) {
                 val pulse = 0.55f + 0.45f * sin(worldTime * 14f + e.id)
                 fillPaint.color = Colors.VISOR_AMBER
@@ -314,8 +390,12 @@ internal object Stage1EnemyRenderer {
                 fillPaint.alpha = 255
             } else if (isMortarFiring && !isHit) {
                 val tFire = ((e.fireTimer - 3.05f) / 0.55f).coerceIn(0f, 1f)
-                val puffFade = if (e.muzzleFlashTimer > 0f) 1f else tFire.coerceAtLeast(0.45f)
-                drawRadialGrad(canvas, muzzleOrangeGrad, -14.2f + gearShiftX, -3.2f + swayY, 15.5f * puffFade, (puffFade * 220f).toInt())
+                val puffFade = kotlin.math.max(flashRatio, tFire).coerceIn(0f, 1f)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, -14.2f + gearShiftX, -3.2f + swayY, 15.5f, flashRatio, muzzleOrangeGrad, tier, rotDeg = -145f)
+                } else {
+                    drawRadialGrad(canvas, muzzleOrangeGrad, -14.2f + gearShiftX, -3.2f + swayY, 14.0f * puffFade, (puffFade * 195f).toInt())
+                }
                 drawRadialGrad(canvas, mortarSmokeGrad, -18.5f + gearShiftX, -5.8f + swayY, 10.5f + (1f - puffFade) * 6.0f, (puffFade * 215f).toInt())
                 drawRadialGrad(canvas, mortarSmokeGrad, -12.0f + gearShiftX, -1.6f + swayY, 8.2f + (1f - puffFade) * 4.5f, (puffFade * 185f).toInt())
             }
@@ -330,15 +410,15 @@ internal object Stage1EnemyRenderer {
         }
 
         // 5c. Articulated arms, gloves & distinct archetype weapon
-        drawArchetypeArmsAndWeapon(canvas, e, worldTime, recoilKick, bundle.glove, activeFilter, isHit, tier)
+        drawArchetypeArmsAndWeapon(canvas, e, worldTime, recoilKick, flashRatio, bundle.glove, activeFilter, isHit, tier)
 
         // 5d. Helmet / head dome with emissive hostile visor facing +X (proportioned to 0.84x for crisp athletic shoulders)
         val headBob = idleBreath * 0.45f
         val headSwayDeg = when (e.kind) {
             EnemyKind.BOMBER -> sin(worldTime * 15f + e.id) * 4.5f
             else -> sin(worldTime * 1.6f + e.id) * 2.0f * (1f - moveBlend * 0.5f)
-        }
-        drawLayerFiltered(canvas, model.head, headBob - recoilKick * 0.25f, 0f, 0.84f, headSwayDeg, activeFilter)
+        } - recoilImpulse * 3.2f
+        drawLayerFiltered(canvas, model.head, headBob - recoilKick * 0.28f, 0f, 0.84f, headSwayDeg, activeFilter)
 
         canvas.restore() // aim
         canvas.restore() // translate/scale
@@ -394,8 +474,8 @@ internal object Stage1EnemyRenderer {
             }
             EnemyKind.BOMBER -> {
                 val blink = 0.5f + 0.5f * sin(worldTime * 16f + e.id)
-                val auraR = (if (tier >= 1) 42f else 34f) * (0.9f + 0.14f * blink)
-                drawRadialGrad(canvas, bomberGlowGrad, e.x, e.y, auraR, ((0.55f + 0.45f * blink) * 255).toInt())
+                val auraR = (if (tier >= 1) 34f else 28f) * (0.92f + 0.08f * blink)
+                drawRadialGrad(canvas, bomberGlowGrad, e.x, e.y, auraR, ((0.36f + 0.26f * blink) * 255).toInt())
             }
             else -> Unit
         }
@@ -410,8 +490,9 @@ internal object Stage1EnemyRenderer {
         variant: Int,
         bundle: Stage1EnemySpriteCache.Bundle
     ) {
+        val (droneRecoil, droneFlash) = sampleEnemyRecoilAndFlash(e, worldTime, 0.08f, ENEMY_RECOIL_DURATION)
         val hoverY = sin(worldTime * 6.0f + e.id) * 4.0f
-        val isHit = e.hitFlash > 0.1f
+        val isHit = e.hitFlash > 0.22f
         val filter = if (isHit) hitFlashFilter else variantFilters[variant]
 
         // Soft offset drop shadow floating beneath drone
@@ -450,11 +531,12 @@ internal object Stage1EnemyRenderer {
         canvas.translate(cx, cy)
         canvas.scale(scale, scale)
 
-        // Rotated quad-rotor chassis
+        // Rotated quad-rotor chassis with subtle firing pulse recoil
         val chassisDeg = (e.aimAngle * RAD_TO_DEG)
         canvas.save()
         canvas.rotate(chassisDeg)
-        drawLayerFiltered(canvas, bundle.droneChassis, 0f, 0f, 1.0f, 0f, filter)
+        canvas.translate(-droneRecoil * 2.1f, 0f)
+        drawLayerFiltered(canvas, bundle.droneChassis, 0f, 0f, 1.0f + droneRecoil * 0.04f, 0f, filter)
 
         // 4 spinning translucent rotor blur discs + counter-rotating blades
         val bladeBaseDeg = (worldTime * 720f + e.id * 45f) % 360f
@@ -486,13 +568,24 @@ internal object Stage1EnemyRenderer {
             }
         }
 
+        // Stylized hostile plasma discharge cross-flash when drone fires
+        if (droneFlash > 0f) {
+            for (k in 0..3) {
+                val shotDeg = k * 90f
+                canvas.save()
+                canvas.rotate(shotDeg)
+                drawMuzzleBurst(canvas, 17f, 0f, 8.0f, droneFlash, muzzleCrimsonGrad, tier, coreColor = 0xFFFFE4E6.toInt())
+                canvas.restore()
+            }
+        }
+
         // Glowing central hostile optical lens
         fillPaint.color = Colors.OUTLINE
         canvas.drawCircle(2.5f, 0f, 5.2f, fillPaint)
         fillPaint.color = Colors.VISOR_RED
-        canvas.drawCircle(3.2f, 0f, 3.1f, fillPaint)
+        canvas.drawCircle(3.2f, 0f, 3.1f + droneFlash * 0.9f, fillPaint)
         fillPaint.color = 0xEEFFFFFF.toInt()
-        canvas.drawCircle(4.0f, -0.8f, 1.0f, fillPaint)
+        canvas.drawCircle(4.0f, -0.8f, 1.0f + droneFlash * 0.4f, fillPaint)
         canvas.restore()
 
         canvas.restore()
@@ -509,7 +602,7 @@ internal object Stage1EnemyRenderer {
         isHit: Boolean
     ) {
         val pantColor = if (isHit) {
-            0xFFFFFFFF.toInt()
+            0xFF6B655E.toInt()
         } else when (variant) {
             1 -> 0xFF42382E.toInt()
             2 -> 0xFF262629.toInt()
@@ -544,26 +637,26 @@ internal object Stage1EnemyRenderer {
         e: EnemyEntity,
         worldTime: Float,
         recoil: Float,
+        flashRatio: Float,
         glove: SpriteLayer,
         filter: PorterDuffColorFilter?,
         isHit: Boolean,
         tier: Int
     ) {
-        val sleeveColor = if (isHit) 0xFFFFFFFF.toInt() else sleeveColorFor(e.kind)
+        val sleeveColor = if (isHit) 0xFF8C857D.toInt() else sleeveColorFor(e.kind)
         when (e.kind) {
             EnemyKind.FLANKER -> {
                 // Dual agile desert SMGs held naturally forward
                 val alt = sin(e.walkPhase) * 1.3f
-                drawArmIK(canvas, 1.5f, -12.6f, 13.8f - recoil * 0.5f + alt, -9.2f, 7.6f, 7.8f, -1f, sleeveColor)
-                drawArmIK(canvas, 1.5f, 12.6f, 13.8f - recoil * 0.5f - alt, 9.2f, 7.6f, 7.8f, 1f, sleeveColor)
-                drawCompactSmg(canvas, 9.5f - recoil * 0.5f + alt, -9.2f)
-                drawCompactSmg(canvas, 9.5f - recoil * 0.5f - alt, 9.2f)
-                drawLayerFiltered(canvas, glove, 13.8f - recoil * 0.5f + alt, -9.2f, 0.78f, 0f, filter)
-                drawLayerFiltered(canvas, glove, 13.8f - recoil * 0.5f - alt, 9.2f, 0.78f, 0f, filter)
-                if (e.muzzleFlashTimer > 0f) {
-                    val f = (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f)
-                    drawMuzzleBurst(canvas, 26.2f, -9.2f, 12f, f, muzzleAmberGrad, tier)
-                    drawMuzzleBurst(canvas, 26.2f, 9.2f, 12f, f, muzzleAmberGrad, tier)
+                drawArmIK(canvas, 1.5f, -12.6f, 13.8f - recoil * 0.55f + alt, -9.2f, 7.6f, 7.8f, -1f, sleeveColor)
+                drawArmIK(canvas, 1.5f, 12.6f, 13.8f - recoil * 0.55f - alt, 9.2f, 7.6f, 7.8f, 1f, sleeveColor)
+                drawCompactSmg(canvas, 9.5f - recoil * 0.55f + alt, -9.2f)
+                drawCompactSmg(canvas, 9.5f - recoil * 0.55f - alt, 9.2f)
+                drawLayerFiltered(canvas, glove, 13.8f - recoil * 0.55f + alt, -9.2f, 0.78f, 0f, filter)
+                drawLayerFiltered(canvas, glove, 13.8f - recoil * 0.55f - alt, 9.2f, 0.78f, 0f, filter)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 25.5f - recoil * 0.55f + alt, -9.2f, 12.5f, flashRatio, muzzleAmberGrad, tier)
+                    drawMuzzleBurst(canvas, 25.5f - recoil * 0.55f - alt, 9.2f, 12.5f, flashRatio, muzzleAmberGrad, tier)
                 }
             }
             EnemyKind.HEAVY -> {
@@ -573,8 +666,8 @@ internal object Stage1EnemyRenderer {
                 drawHeavyAutocannon(canvas, -recoil)
                 drawLayerFiltered(canvas, glove, 15.2f - recoil, 4.2f, 0.88f, 0f, filter)
                 drawLayerFiltered(canvas, glove, 9.2f - recoil, 9.6f, 0.88f, 0f, filter)
-                if (e.muzzleFlashTimer > 0f) {
-                    drawMuzzleBurst(canvas, 34f - recoil, 7.2f, 18f, (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f), muzzleAmberGrad, tier)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 34f - recoil, 7.2f, 18.5f, flashRatio, muzzleAmberGrad, tier)
                 }
             }
             EnemyKind.SNIPER -> {
@@ -584,17 +677,17 @@ internal object Stage1EnemyRenderer {
                 drawSniperRailRifle(canvas, -recoil, e.chargeTimer > 0f)
                 drawLayerFiltered(canvas, glove, 19.2f - recoil, 3.6f, 0.80f, 0f, filter)
                 drawLayerFiltered(canvas, glove, 8.8f - recoil, 7.2f, 0.80f, 0f, filter)
-                if (e.muzzleFlashTimer > 0f) {
-                    drawMuzzleBurst(canvas, 40f - recoil, 5.2f, 16f, (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f), muzzleOrangeGrad, tier)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 40f - recoil, 5.2f, 17f, flashRatio, muzzleCrimsonGrad, tier, coreColor = 0xFFFFE4E6.toInt())
                 }
             }
             EnemyKind.PYRO -> {
-                // Wide pressurized flamethrower nozzle + flickering pilot flame
-                drawArmIK(canvas, 2.0f, -13.6f, 16.0f - recoil * 0.5f, 4.6f, 10.6f, 11.0f, 1f, sleeveColor)
-                drawArmIK(canvas, 1.0f, 13.6f, 9.2f - recoil * 0.5f, 8.8f, 7.2f, 7.2f, 1f, sleeveColor)
-                drawFlamethrower(canvas, worldTime, -recoil * 0.5f)
-                drawLayerFiltered(canvas, glove, 16.0f - recoil * 0.5f, 4.6f, 0.86f, 0f, filter)
-                drawLayerFiltered(canvas, glove, 9.2f - recoil * 0.5f, 8.8f, 0.86f, 0f, filter)
+                // Wide pressurized flamethrower nozzle + flickering pilot flame + fire jet surge
+                drawArmIK(canvas, 2.0f, -13.6f, 16.0f - recoil * 0.55f, 4.6f, 10.6f, 11.0f, 1f, sleeveColor)
+                drawArmIK(canvas, 1.0f, 13.6f, 9.2f - recoil * 0.55f, 8.8f, 7.2f, 7.2f, 1f, sleeveColor)
+                drawFlamethrower(canvas, worldTime, -recoil * 0.55f, flashRatio)
+                drawLayerFiltered(canvas, glove, 16.0f - recoil * 0.55f, 4.6f, 0.86f, 0f, filter)
+                drawLayerFiltered(canvas, glove, 9.2f - recoil * 0.55f, 8.8f, 0.86f, 0f, filter)
             }
             EnemyKind.BOMBER -> {
                 // Pumping arms cradling a blinking ticking satchel charge
@@ -606,13 +699,17 @@ internal object Stage1EnemyRenderer {
                 drawLayerFiltered(canvas, glove, 11.0f, 5.0f, 0.80f, 0f, filter)
             }
             EnemyKind.SHIELD_CAPTAIN -> {
-                // Curved front translucent plasma riot shield (arm tucked inside rim) + shock baton
-                drawArmIK(canvas, 2.0f, -14.2f, 15.2f, -6.2f, 7.8f, 7.6f, -1f, sleeveColor)
-                drawArmIK(canvas, 1.5f, 14.2f, 13.2f, 10.6f, 7.6f, 7.6f, 1f, sleeveColor)
+                // Curved front translucent plasma riot shield (arm tucked inside rim) + shock baton + pulse flash
+                val pulseShift = recoil * 0.55f
+                drawArmIK(canvas, 2.0f, -14.2f, 15.2f + pulseShift, -6.2f, 7.8f, 7.6f, -1f, sleeveColor)
+                drawArmIK(canvas, 1.5f, 14.2f, 13.2f - recoil * 0.4f, 10.6f, 7.6f, 7.6f, 1f, sleeveColor)
                 drawShockBaton(canvas, worldTime)
-                drawLayerFiltered(canvas, glove, 15.2f, -6.2f, 0.86f, 0f, filter)
-                drawLayerFiltered(canvas, glove, 13.2f, 10.6f, 0.86f, 0f, filter)
+                drawLayerFiltered(canvas, glove, 15.2f + pulseShift, -6.2f, 0.86f, 0f, filter)
+                drawLayerFiltered(canvas, glove, 13.2f - recoil * 0.4f, 10.6f, 0.86f, 0f, filter)
                 drawEnergyRiotShield(canvas, worldTime, tier)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 24.5f + pulseShift, 0f, 15f, flashRatio, muzzleCrimsonGrad, tier, coreColor = 0xFFFFE4E6.toInt())
+                }
             }
             EnemyKind.ROCKETEER -> {
                 // Oversized shoulder-mounted rocket launcher on right shoulder
@@ -621,10 +718,9 @@ internal object Stage1EnemyRenderer {
                 drawRocketLauncher(canvas, -recoil)
                 drawLayerFiltered(canvas, glove, 14.8f - recoil, 5.0f, 0.84f, 0f, filter)
                 drawLayerFiltered(canvas, glove, 8.8f - recoil, 9.6f, 0.84f, 0f, filter)
-                if (e.muzzleFlashTimer > 0f) {
-                    val f = (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f)
-                    drawMuzzleBurst(canvas, 32f - recoil, 8.6f, 19f, f, muzzleOrangeGrad, tier)
-                    drawMuzzleBurst(canvas, -16f - recoil, 8.6f, 13f, f * 0.7f, muzzleAmberGrad, tier) // backblast!
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 32f - recoil, 8.6f, 19.5f, flashRatio, muzzleOrangeGrad, tier)
+                    drawMuzzleBurst(canvas, -16f - recoil, 8.6f, 13.5f, flashRatio * 0.72f, muzzleAmberGrad, tier, rotDeg = 180f) // backblast!
                 }
             }
             EnemyKind.MORTAR -> {
@@ -632,12 +728,12 @@ internal object Stage1EnemyRenderer {
                 val isFiring = e.fireTimer >= 3.05f || e.muzzleFlashTimer > 0f
                 if (isBracing || isFiring) {
                     // Left hand braces forward carbine while right hand reaches back to drop shell in mortar tube
-                    drawArmIK(canvas, 1.5f, -13.6f, 12.6f, 3.2f, 9.8f, 10.0f, 1f, sleeveColor)
-                    val handBackX = if (isFiring) -9.5f else -7.2f
+                    drawArmIK(canvas, 1.5f, -13.6f, 12.6f - recoil * 0.25f, 3.2f, 9.8f, 10.0f, 1f, sleeveColor)
+                    val handBackX = (if (isFiring) -9.5f else -7.2f) - recoil * 0.35f
                     val handBackY = if (isFiring) 1.5f else -3.5f
                     drawArmIK(canvas, -1.0f, 13.6f, handBackX, handBackY, 10.8f, 10.6f, 1f, sleeveColor)
-                    drawDesertRifle(canvas, 21f, -1.5f, isMortarCarbine = true)
-                    drawLayerFiltered(canvas, glove, 12.6f, 3.2f, 0.84f, 0f, filter)
+                    drawDesertRifle(canvas, 21f, -1.5f - recoil * 0.25f, isMortarCarbine = true)
+                    drawLayerFiltered(canvas, glove, 12.6f - recoil * 0.25f, 3.2f, 0.84f, 0f, filter)
                     drawLayerFiltered(canvas, glove, handBackX, handBackY, 0.84f, 0f, filter)
                     if (isBracing && !isHit) {
                         // Small brass mortar shell visible in loading hand
@@ -661,8 +757,8 @@ internal object Stage1EnemyRenderer {
                 drawDesertRifle(canvas, 26f, -recoil, isMortarCarbine = false)
                 drawLayerFiltered(canvas, glove, 16.0f - recoil, 3.8f, 0.82f, 0f, filter)
                 drawLayerFiltered(canvas, glove, 8.4f - recoil, 6.8f, 0.82f, 0f, filter)
-                if (e.muzzleFlashTimer > 0f) {
-                    drawMuzzleBurst(canvas, 30f - recoil, 5.2f, 14f, (e.muzzleFlashTimer / 0.14f).coerceIn(0f, 1f), muzzleAmberGrad, tier)
+                if (flashRatio > 0f) {
+                    drawMuzzleBurst(canvas, 30f - recoil, 5.4f, 14.5f, flashRatio, muzzleAmberGrad, tier)
                 }
             }
         }
@@ -749,7 +845,7 @@ internal object Stage1EnemyRenderer {
         canvas.drawRoundRect(rect, 1.2f, 1.2f, strokePaint)
     }
 
-    private fun drawFlamethrower(canvas: Canvas, worldTime: Float, rx: Float) {
+    private fun drawFlamethrower(canvas: Canvas, worldTime: Float, rx: Float, flashRatio: Float) {
         val y = 7.0f
         // Fuel supply hose from rear orange tanks
         strokePaint.color = Colors.OUTLINE
@@ -769,12 +865,21 @@ internal object Stage1EnemyRenderer {
         strokePaint.strokeWidth = 1.0f
         canvas.drawRoundRect(rect, 1.6f, 1.6f, strokePaint)
 
-        // Live flickering pilot flame at tip
-        val flicker = 3.2f + sin(worldTime * 22f) * 1.4f
-        fillPaint.color = 0xFFFF7A18.toInt()
-        canvas.drawCircle(rx + 29f, y, flicker + 1.2f, fillPaint)
+        // Live flickering pilot flame + stylized directional firing flame jet
+        val surge = flashRatio * 10.5f
+        val flicker = 2.9f + sin(worldTime * 22f) * 1.1f
+        if (flashRatio > 0f) {
+            drawRadialGrad(canvas, muzzleOrangeGrad, rx + 31f + surge * 0.35f, y, 10f + surge * 0.42f, (flashRatio * 125f).toInt())
+        }
+        fillPaint.color = 0xFFFF5722.toInt()
+        fillPaint.alpha = 225
+        rect.set(rx + 26f, y - (flicker + surge * 0.22f), rx + 33f + surge, y + (flicker + surge * 0.22f))
+        canvas.drawOval(rect, fillPaint)
         fillPaint.color = 0xFFFDE047.toInt()
-        canvas.drawCircle(rx + 29.5f, y, flicker * 0.65f, fillPaint)
+        fillPaint.alpha = 245
+        rect.set(rx + 27f, y - (flicker * 0.55f + surge * 0.10f), rx + 31.5f + surge * 0.58f, y + (flicker * 0.55f + surge * 0.10f))
+        canvas.drawOval(rect, fillPaint)
+        fillPaint.alpha = 255
     }
 
     private fun drawSatchelBomb(canvas: Canvas, blink: Float) {
@@ -859,7 +964,7 @@ internal object Stage1EnemyRenderer {
         val scale = visualScaleFor(e.kind)
         val bundle = Stage1DesertTankSpriteCache.getOrBuild()
         val model = bundle.models[lvl] ?: bundle.models.getValue(1)
-        val isHit = e.hitFlash > 0.1f
+        val isHit = e.hitFlash > 0.22f
         val activeFilter = if (isHit) hitFlashFilter else variantFilters[variant]
         val accentColor = model.accentColor
 
@@ -942,29 +1047,41 @@ internal object Stage1EnemyRenderer {
         fillPaint.alpha = 255
         canvas.restore()
 
-        // Rotating composite-armor turret & recoiling rifled cannon battery
-        val recoil = if (e.muzzleFlashTimer > 0f) (e.muzzleFlashTimer / 0.16f).coerceIn(0f, 1f) * 5.8f else 0f
+        // Rotating composite-armor turret & smooth-recovering rifled cannon battery + subtle hull kick
+        val (tankRecoilRatio, tankFlashRatio) = sampleEnemyRecoilAndFlash(e, worldTime, 0.08f, TANK_RECOIL_DURATION)
+        val barrelRecoil = tankRecoilRatio * 6.4f
         canvas.save()
         canvas.translate(e.x, e.y)
         canvas.scale(scale, scale)
         canvas.rotate(turretDeg)
+        canvas.translate(-tankRecoilRatio * 1.3f, 0f)
 
         val barrelLen = 46f + (lvl - 1) * 5.5f
-        if (e.muzzleFlashTimer > 0f) {
-            val f = (e.muzzleFlashTimer / 0.16f).coerceIn(0f, 1f)
-            drawRadialGrad(canvas, muzzleAmberGrad, barrelLen + 24f - recoil, 0f, 56f + lvl * 10f, (f * 240).toInt())
+        if (tankFlashRatio > 0f) {
+            when (lvl) {
+                1 -> drawMuzzleBurst(canvas, 14f + barrelLen - barrelRecoil, 0f, 26f, tankFlashRatio, muzzleAmberGrad, tier)
+                2 -> {
+                    drawMuzzleBurst(canvas, 14f + barrelLen - barrelRecoil, -7.7f, 21f, tankFlashRatio, muzzleAmberGrad, tier)
+                    drawMuzzleBurst(canvas, 14f + barrelLen - barrelRecoil, 7.7f, 21f, tankFlashRatio, muzzleAmberGrad, tier)
+                }
+                else -> {
+                    drawMuzzleBurst(canvas, 14f + barrelLen + 5f - barrelRecoil, 0.0f, 28f, tankFlashRatio, muzzleAmberGrad, tier)
+                    drawMuzzleBurst(canvas, 14f + barrelLen - 5f - barrelRecoil, -12.4f, 19f, tankFlashRatio * 0.85f, muzzleOrangeGrad, tier)
+                    drawMuzzleBurst(canvas, 14f + barrelLen - 5f - barrelRecoil, 12.4f, 19f, tankFlashRatio * 0.85f, muzzleOrangeGrad, tier)
+                }
+            }
         }
 
         when (lvl) {
-            1 -> drawTankBarrel(canvas, 14f - recoil, -4.6f, barrelLen, 9.2f)
+            1 -> drawTankBarrel(canvas, 14f - barrelRecoil, -4.6f, barrelLen, 9.2f)
             2 -> {
-                drawTankBarrel(canvas, 14f - recoil, -11.6f, barrelLen, 7.8f)
-                drawTankBarrel(canvas, 14f - recoil, 3.8f, barrelLen, 7.8f)
+                drawTankBarrel(canvas, 14f - barrelRecoil, -11.6f, barrelLen, 7.8f)
+                drawTankBarrel(canvas, 14f - barrelRecoil, 3.8f, barrelLen, 7.8f)
             }
             else -> {
-                drawTankBarrel(canvas, 14f - recoil, -16.0f, barrelLen - 5f, 7.2f)
-                drawTankBarrel(canvas, 14f - recoil, -4.6f, barrelLen + 5f, 9.2f)
-                drawTankBarrel(canvas, 14f - recoil, 8.8f, barrelLen - 5f, 7.2f)
+                drawTankBarrel(canvas, 14f - barrelRecoil, -16.0f, barrelLen - 5f, 7.2f)
+                drawTankBarrel(canvas, 14f - barrelRecoil, -4.6f, barrelLen + 5f, 9.2f)
+                drawTankBarrel(canvas, 14f - barrelRecoil, 8.8f, barrelLen - 5f, 7.2f)
             }
         }
 
@@ -1105,14 +1222,35 @@ internal object Stage1EnemyRenderer {
         radius: Float,
         fade: Float,
         grad: RadialGradient,
-        tier: Int
+        tier: Int,
+        rotDeg: Float = 0f,
+        coreColor: Int = 0xFFFFFFFF.toInt()
     ) {
-        val r = radius * (if (tier >= 2) 1.05f else 0.85f)
-        drawRadialGrad(canvas, grad, x, y, r, (fade * 255).toInt())
-        fillPaint.color = 0xFFFFFFFF.toInt()
-        fillPaint.alpha = (fade * 230).toInt()
-        canvas.drawCircle(x, y, 2.8f, fillPaint)
+        val r = radius * (if (tier >= 2) 0.78f else 0.64f)
+        drawRadialGrad(canvas, grad, x, y, r, (fade * 120f).toInt())
+
+        val spike = radius * (0.56f + 0.28f * fade)
+        val wing = spike * 0.50f
+        canvas.save()
+        canvas.translate(x, y)
+        if (rotDeg != 0f) canvas.rotate(rotDeg)
+        tmpPath.reset()
+        tmpPath.moveTo(-1f, 0f)
+        tmpPath.lineTo(wing * 0.34f, -wing)
+        tmpPath.lineTo(spike * 0.34f, -spike * 0.16f)
+        tmpPath.lineTo(spike, 0f)
+        tmpPath.lineTo(spike * 0.34f, spike * 0.16f)
+        tmpPath.lineTo(wing * 0.34f, wing)
+        tmpPath.close()
+        fillPaint.color = if (grad === muzzleCrimsonGrad) 0xFFFF3864.toInt() else 0xFFFB923C.toInt()
+        fillPaint.alpha = (fade * 185f).toInt().coerceIn(45, 200)
+        canvas.drawPath(tmpPath, fillPaint)
+
+        fillPaint.color = coreColor
+        fillPaint.alpha = (fade * 210f).toInt().coerceIn(70, 220)
+        canvas.drawCircle(1.8f, 0f, (radius * 0.17f).coerceIn(2.0f, 5.0f), fillPaint)
         fillPaint.alpha = 255
+        canvas.restore()
     }
 
     private fun drawArmIK(

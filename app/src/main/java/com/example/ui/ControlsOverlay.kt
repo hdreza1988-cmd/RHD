@@ -621,20 +621,21 @@ private fun WeaponSwitchButton(
                 modifier = Modifier.size(15.dp)
             )
         }
+        val rPct = (reloadProgress.coerceIn(0f, 1f) * 100f).toInt().coerceIn(0, 100)
         Text(
-            text = if (isReloading) "RLD ${"%.1f".format(reloadRemainingSeconds)}s" else "$ammo/$maxAmmo",
+            text = if (isReloading) "RLD ${"%.1f".format(reloadRemainingSeconds)}s • $rPct%" else "$ammo/$maxAmmo",
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = FontWeight.Bold,
                 color = if (isReloading) TacticalAmberBright else if (lowAmmo) TacticalCrimson else TacticalBone,
-                fontSize = 12.sp
+                fontSize = if (isReloading) 10.5.sp else 12.sp
             )
         )
         Spacer(modifier = Modifier.height(3.dp))
         Box(
             modifier = Modifier
-                .width(68.dp)
-                .height(3.5.dp)
-                .clip(RoundedCornerShape(2.dp))
+                .width(74.dp)
+                .height(if (isReloading) 5.dp else 3.5.dp)
+                .clip(RoundedCornerShape(2.5.dp))
                 .background(TacticalSurface)
         ) {
             Box(

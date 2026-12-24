@@ -15,10 +15,13 @@ class GameEngine {
     companion object {
         const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f
         const val DEFAULT_STAGE1_PLAYER_VISUAL_SCALE = 1.30f
+        const val DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN = 80f
     }
 
-    val worldWidth = MapBuilder.WORLD_WIDTH
-    val worldHeight = MapBuilder.WORLD_HEIGHT
+    var worldWidth: Float = MapBuilder.WORLD_WIDTH
+        private set
+    var worldHeight: Float = MapBuilder.WORLD_HEIGHT
+        private set
 
     var difficulty: Difficulty = Difficulty.VETERAN
         private set
@@ -156,6 +159,15 @@ class GameEngine {
             field = value.coerceIn(0.85f, 1.80f)
         }
 
+    /**
+     * Configurable Stage 1-only extra off-screen spawn safety margin (in world units) added
+     * around the enemy's full rendered visual footprint outside the visible camera viewport.
+     */
+    var stage1OffscreenSafetyMargin: Float = DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN
+        set(value) {
+            field = value.coerceIn(0f, 400f)
+        }
+
     private fun resolveStage1BootSurface(x: Float, y: Float): Stage1BootSurface {
         // Check weathered concrete / asphalt road lanes & pads first (hard surface)
         for (i in concretePads.indices) {
@@ -286,8 +298,21 @@ class GameEngine {
     private var bossPendingInCurrentWave: Boolean = false
     private var stage1VanguardTankPending: Boolean = false
     private var stage1VanguardMortarPending: Boolean = false
+    private data class PendingStage1Spawn(
+        val kind: EnemyKind,
+        val waveTier: Int,
+        val hpMultiplier: Float = 1f,
+        val initialFireTimerOverride: Float? = null,
+        val marksVanguardTank: Boolean = false,
+        val marksVanguardMortar: Boolean = false
+    )
+    private val stage1PendingSpawns = mutableListOf<PendingStage1Spawn>()
+    private var stage1PendingDeadlockTimer: Float = 0f
     private var spawnTimer: Float = 0f
     private var waveBreakTimer: Float = 0f
+
+    val pendingOffscreenSpawnsCount: Int
+        get() = stage1PendingSpawns.size
 
     fun waveSpawnedCount(waveNumber: Int): Int =
         waveSpawnedCounts.getOrElse(waveNumber - 1) { 0 }
@@ -507,6 +532,8 @@ class GameEngine {
         currentStage = stage
         currentChapter = CampaignData.getChapter(stage.chapterIndex)
         isFirstClearRun = isFirstClear
+        worldWidth = MapBuilder.WORLD_WIDTH
+        worldHeight = MapBuilder.WORLD_HEIGHT
         applyEffectiveWorldScale()
 
         activeMap = MapBuilder.buildMap(stage)
@@ -651,6 +678,8 @@ class GameEngine {
         val isStage1Opening = stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1
         stage1VanguardTankPending = isStage1Opening
         stage1VanguardMortarPending = isStage1Opening
+        stage1PendingSpawns.clear()
+        stage1PendingDeadlockTimer = 0f
         enemiesToSpawnInWave = 0
         waveBreakTimer = 0f
 
@@ -996,6 +1025,11 @@ class GameEngine {
             }
         }
 
+        // Stage 1: retry any temporarily deferred off-screen spawns before pulling new wave drops
+        if (isStage1() && stage1PendingSpawns.isNotEmpty()) {
+            flushPendingStage1Spawns(maxActive = maxActiveForWave(currentWaveNumber))
+        }
+
         // Boss deploys promptly at the 6:00 mark on boss stages (5, 10, 15) within Wave 4's enemy budget
         if (bossPendingInCurrentWave && currentWaveNumber == 4 && enemiesToSpawnInWave > 0) {
             val bossKind = when (currentStage.bossLevel) {
@@ -1003,15 +1037,24 @@ class GameEngine {
                 2 -> EnemyKind.BOSS_L2
                 else -> EnemyKind.BOSS_L3
             }
-            val arenaDist = hypot(activeMap.bossArenaCenterX - player.x, activeMap.bossArenaCenterY - player.y)
-            val (bx, by) = if (arenaDist > 420f) {
-                activeMap.bossArenaCenterX to activeMap.bossArenaCenterY
+            if (isStage1()) {
+                val validPos = tryFindValidStage1OffscreenSpawn(bossKind)
+                if (validPos != null && spawnEnemyAt(bossKind, currentWaveNumber, validPos.first, validPos.second)) {
+                    waveSpawnedCounts[currentWaveNumber - 1]++
+                } else {
+                    stage1PendingSpawns += PendingStage1Spawn(kind = bossKind, waveTier = currentWaveNumber)
+                }
             } else {
-                pickRandomEntryPoint()
+                val arenaDist = hypot(activeMap.bossArenaCenterX - player.x, activeMap.bossArenaCenterY - player.y)
+                val (bx, by) = if (arenaDist > 420f) {
+                    activeMap.bossArenaCenterX to activeMap.bossArenaCenterY
+                } else {
+                    pickRandomEntryPoint()
+                }
+                spawnEnemyAt(bossKind, currentWaveNumber, bx, by)
+                spawnFlares += SpawnFlare(bx, by, life = 1.9f, maxLife = 1.9f, radius = 92f)
+                waveSpawnedCounts[currentWaveNumber - 1]++
             }
-            spawnEnemyAt(bossKind, currentWaveNumber, bx, by)
-            spawnFlares += SpawnFlare(bx, by, life = 1.9f, maxLife = 1.9f, radius = 92f)
-            waveSpawnedCounts[currentWaveNumber - 1]++
             enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
             bossPendingInCurrentWave = false
             pendingBossesInStage = (pendingBossesInStage - 1).coerceAtLeast(0)
@@ -1020,56 +1063,32 @@ class GameEngine {
         // Controlled single & squad drops strictly bounded by stage active cap and remaining wave budget
         spawnTimer -= dt
         val maxActive = maxActiveForWave(currentWaveNumber)
-        val allowedNow = min(enemiesToSpawnInWave, (maxActive - enemies.size).coerceAtLeast(0))
+        val reservedPending = if (isStage1()) stage1PendingSpawns.size else 0
+        val allowedNow = min(enemiesToSpawnInWave, (maxActive - enemies.size - reservedPending).coerceAtLeast(0))
+
         if (spawnTimer <= 0f && allowedNow > 0) {
             if (isStage1() && currentWaveNumber == 1 && (stage1VanguardTankPending || stage1VanguardMortarPending)) {
                 var budgetLeft = allowedNow
                 if (stage1VanguardTankPending && budgetLeft > 0) {
-                    val (tx, ty) = findClearStage1VanguardSpot(
-                        preferredX = player.x + 330f,
-                        preferredY = player.y - 84f,
-                        radius = EnemyKind.BOSS_L1.radius
-                    )
-                    spawnEnemyAt(
+                    enqueueOrSpawnStage1Unit(
                         kind = EnemyKind.BOSS_L1,
                         waveTier = currentWaveNumber,
-                        x = tx,
-                        y = ty,
                         hpMultiplier = 0.48f,
-                        initialFireTimerOverride = 3.2f
+                        initialFireTimerOverride = 2.6f,
+                        marksVanguardTank = true
                     )
-                    enemies.lastOrNull()?.let { tank ->
-                        val toPlayer = atan2(player.y - tank.y, player.x - tank.x)
-                        tank.bodyAngle = toPlayer
-                        tank.aimAngle = toPlayer
-                    }
-                    spawnFlares += SpawnFlare(tx, ty, life = 1.85f, maxLife = 1.85f, radius = 84f)
-                    waveSpawnedCounts[0]++
                     enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                     stage1VanguardTankPending = false
                     budgetLeft--
                 }
                 if (stage1VanguardMortarPending && budgetLeft > 0) {
-                    val (mx, my) = findClearStage1VanguardSpot(
-                        preferredX = player.x + 305f,
-                        preferredY = player.y + 84f,
-                        radius = EnemyKind.MORTAR.radius
-                    )
-                    spawnEnemyAt(
+                    enqueueOrSpawnStage1Unit(
                         kind = EnemyKind.MORTAR,
                         waveTier = currentWaveNumber,
-                        x = mx,
-                        y = my,
                         hpMultiplier = 0.85f,
-                        initialFireTimerOverride = 1.6f
+                        initialFireTimerOverride = 2.2f,
+                        marksVanguardMortar = true
                     )
-                    enemies.lastOrNull()?.let { mortar ->
-                        val toPlayer = atan2(player.y - mortar.y, player.x - mortar.x)
-                        mortar.bodyAngle = toPlayer
-                        mortar.aimAngle = toPlayer
-                    }
-                    spawnFlares += SpawnFlare(mx, my, life = 1.65f, maxLife = 1.65f, radius = 60f)
-                    waveSpawnedCounts[0]++
                     enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                     stage1VanguardMortarPending = false
                 }
@@ -1083,29 +1102,87 @@ class GameEngine {
                     1
                 }
 
-                val (anchorX, anchorY) = pickRandomEntryPoint()
-                if (groupSize >= 2) {
-                    spawnFlares += SpawnFlare(anchorX, anchorY, life = 1.55f, maxLife = 1.55f, radius = 72f)
-                    repeat(groupSize) { idx ->
-                        val angle = (idx.toFloat() / groupSize) * (2f * PI.toFloat()) + rng.nextFloat() * 0.6f
-                        val spread = 34f + rng.nextFloat() * 28f
-                        val ex = (anchorX + cos(angle) * spread).coerceIn(70f, worldWidth - 70f)
-                        val ey = (anchorY + sin(angle) * spread).coerceIn(70f, worldHeight - 70f)
-                        spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, ex, ey)
+                if (isStage1()) {
+                    val anchorKind = pickEnemyKindForStage(currentWaveNumber)
+                    val firstPos = tryFindValidStage1OffscreenSpawn(anchorKind)
+                    if (firstPos != null && spawnEnemyAt(anchorKind, currentWaveNumber, firstPos.first, firstPos.second)) {
                         waveSpawnedCounts[currentWaveNumber - 1]++
+                    } else {
+                        stage1PendingSpawns += PendingStage1Spawn(kind = anchorKind, waveTier = currentWaveNumber)
+                    }
+                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+
+                    for (idx in 1 until groupSize) {
+                        val memberKind = pickEnemyKindForStage(currentWaveNumber)
+                        val memberPos = tryFindValidStage1OffscreenSpawnNear(
+                            kind = memberKind,
+                            anchorX = firstPos?.first,
+                            anchorY = firstPos?.second,
+                            spreadIdx = idx,
+                            groupSize = groupSize
+                        )
+                        if (memberPos != null && spawnEnemyAt(memberKind, currentWaveNumber, memberPos.first, memberPos.second)) {
+                            waveSpawnedCounts[currentWaveNumber - 1]++
+                        } else {
+                            stage1PendingSpawns += PendingStage1Spawn(kind = memberKind, waveTier = currentWaveNumber)
+                        }
                         enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                     }
                 } else {
-                    spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, anchorX, anchorY)
-                    waveSpawnedCounts[currentWaveNumber - 1]++
-                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    val (anchorX, anchorY) = pickRandomEntryPoint()
+                    if (groupSize >= 2) {
+                        spawnFlares += SpawnFlare(anchorX, anchorY, life = 1.55f, maxLife = 1.55f, radius = 64f)
+                        repeat(groupSize) { idx ->
+                            val angle = (idx.toFloat() / groupSize) * (2f * PI.toFloat()) + rng.nextFloat() * 0.6f
+                            val spread = 34f + rng.nextFloat() * 28f
+                            val ex = (anchorX + cos(angle) * spread).coerceIn(70f, worldWidth - 70f)
+                            val ey = (anchorY + sin(angle) * spread).coerceIn(70f, worldHeight - 70f)
+                            spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, ex, ey)
+                            waveSpawnedCounts[currentWaveNumber - 1]++
+                            enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                        }
+                    } else {
+                        spawnEnemyAt(pickEnemyKindForStage(currentWaveNumber), currentWaveNumber, anchorX, anchorY)
+                        waveSpawnedCounts[currentWaveNumber - 1]++
+                        enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    }
                 }
                 spawnTimer = spawnIntervalForWave(currentWaveNumber)
             }
         }
 
+        // Prevent permanent stage deadlock ONLY if geometry makes off-screen placement impossible anywhere on the map
+        if (isStage1() && stage1PendingSpawns.isNotEmpty() && enemies.isEmpty()) {
+            val anyPlaceableLater = stage1PendingSpawns.any { isStage1OffscreenGeometricallyPossible(it.kind) }
+            if (!anyPlaceableLater) {
+                stage1PendingDeadlockTimer += dt
+                if (stage1PendingDeadlockTimer >= 0.75f) {
+                    val resolveIter = stage1PendingSpawns.iterator()
+                    while (resolveIter.hasNext()) {
+                        val pending = resolveIter.next()
+                        if (!isStage1OffscreenGeometricallyPossible(pending.kind)) {
+                            // Never spawn visibly inside the viewport; retire geometrically impossible queue entry
+                            // while preserving clean wave/stage progression.
+                            waveSpawnedCounts[(pending.waveTier - 1).coerceIn(0, 3)]++
+                            resolveIter.remove()
+                        }
+                    }
+                    stage1PendingDeadlockTimer = 0f
+                }
+            } else {
+                stage1PendingDeadlockTimer = 0f
+            }
+        } else {
+            stage1PendingDeadlockTimer = 0f
+        }
+
         // Clear stage immediately once all 4 waves (and boss if present) have entered and been defeated
-        if (currentWaveNumber == 4 && !bossPendingInCurrentWave && enemiesToSpawnInWave <= 0 && enemies.isEmpty()) {
+        if (currentWaveNumber == 4 &&
+            !bossPendingInCurrentWave &&
+            enemiesToSpawnInWave <= 0 &&
+            stage1PendingSpawns.isEmpty() &&
+            enemies.isEmpty()
+        ) {
             when (currentStage.missionType) {
                 MissionType.PRIORITY_TARGET -> {
                     if (hvtKills >= hvtTargetCount) {
@@ -1117,6 +1194,400 @@ class GameEngine {
                 }
             }
         }
+    }
+
+    private fun enqueueOrSpawnStage1Unit(
+        kind: EnemyKind,
+        waveTier: Int,
+        hpMultiplier: Float = 1f,
+        initialFireTimerOverride: Float? = null,
+        marksVanguardTank: Boolean = false,
+        marksVanguardMortar: Boolean = false
+    ) {
+        val pos = tryFindValidStage1OffscreenSpawn(kind)
+        if (pos != null && spawnEnemyAt(kind, waveTier, pos.first, pos.second, hpMultiplier, initialFireTimerOverride)) {
+            waveSpawnedCounts[(waveTier - 1).coerceIn(0, 3)]++
+        } else {
+            stage1PendingSpawns += PendingStage1Spawn(
+                kind = kind,
+                waveTier = waveTier,
+                hpMultiplier = hpMultiplier,
+                initialFireTimerOverride = initialFireTimerOverride,
+                marksVanguardTank = marksVanguardTank,
+                marksVanguardMortar = marksVanguardMortar
+            )
+        }
+    }
+
+    private fun flushPendingStage1Spawns(maxActive: Int) {
+        if (stage1PendingSpawns.isEmpty() || enemies.size >= maxActive) return
+        val iter = stage1PendingSpawns.iterator()
+        while (iter.hasNext() && enemies.size < maxActive) {
+            val pending = iter.next()
+            val pos = tryFindValidStage1OffscreenSpawn(pending.kind) ?: continue
+            if (spawnEnemyAt(
+                    kind = pending.kind,
+                    waveTier = pending.waveTier,
+                    x = pos.first,
+                    y = pos.second,
+                    hpMultiplier = pending.hpMultiplier,
+                    initialFireTimerOverride = pending.initialFireTimerOverride
+                )
+            ) {
+                waveSpawnedCounts[(pending.waveTier - 1).coerceIn(0, 3)]++
+                iter.remove()
+                stage1PendingDeadlockTimer = 0f
+            }
+        }
+    }
+
+    /**
+     * Full rendered visual radius in world units for each [EnemyKind] in Stage 1
+     * (including hull/treads, weapon barrel/halo, ground shadow, and overhead HP bar).
+     */
+    fun stage1VisualFootprintRadius(kind: EnemyKind): Float = when (kind) {
+        EnemyKind.BOSS_L1 -> 92f
+        EnemyKind.BOSS_L2 -> 108f
+        EnemyKind.BOSS_L3 -> 128f
+        EnemyKind.HEAVY, EnemyKind.ROCKETEER, EnemyKind.SNIPER, EnemyKind.SHIELD_CAPTAIN -> 72f
+        EnemyKind.MORTAR, EnemyKind.PYRO, EnemyKind.RIFLEMAN -> 58f
+        EnemyKind.FLANKER, EnemyKind.BOMBER, EnemyKind.DRONE -> 52f
+    }
+
+    private fun stage1EdgePadding(kind: EnemyKind): Float = max(70f, kind.radius + 16f)
+
+    private fun computeStage1ExclusionBounds(extraMargin: Float): FloatArray {
+        val effScale = worldScale.coerceAtLeast(0.1f)
+        val halfW = (viewportWidth * 0.5f) / effScale
+        val halfH = (viewportHeight * 0.5f) / effScale
+
+        val effCamX = cameraX + shakeOffsetX
+        val effCamY = cameraY + shakeOffsetY
+
+        // Account for camera follow look-ahead target clamped to world bounds
+        val lookDist = if (lockedEnemyId != null) 88f else 34f
+        val targetCamX = clampCamAxis(player.x + cos(player.aimAngle) * lookDist, halfW, worldWidth)
+        val targetCamY = clampCamAxis(player.y + sin(player.aimAngle) * lookDist, halfH, worldHeight)
+
+        // Include brief player velocity camera follow lead
+        val leadCamX = clampCamAxis(cameraX + (player.vx * 0.14f).coerceIn(-44f, 44f), halfW, worldWidth)
+        val leadCamY = clampCamAxis(cameraY + (player.vy * 0.14f).coerceIn(-44f, 44f), halfH, worldHeight)
+
+        val minCamX = minOf(cameraX, effCamX, targetCamX, leadCamX)
+        val maxCamX = maxOf(cameraX, effCamX, targetCamX, leadCamX)
+        val minCamY = minOf(cameraY, effCamY, targetCamY, leadCamY)
+        val maxCamY = maxOf(cameraY, effCamY, targetCamY, leadCamY)
+
+        return floatArrayOf(
+            minCamX - halfW - extraMargin,
+            minCamY - halfH - extraMargin,
+            maxCamX + halfW + extraMargin,
+            maxCamY + halfH + extraMargin
+        )
+    }
+
+    private fun clampCamAxis(camCoord: Float, halfExtent: Float, worldExtent: Float): Float =
+        if (halfExtent * 2f >= worldExtent) worldExtent * 0.5f else camCoord.coerceIn(halfExtent, worldExtent - halfExtent)
+
+    /**
+     * Authoritative visibility check matching [BattlefieldCanvas] camera transform, zoom,
+     * viewport dimensions, camera follow offset, active shake + shake intensity, full enemy visual
+     * footprint radius, and [safetyMargin]. Returns true ONLY if the entire enemy visual footprint
+     * plus safety margin lies strictly outside the visible viewport.
+     */
+    fun isPointOffscreenForStage1(
+        wx: Float,
+        wy: Float,
+        kind: EnemyKind,
+        safetyMargin: Float = stage1OffscreenSafetyMargin
+    ): Boolean {
+        val clearance = stage1VisualFootprintRadius(kind) + safetyMargin.coerceAtLeast(0f) + shakeIntensity.coerceAtLeast(0f)
+        val excl = computeStage1ExclusionBounds(clearance)
+        val exclL = excl[0]
+        val exclT = excl[1]
+        val exclR = excl[2]
+        val exclB = excl[3]
+        return wx < exclL || wx > exclR || wy < exclT || wy > exclB
+    }
+
+    /**
+     * Returns true if at least one point inside the Stage 1 map bounds exists that is
+     * strictly off-screen for at least one clamped camera position on this map + zoom.
+     */
+    fun isStage1OffscreenGeometricallyPossible(
+        kind: EnemyKind,
+        safetyMargin: Float = stage1OffscreenSafetyMargin
+    ): Boolean {
+        val effScale = worldScale.coerceAtLeast(0.1f)
+        val halfW = (viewportWidth * 0.5f) / effScale
+        val halfH = (viewportHeight * 0.5f) / effScale
+        val pad = stage1EdgePadding(kind)
+        if (pad * 2f >= worldWidth || pad * 2f >= worldHeight) return false
+        val clearance = stage1VisualFootprintRadius(kind) + safetyMargin.coerceAtLeast(0f)
+        val minCamX = if (halfW * 2f >= worldWidth) worldWidth * 0.5f else halfW
+        val maxCamX = if (halfW * 2f >= worldWidth) worldWidth * 0.5f else worldWidth - halfW
+        val minCamY = if (halfH * 2f >= worldHeight) worldHeight * 0.5f else halfH
+        val maxCamY = if (halfH * 2f >= worldHeight) worldHeight * 0.5f else worldHeight - halfH
+
+        val maxLeftBand = (maxCamX - halfW - clearance) - pad
+        val maxRightBand = (worldWidth - pad) - (minCamX + halfW + clearance)
+        val maxTopBand = (maxCamY - halfH - clearance) - pad
+        val maxBottomBand = (worldHeight - pad) - (minCamY + halfH + clearance)
+        return maxLeftBand > 0f || maxRightBand > 0f || maxTopBand > 0f || maxBottomBand > 0f
+    }
+
+    private fun isPointInsideVisibleViewport(wx: Float, wy: Float, inset: Float = 0f): Boolean {
+        val effScale = worldScale.coerceAtLeast(0.1f)
+        val halfW = (viewportWidth * 0.5f) / effScale
+        val halfH = (viewportHeight * 0.5f) / effScale
+        val camX = cameraX + shakeOffsetX
+        val camY = cameraY + shakeOffsetY
+        val viewL = camX - halfW + inset
+        val viewR = camX + halfW - inset
+        val viewT = camY - halfH + inset
+        val viewB = camY + halfH - inset
+        return wx in viewL..viewR && wy in viewT..viewB
+    }
+
+    private fun isEnemyInsideVisibleViewport(e: EnemyEntity, inset: Float = 0f): Boolean =
+        isPointInsideVisibleViewport(e.x, e.y, inset)
+
+    private fun isClearOfObstacles(cx: Float, cy: Float, radius: Float, buffer: Float = 4f): Boolean {
+        for (i in obstacles.indices) {
+            val o = obstacles[i]
+            if (o.destructible && o.hp <= 0f) continue
+            val nx = cx.coerceIn(o.x, o.x + o.w)
+            val ny = cy.coerceIn(o.y, o.y + o.h)
+            if (hypot(cx - nx, cy - ny) < radius - buffer) {
+                return false
+            }
+        }
+        return true
+    }
+
+    private fun validateStage1Candidate(
+        rawX: Float,
+        rawY: Float,
+        kind: EnemyKind,
+        requireEnemySpacing: Boolean
+    ): Pair<Float, Float>? {
+        val pad = stage1EdgePadding(kind)
+        if (pad * 2f >= worldWidth || pad * 2f >= worldHeight) return null
+        val candidateMargin = stage1OffscreenSafetyMargin + 28f
+        var cx = rawX.coerceIn(pad, worldWidth - pad)
+        var cy = rawY.coerceIn(pad, worldHeight - pad)
+        if (!isPointOffscreenForStage1(cx, cy, kind, candidateMargin)) return null
+
+        if (!kind.flies) {
+            resolveCircleObstacles(cx, cy, kind.radius) { nx, ny ->
+                cx = nx.coerceIn(pad, worldWidth - pad)
+                cy = ny.coerceIn(pad, worldHeight - pad)
+            }
+            if (!isClearOfObstacles(cx, cy, kind.radius, buffer = 3f)) return null
+        }
+
+        // Re-verify offscreen status AFTER obstacle resolution & clamping (critical!)
+        if (!isPointOffscreenForStage1(cx, cy, kind, candidateMargin)) return null
+
+        if (requireEnemySpacing) {
+            for (i in enemies.indices) {
+                val other = enemies[i]
+                val minSep = kind.radius + other.kind.radius + 16f
+                if (hypot(cx - other.x, cy - other.y) < minSep) return null
+            }
+        }
+        return cx to cy
+    }
+
+    private fun tryFindValidStage1OffscreenSpawnNear(
+        kind: EnemyKind,
+        anchorX: Float?,
+        anchorY: Float?,
+        spreadIdx: Int,
+        groupSize: Int
+    ): Pair<Float, Float>? {
+        if (anchorX != null && anchorY != null) {
+            for (attempt in 0..3) {
+                val angle = (spreadIdx.toFloat() / groupSize.coerceAtLeast(1)) * (2f * PI.toFloat()) +
+                    rng.nextFloat() * 0.65f + attempt * 0.85f
+                val spread = 52f + rng.nextFloat() * 44f
+                validateStage1Candidate(
+                    anchorX + cos(angle) * spread,
+                    anchorY + sin(angle) * spread,
+                    kind,
+                    requireEnemySpacing = true
+                )?.let { return it }
+            }
+        }
+        return tryFindValidStage1OffscreenSpawn(kind)
+    }
+
+    /**
+     * Searches all 4 viewport edges, offscreen map spawn points, and offscreen map bands
+     * for a valid obstacle-free, boundary-safe, strictly off-screen spawn position.
+     * Returns `null` if no valid off-screen position currently exists (NEVER falls back to spawning inside view).
+     */
+    fun tryFindValidStage1OffscreenSpawn(kind: EnemyKind): Pair<Float, Float>? {
+        val pad = stage1EdgePadding(kind)
+        if (pad * 2f >= worldWidth || pad * 2f >= worldHeight) return null
+
+        val clearance = stage1VisualFootprintRadius(kind) + stage1OffscreenSafetyMargin + shakeIntensity
+        val excl = computeStage1ExclusionBounds(clearance)
+        val exclL = excl[0]
+        val exclT = excl[1]
+        val exclR = excl[2]
+        val exclB = excl[3]
+
+        val hasLeftBand = exclL > pad
+        val hasRightBand = exclR < worldWidth - pad
+        val hasTopBand = exclT > pad
+        val hasBottomBand = exclB < worldHeight - pad
+        if (!hasLeftBand && !hasRightBand && !hasTopBand && !hasBottomBand) {
+            return null
+        }
+
+        val candidates = ArrayList<Pair<Float, Float>>(64)
+        val depths = floatArrayOf(72f, 128f, 190f, 270f)
+        val edgeSpanX = (exclR - exclL).coerceAtLeast(240f)
+        val edgeSpanY = (exclB - exclT).coerceAtLeast(240f)
+        val edgeCenterX = ((exclL + exclR) * 0.5f).coerceIn(pad, worldWidth - pad)
+        val edgeCenterY = ((exclT + exclB) * 0.5f).coerceIn(pad, worldHeight - pad)
+        val fractions = floatArrayOf(0f, -0.32f, 0.32f, -0.64f, 0.64f)
+
+        // Randomize starting edge (0=L, 1=R, 2=T, 3=B) so all 4 screen edges are used naturally
+        val edgeOffset = rng.nextInt(4)
+        for (k in 0 until 4) {
+            when ((k + edgeOffset) and 3) {
+                0 -> if (hasLeftBand) {
+                    for (d in depths) {
+                        val sx = exclL - d
+                        if (sx < pad) continue
+                        for (f in fractions) {
+                            val jit = (rng.nextFloat() - 0.5f) * 70f
+                            candidates += sx to (edgeCenterY + f * edgeSpanY * 0.5f + jit)
+                        }
+                    }
+                    // Safe fallback deeper inside available left band
+                    candidates += ((pad + exclL) * 0.5f) to edgeCenterY
+                }
+                1 -> if (hasRightBand) {
+                    for (d in depths) {
+                        val sx = exclR + d
+                        if (sx > worldWidth - pad) continue
+                        for (f in fractions) {
+                            val jit = (rng.nextFloat() - 0.5f) * 70f
+                            candidates += sx to (edgeCenterY + f * edgeSpanY * 0.5f + jit)
+                        }
+                    }
+                    candidates += ((exclR + worldWidth - pad) * 0.5f) to edgeCenterY
+                }
+                2 -> if (hasTopBand) {
+                    for (d in depths) {
+                        val sy = exclT - d
+                        if (sy < pad) continue
+                        for (f in fractions) {
+                            val jit = (rng.nextFloat() - 0.5f) * 70f
+                            candidates += (edgeCenterX + f * edgeSpanX * 0.5f + jit) to sy
+                        }
+                    }
+                    candidates += edgeCenterX to ((pad + exclT) * 0.5f)
+                }
+                else -> if (hasBottomBand) {
+                    for (d in depths) {
+                        val sy = exclB + d
+                        if (sy > worldHeight - pad) continue
+                        for (f in fractions) {
+                            val jit = (rng.nextFloat() - 0.5f) * 70f
+                            candidates += (edgeCenterX + f * edgeSpanX * 0.5f + jit) to sy
+                        }
+                    }
+                    candidates += edgeCenterX to ((exclB + worldHeight - pad) * 0.5f)
+                }
+            }
+        }
+
+        // Also append offscreen map spawn points & perimeter ring points (shuffled) for variety
+        val extraPool = ArrayList<Pair<Float, Float>>(spawnPoints.size + 24)
+        for ((sx, sy) in spawnPoints) {
+            if (isPointOffscreenForStage1(sx, sy, kind)) {
+                extraPool += sx to sy
+            }
+        }
+        val ringPad = max(pad + 18f, 95f)
+        if (ringPad * 2f < worldWidth && ringPad * 2f < worldHeight) {
+            for (i in 0..5) {
+                val fx = ringPad + (worldWidth - ringPad * 2f) * (i / 5f)
+                if (hasTopBand) extraPool += fx to ringPad
+                if (hasBottomBand) extraPool += fx to (worldHeight - ringPad)
+            }
+            for (i in 1..4) {
+                val fy = ringPad + (worldHeight - ringPad * 2f) * (i / 5f)
+                if (hasLeftBand) extraPool += ringPad to fy
+                if (hasRightBand) extraPool += (worldWidth - ringPad) to fy
+            }
+        }
+        extraPool.shuffle(rng)
+        candidates.addAll(extraPool)
+
+        // First pass: strict separation from active enemies + obstacles + full offscreen check
+        for (i in candidates.indices) {
+            val (cx, cy) = candidates[i]
+            validateStage1Candidate(cx, cy, kind, requireEnemySpacing = true)?.let { return it }
+        }
+        // Second pass: relax inter-enemy separation if many enemies are queued on a narrow band
+        for (i in candidates.indices) {
+            val (cx, cy) = candidates[i]
+            validateStage1Candidate(cx, cy, kind, requireEnemySpacing = false)?.let { return it }
+        }
+
+        // Deterministic grid sweep across only the valid offscreen bands as a final thorough check
+        val step = 110f
+        if (hasLeftBand) {
+            var x = exclL - 8f
+            while (x >= pad) {
+                var y = pad
+                while (y <= worldHeight - pad) {
+                    validateStage1Candidate(x, y, kind, requireEnemySpacing = false)?.let { return it }
+                    y += step
+                }
+                x -= step
+            }
+        }
+        if (hasRightBand) {
+            var x = exclR + 8f
+            while (x <= worldWidth - pad) {
+                var y = pad
+                while (y <= worldHeight - pad) {
+                    validateStage1Candidate(x, y, kind, requireEnemySpacing = false)?.let { return it }
+                    y += step
+                }
+                x += step
+            }
+        }
+        if (hasTopBand) {
+            var y = exclT - 8f
+            while (y >= pad) {
+                var x = pad
+                while (x <= worldWidth - pad) {
+                    validateStage1Candidate(x, y, kind, requireEnemySpacing = false)?.let { return it }
+                    x += step
+                }
+                y -= step
+            }
+        }
+        if (hasBottomBand) {
+            var y = exclB + 8f
+            while (y <= worldHeight - pad) {
+                var x = pad
+                while (x <= worldWidth - pad) {
+                    validateStage1Candidate(x, y, kind, requireEnemySpacing = false)?.let { return it }
+                    x += step
+                }
+                y += step
+            }
+        }
+
+        return null
     }
 
     private fun pickRandomEntryPoint(): Pair<Float, Float> {
@@ -1135,53 +1606,18 @@ class GameEngine {
     private fun isStage1(): Boolean =
         currentStage.globalIndex == 0 && currentStage.chapterNumber == 1 && currentStage.stageNumber == 1
 
-    private fun findClearStage1VanguardSpot(
-        preferredX: Float,
-        preferredY: Float,
-        radius: Float
-    ): Pair<Float, Float> {
-        val offsets = arrayOf(
-            0f to 0f,
-            -48f to 0f,
-            48f to 0f,
-            0f to -54f,
-            0f to 54f,
-            -84f to 42f,
-            -84f to -42f,
-            68f to -48f,
-            68f to 48f
-        )
-        for ((ox, oy) in offsets) {
-            val cx = (preferredX + ox).coerceIn(120f, worldWidth - 120f)
-            val cy = (preferredY + oy).coerceIn(120f, worldHeight - 120f)
-            if (hypot(cx - player.x, cy - player.y) < 230f) continue
-            var clear = true
-            for (o in obstacles) {
-                if (o.destructible && o.hp <= 0f) continue
-                val nx = cx.coerceIn(o.x, o.x + o.w)
-                val ny = cy.coerceIn(o.y, o.y + o.h)
-                if (hypot(cx - nx, cy - ny) < radius + 16f) {
-                    clear = false
-                    break
-                }
-            }
-            if (clear) {
-                for (other in enemies) {
-                    if (hypot(cx - other.x, cy - other.y) < radius + other.kind.radius + 26f) {
-                        clear = false
-                        break
-                    }
-                }
-            }
-            if (clear) return cx to cy
+    internal fun overrideWorldBoundsForTesting(width: Float, height: Float) {
+        worldWidth = width.coerceAtLeast(320f)
+        worldHeight = height.coerceAtLeast(320f)
+        obstacles.removeAll { o -> o.x + o.w > worldWidth - 40f || o.y + o.h > worldHeight - 40f }
+        spawnPoints = spawnPoints.map { (sx, sy) ->
+            sx.coerceIn(70f, worldWidth - 70f) to sy.coerceIn(70f, worldHeight - 70f)
         }
-        var rx = preferredX.coerceIn(120f, worldWidth - 120f)
-        var ry = preferredY.coerceIn(120f, worldHeight - 120f)
-        resolveCircleObstacles(rx, ry, radius) { nx, ny ->
-            rx = nx
-            ry = ny
-        }
-        return rx to ry
+        player.x = player.x.coerceIn(player.radius + 14f, worldWidth - player.radius - 14f)
+        player.y = player.y.coerceIn(player.radius + 14f, worldHeight - player.radius - 14f)
+        cameraX = player.x
+        cameraY = player.y
+        clampCameraToWorldBounds()
     }
 
     private fun completeCurrentStage() {
@@ -1356,30 +1792,42 @@ class GameEngine {
         y: Float,
         hpMultiplier: Float = 1f,
         initialFireTimerOverride: Float? = null
-    ) {
+    ): Boolean {
         val tier = waveTier.coerceIn(1, 4)
         val bossHpMult = if (kind.isBoss) DifficultyProgression.bossHpMultiplier(currentStage) else 1f
         val bossCdMult = if (kind.isBoss) DifficultyProgression.bossCooldownMultiplier(currentStage) else 1f
         val isHvt = !kind.isBoss && pendingHvtsInWave > 0 &&
             (enemiesToSpawnInWave <= pendingHvtsInWave || rng.nextFloat() < 0.45f)
+        val pad = if (isStage1()) stage1EdgePadding(kind) else 70f
+        var sx = x.coerceIn(pad, worldWidth - pad)
+        var sy = y.coerceIn(pad, worldHeight - pad)
+        if (!kind.flies) {
+            resolveCircleObstacles(sx, sy, kind.radius) { nx, ny ->
+                sx = nx.coerceIn(pad, worldWidth - pad)
+                sy = ny.coerceIn(pad, worldHeight - pad)
+            }
+        }
+        // Final off-screen + obstacle + boundary verification immediately before inserting into active world
+        if (isStage1()) {
+            if ((!kind.flies && !isClearOfObstacles(sx, sy, kind.radius, buffer = 3f)) ||
+                !isPointOffscreenForStage1(sx, sy, kind)
+            ) {
+                return false
+            }
+        }
         if (isHvt) {
             pendingHvtsInWave--
         }
         val hvtHpMult = if (isHvt) 1.25f else 1f
         val maxHp = (kind.baseHp * currentStage.enemyHpScale * difficulty.enemyHpScale * waveHpScale(tier) * bossHpMult * hvtHpMult * hpMultiplier).coerceAtLeast(1f)
-        var sx = x.coerceIn(70f, worldWidth - 70f)
-        var sy = y.coerceIn(70f, worldHeight - 70f)
-        if (!kind.flies) {
-            resolveCircleObstacles(sx, sy, kind.radius) { nx, ny ->
-                sx = nx
-                sy = ny
-            }
-        }
+        val initToPlayer = atan2(player.y - sy, player.x - sx)
         enemies += EnemyEntity(
             id = nextEnemyId++,
             kind = kind,
             x = sx,
             y = sy,
+            bodyAngle = initToPlayer,
+            aimAngle = initToPlayer,
             hp = maxHp,
             maxHp = maxHp,
             fireTimer = initialFireTimerOverride
@@ -1390,9 +1838,10 @@ class GameEngine {
             specialTimer = rng.nextFloat() * 6.28f,
             isPriorityTarget = isHvt
         )
-        if (isHvt) {
-            spawnFlares += SpawnFlare(x, y, life = 1.6f, maxLife = 1.6f, radius = 64f)
+        if (isHvt && !isStage1()) {
+            spawnFlares += SpawnFlare(sx, sy, life = 1.6f, maxLife = 1.6f, radius = 64f)
         }
+        return true
     }
 
     private fun updatePlayer(dt: Float) {
@@ -1628,7 +2077,7 @@ class GameEngine {
         player.muzzleFlashTimer = if (w == WeaponType.RPG7) 0.14f else 0.065f
         player.recoilOffset = min(9f, w.recoilShake * 1.1f)
         player.shootAnimTimer = min(0.28f, 0.16f + w.recoilShake * 0.015f)
-        addShake(w.recoilShake * 0.72f)
+        addShake(if (isStage1()) w.recoilShake * 0.14f else w.recoilShake * 0.72f)
 
         val dirX = cos(player.aimAngle)
         val dirY = sin(player.aimAngle)
@@ -1807,7 +2256,12 @@ class GameEngine {
             var steerX = 0f
             var steerY = 0f
             val pref = e.kind.preferredRange
-            if (e.kind == EnemyKind.BOMBER) {
+            val enteringStage1View = isStage1() && !isEnemyInsideVisibleViewport(e, inset = 28f)
+            if (enteringStage1View) {
+                // Guarantee off-screen spawned Stage 1 units (including Mortar/Sniper) move naturally into view
+                steerX += dirX * 1.25f
+                steerY += dirY * 1.25f
+            } else if (e.kind == EnemyKind.BOMBER) {
                 // Kamikaze bomber charges directly at player
                 steerX += dirX * 1.4f
                 steerY += dirY * 1.4f
@@ -1819,7 +2273,7 @@ class GameEngine {
                 steerY -= dirY * 0.65f
             }
 
-            // Tactical flanking strafe
+            // Tactical flanking strafe (reduced while entering viewport so units don't skirt edges outside screen)
             val strafeFactor = when (e.kind) {
                 EnemyKind.FLANKER -> 0.92f
                 EnemyKind.DRONE -> 0.85f
@@ -1832,7 +2286,7 @@ class GameEngine {
                 EnemyKind.MORTAR -> 0.2f
                 EnemyKind.BOMBER -> 0.12f
                 EnemyKind.BOSS_L1, EnemyKind.BOSS_L2, EnemyKind.BOSS_L3 -> 0.32f
-            }
+            } * (if (enteringStage1View) 0.25f else 1.0f)
             steerX += -dirY * e.strafeSign * strafeFactor
             steerY += dirX * e.strafeSign * strafeFactor
 
@@ -1882,9 +2336,29 @@ class GameEngine {
             e.y += e.vy * dt
             // Flying Drones hover cleanly over ground cover obstacles
             if (!e.kind.flies) {
+                val preX = e.x
+                val preY = e.y
                 resolveCircleObstacles(e.x, e.y, e.kind.radius) { nx, ny ->
                     e.x = nx
                     e.y = ny
+                }
+                if (isStage1()) {
+                    val pushDx = e.x - preX
+                    val pushDy = e.y - preY
+                    val pushMag = hypot(pushDx, pushDy)
+                    if (pushMag > 0.35f) {
+                        val nX = pushDx / pushMag
+                        val nY = pushDy / pushMag
+                        val t1X = -nY
+                        val t1Y = nX
+                        val align = t1X * e.vx + t1Y * e.vy
+                        val tangentSign = if (align >= 0f) 1f else -1f
+                        val slideSpeed = max(e.kind.speed * 0.85f, hypot(e.vx, e.vy))
+                        e.vx = t1X * tangentSign * slideSpeed
+                        e.vy = t1Y * tangentSign * slideSpeed
+                        e.strafeSign = if ((t1X * -dirY + t1Y * dirX) * tangentSign >= 0f) 1f else -1f
+                        e.strafeTimer = max(e.strafeTimer, 0.90f)
+                    }
                 }
             }
             e.x = e.x.coerceIn(e.kind.radius + 12f, worldWidth - e.kind.radius - 12f)
@@ -1970,6 +2444,10 @@ class GameEngine {
 
             // Unique weapon & special attack logic per enemy model
             e.fireTimer -= dt
+            if (isStage1() && !isEnemyInsideVisibleViewport(e, inset = -e.kind.radius)) {
+                e.fireTimer = max(e.fireTimer, 0.2f)
+                continue
+            }
             if (e.burstRemaining > 0) {
                 e.burstTimer -= dt
                 if (e.burstTimer <= 0f) {
@@ -2019,6 +2497,9 @@ class GameEngine {
                             radius = 104f,
                             damage = mortarDmg * stage1MortarScale
                         )
+                        if (isStage1()) {
+                            e.muzzleFlashTimer = 0.10f
+                        }
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.7f) * cdScale * stage1MortarCd
                     }
                     EnemyKind.SNIPER -> {
@@ -2094,7 +2575,7 @@ class GameEngine {
                         fireEnemyShot(e, angleOffset = 0f, speed = 490f, dmg = 20f * bossDmgMult * stage1Scale, heavyShell = true)
                         fireEnemyShot(e, angleOffset = -0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
                         fireEnemyShot(e, angleOffset = 0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
-                        addShake(if (isStage1()) 1.8f else 3.2f)
+                        addShake(if (isStage1()) 0.85f else 3.2f)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale * bossCdMult * stage1CdScale
                     }
                     EnemyKind.BOSS_L2 -> {
@@ -2524,7 +3005,7 @@ class GameEngine {
         player.hurtDirY = -sin(player.aimAngle)
         player.invulnTimer = 0.34f
         damageVignette = min(1f, damageVignette + 0.58f)
-        addShake(7.5f)
+        addShake(if (isStage1()) 3.4f else 7.5f)
         emitSound(GameSoundEvent.PLAYER_HIT)
 
         // Reserve Med-Pack auto-activates when HP drops below 30%
@@ -2687,8 +3168,8 @@ class GameEngine {
             )
             while (scorchDecals.size > adaptiveProfile.effectiveMaxScorchDecals) scorchDecals.removeAt(0)
         }
-        explosionLightFlash = min(1f, explosionLightFlash + if (radius > 130f) 0.55f else 0.25f)
-        addShake(if (radius > 140f) 16f else 9f)
+        explosionLightFlash = min(1f, explosionLightFlash + if (isStage1()) (if (radius > 130f) 0.22f else 0.10f) else (if (radius > 130f) 0.55f else 0.25f))
+        addShake(if (isStage1()) (if (radius > 140f) 5.8f else 3.2f) else (if (radius > 140f) 16f else 9f))
         emitSound(GameSoundEvent.EXPLOSION)
 
         // Billowing smoke plume column rising in wind direction
@@ -3081,8 +3562,9 @@ class GameEngine {
             )
         }
         val activeEnemyCount = enemies.size
+        val pendingQueueCount = if (isStage1()) stage1PendingSpawns.size else 0
         val timeRemaining = (stageDurationSeconds - stageElapsedSeconds).coerceAtLeast(0f)
-        val waitingForNext = currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && enemies.isEmpty()
+        val waitingForNext = currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && pendingQueueCount == 0 && enemies.isEmpty()
         val nextWaveIn = if (currentWaveNumber < 4) {
             (waveTriggerTimes[currentWaveNumber] - stageElapsedSeconds).coerceAtLeast(0f)
         } else 0f
@@ -3090,7 +3572,7 @@ class GameEngine {
         for (wIdx in currentWaveNumber.coerceAtLeast(0) until 4) {
             futureWavesRemaining += waveEnemyCounts[wIdx]
         }
-        val waveEnemiesLeft = (activeEnemyCount + enemiesToSpawnInWave).coerceAtLeast(0)
+        val waveEnemiesLeft = (activeEnemyCount + enemiesToSpawnInWave + pendingQueueCount).coerceAtLeast(0)
         val stageEnemiesLeft = (waveEnemiesLeft + futureWavesRemaining).coerceAtLeast(0)
         val totalStageQuota = waveEnemyCounts.sum()
         val currentWaveCap = waveEnemyCounts[(currentWaveNumber - 1).coerceIn(0, 3)]

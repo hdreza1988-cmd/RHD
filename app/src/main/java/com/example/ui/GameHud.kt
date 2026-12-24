@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MedicalServices
 import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Icon
@@ -525,6 +526,68 @@ fun GameHud(
                                 color = TacticalEmerald,
                                 fontWeight = FontWeight.Bold
                             )
+                        )
+                    }
+                }
+            }
+
+            // Active reload telemetry pill (always visible in AUTO and MANUAL modes)
+            AnimatedVisibility(
+                visible = hud.isReloading,
+                enter = fadeIn(),
+                exit = fadeOut()
+            ) {
+                val rProgress = hud.reloadProgress.coerceIn(0f, 1f)
+                val rPct = (rProgress * 100f).toInt().coerceIn(0, 100)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(TacticalBg.copy(alpha = 0.86f))
+                        .border(1.dp, TacticalAmberBright.copy(alpha = 0.82f), RoundedCornerShape(8.dp))
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                        .testTag("hud_reload_indicator")
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = null,
+                            tint = TacticalAmberBright,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.hud_reloading_weapon, hud.weapon.shortName),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = TacticalAmberBright,
+                                fontWeight = FontWeight.ExtraBold,
+                                fontSize = 10.sp,
+                                letterSpacing = 0.7.sp
+                            )
+                        )
+                        Text(
+                            text = "${"%.1f".format(hud.reloadRemainingSeconds)}s • $rPct%",
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = TacticalBone,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 10.sp
+                            )
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .width(146.dp)
+                            .height(4.5.dp)
+                            .clip(RoundedCornerShape(2.5.dp))
+                            .background(Color(0xFF0D1114))
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxHeight()
+                                .fillMaxWidth(rProgress)
+                                .background(TacticalAmberBright)
                         )
                     }
                 }
