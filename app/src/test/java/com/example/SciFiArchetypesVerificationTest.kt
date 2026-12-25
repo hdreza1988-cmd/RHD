@@ -642,6 +642,46 @@ class SciFiArchetypesVerificationTest {
         lineUpBmp.recycle()
     }
 
+    @Test
+    fun all10ArchetypesEmitUniqueAudioCuesDuringCombat() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val soundEffects = SoundEffects(context)
+        soundEffects.preload()
+        assertTrue("SoundEffects must preload successfully", soundEffects.isLoaded)
+
+        val soundEventMap = mapOf(
+            EnemyKind.PULSE to GameSoundEvent.SCIFI_PULSE,
+            EnemyKind.ORB to GameSoundEvent.SCIFI_ORB,
+            EnemyKind.SPARK to GameSoundEvent.SCIFI_SPARK,
+            EnemyKind.GLYPH to GameSoundEvent.SCIFI_GLYPH,
+            EnemyKind.MIST to GameSoundEvent.SCIFI_MIST,
+            EnemyKind.BOUNCE to GameSoundEvent.SCIFI_BOUNCE,
+            EnemyKind.ARC to GameSoundEvent.SCIFI_ARC,
+            EnemyKind.SPLIT to GameSoundEvent.SCIFI_SPLIT,
+            EnemyKind.WISP to GameSoundEvent.SCIFI_WISP,
+            EnemyKind.NOVA to GameSoundEvent.SCIFI_NOVA
+        )
+
+        for (kind in sciFiKinds) {
+            val eng = prepareOpenArena(0) // Chapter 1 Stage 1 arena
+            val expectedEvent = soundEventMap.getValue(kind)
+            spawnVisible(eng, 800 + kind.ordinal, kind, dx = 240f)
+
+            var emitted = false
+            for (step in 0 until 120) {
+                eng.step(1f / 60f)
+                val drained = eng.drainSounds()
+                if (drained.contains(expectedEvent)) {
+                    emitted = true
+                    break
+                }
+            }
+            assertTrue("${kind.name} must emit its unique audio cue (${expectedEvent.name}) during combat in Stage 1", emitted)
+            soundEffects.play(expectedEvent)
+        }
+        soundEffects.release()
+    }
+
     private fun renderLiveStage1Scene(
         engine: GameEngine,
         context: Context,

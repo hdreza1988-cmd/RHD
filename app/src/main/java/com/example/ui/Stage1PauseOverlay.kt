@@ -153,15 +153,16 @@ fun Stage1PauseOverlay(
     modifier: Modifier = Modifier
 ) {
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showCodex by rememberSaveable { mutableStateOf(false) }
 
-    BackHandler(enabled = showSettings) {
+    BackHandler(enabled = showSettings || showCodex) {
         onStopMusicPreview()
-        showSettings = false
+        if (showCodex) showCodex = false else showSettings = false
     }
 
-    DisposableEffect(showSettings) {
+    DisposableEffect(showSettings, showCodex) {
         onDispose {
-            if (showSettings) {
+            if (showSettings || showCodex) {
                 onStopMusicPreview()
             }
         }
@@ -179,67 +180,72 @@ fun Stage1PauseOverlay(
         val compactHeight = maxHeight < 430.dp
         val isWideSettings = maxWidth >= 560.dp
 
-        AnimatedContent(
-            targetState = showSettings,
-            transitionSpec = {
-                (fadeIn(tween(170)) + scaleIn(initialScale = 0.97f, animationSpec = tween(170)))
-                    .togetherWith(fadeOut(tween(130)))
-            },
-            label = "stage1_pause_view_transition"
-        ) { inSettings ->
-            if (!inSettings) {
-                Stage1PauseMainCard(
-                    hud = hud,
-                    onResume = {
-                        onStopMusicPreview()
-                        onResume()
-                    },
-                    onRestart = {
-                        onStopMusicPreview()
-                        onRestart()
-                    },
-                    onStages = {
-                        onStopMusicPreview()
-                        onStages()
-                    },
-                    onMenu = {
-                        onStopMusicPreview()
-                        onMenu()
-                    },
-                    onOpenSettings = { showSettings = true }
-                )
-            } else {
-                Stage1PauseSettingsCard(
-                    isWide = isWideSettings,
-                    compactHeight = compactHeight,
-                    graphicsPreset = graphicsPreset,
-                    adaptivePerformanceEnabled = adaptivePerformanceEnabled,
-                    performanceSnapshot = performanceSnapshot,
-                    musicSettings = musicSettings,
-                    activeMusicTrack = activeMusicTrack,
-                    previewingTrackId = previewingTrackId,
-                    audioSettings = audioSettings,
-                    movementMode = movementMode,
-                    shootingMode = shootingMode,
-                    onSelectGraphicsPreset = onSelectGraphicsPreset,
-                    onToggleAdaptivePerformance = onToggleAdaptivePerformance,
-                    onSelectMusicMode = onSelectMusicMode,
-                    onSelectMusicTrack = onSelectMusicTrack,
-                    onSkipNextRandomMusic = onSkipNextRandomMusic,
-                    onToggleMusicPreview = onToggleMusicPreview,
-                    onStopMusicPreview = onStopMusicPreview,
-                    onSetMasterVolume = onSetMasterVolume,
-                    onSetMusicVolume = onSetMusicVolume,
-                    onSetChannelVolume = onSetChannelVolume,
-                    onResetAudioDefaults = onResetAudioDefaults,
-                    onPreviewSound = onPreviewSound,
-                    onSelectMovementMode = onSelectMovementMode,
-                    onSelectShootingMode = onSelectShootingMode,
-                    onBack = {
-                        onStopMusicPreview()
-                        showSettings = false
-                    }
-                )
+        if (showCodex) {
+            TacticalCodexScreen(onBack = { showCodex = false })
+        } else {
+            AnimatedContent(
+                targetState = showSettings,
+                transitionSpec = {
+                    (fadeIn(tween(170)) + scaleIn(initialScale = 0.97f, animationSpec = tween(170)))
+                        .togetherWith(fadeOut(tween(130)))
+                },
+                label = "stage1_pause_view_transition"
+            ) { inSettings ->
+                if (!inSettings) {
+                    Stage1PauseMainCard(
+                        hud = hud,
+                        onResume = {
+                            onStopMusicPreview()
+                            onResume()
+                        },
+                        onRestart = {
+                            onStopMusicPreview()
+                            onRestart()
+                        },
+                        onStages = {
+                            onStopMusicPreview()
+                            onStages()
+                        },
+                        onMenu = {
+                            onStopMusicPreview()
+                            onMenu()
+                        },
+                        onOpenSettings = { showSettings = true },
+                        onOpenCodex = { showCodex = true }
+                    )
+                } else {
+                    Stage1PauseSettingsCard(
+                        isWide = isWideSettings,
+                        compactHeight = compactHeight,
+                        graphicsPreset = graphicsPreset,
+                        adaptivePerformanceEnabled = adaptivePerformanceEnabled,
+                        performanceSnapshot = performanceSnapshot,
+                        musicSettings = musicSettings,
+                        activeMusicTrack = activeMusicTrack,
+                        previewingTrackId = previewingTrackId,
+                        audioSettings = audioSettings,
+                        movementMode = movementMode,
+                        shootingMode = shootingMode,
+                        onSelectGraphicsPreset = onSelectGraphicsPreset,
+                        onToggleAdaptivePerformance = onToggleAdaptivePerformance,
+                        onSelectMusicMode = onSelectMusicMode,
+                        onSelectMusicTrack = onSelectMusicTrack,
+                        onSkipNextRandomMusic = onSkipNextRandomMusic,
+                        onToggleMusicPreview = onToggleMusicPreview,
+                        onStopMusicPreview = onStopMusicPreview,
+                        onSetMasterVolume = onSetMasterVolume,
+                        onSetMusicVolume = onSetMusicVolume,
+                        onSetChannelVolume = onSetChannelVolume,
+                        onResetAudioDefaults = onResetAudioDefaults,
+                        onPreviewSound = onPreviewSound,
+                        onSelectMovementMode = onSelectMovementMode,
+                        onSelectShootingMode = onSelectShootingMode,
+                        onBack = {
+                            onStopMusicPreview()
+                            showSettings = false
+                        }
+                    )
+                }
             }
         }
     }
@@ -252,7 +258,8 @@ private fun Stage1PauseMainCard(
     onRestart: () -> Unit,
     onStages: () -> Unit,
     onMenu: () -> Unit,
-    onOpenSettings: () -> Unit
+    onOpenSettings: () -> Unit,
+    onOpenCodex: () -> Unit
 ) {
     var detailsExpanded by rememberSaveable { mutableStateOf(false) }
     val cardBg = Color(0xE60D1216)
@@ -403,9 +410,9 @@ private fun Stage1PauseMainCard(
             )
         }
 
-        // Compact Icon-First Secondary Action Bar (Restart, Stages, Menu, Settings)
+        // Compact Icon-First Secondary Action Bar (Restart, Stages, Menu, Settings, Codex)
         Row(
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.fillMaxWidth()
         ) {
             PauseIconActionButton(
@@ -438,6 +445,14 @@ private fun Stage1PauseMainCard(
                 contentDescriptionText = stringResource(R.string.pause_settings_desc),
                 onClick = onOpenSettings,
                 testTag = "pause_settings_button",
+                modifier = Modifier.weight(1f)
+            )
+            PauseIconActionButton(
+                icon = Icons.Filled.Info,
+                label = "CODEX",
+                contentDescriptionText = "Tactical Enemy Codex",
+                onClick = onOpenCodex,
+                testTag = "pause_codex_button",
                 modifier = Modifier.weight(1f)
             )
         }

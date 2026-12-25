@@ -2412,6 +2412,42 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.23.2",
+            versionCode = 48,
+            releaseDate = "2026-12-25",
+            publicSummary = "Explore in-depth lore and stats for all 10 enemy archetypes in the new Tactical Codex, accompanied by unique combat sound effects.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Tactical Codex & Enemy Audio Cues",
+                    description = "Access the Tactical Codex from the pause menu to review detailed background lore, threat levels, armor types, and attack patterns for Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova. Enjoy distinct combat audio cues for every attack."
+                )
+            ),
+            summary = "Added in-game tactical enemy codex screen accessible from the pause menu with background lore and stats for Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova, along with synthesized tactical audio sound effects and impact cues for each archetype attack pattern.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Add Tactical Codex screen and distinct audio cues for all 10 sci-fi enemy archetypes",
+                    description = "Added in-game tactical enemy codex screen accessible from the pause menu with background lore and stats for Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova, along with synthesized tactical audio sound effects and impact cues for each archetype attack pattern.",
+                    affectedFeatures = listOf("Tactical Codex", "Enemy Audio Cues"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/TacticalCodexScreen.kt",
+                        "app/src/main/java/com/example/ui/Stage1PauseOverlay.kt",
+                        "app/src/main/java/com/example/game/SoundEffects.kt",
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -2556,7 +2556,7 @@ class GameEngine {
                         )
                         e.muzzleFlashTimer = 0.12f
                         addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 0.8f else 2.0f)
-                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        emitSound(GameSoundEvent.SCIFI_PULSE)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * waveCooldownScale(e.waveTier)
                     } else {
                         spawnSciFiEffect(
@@ -2578,7 +2578,7 @@ class GameEngine {
                         )
                         e.muzzleFlashTimer = 0.16f
                         addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 1.8f else 4.2f)
-                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        emitSound(GameSoundEvent.SCIFI_NOVA)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.65f) * waveCooldownScale(e.waveTier)
                     }
                 }
@@ -2765,6 +2765,7 @@ class GameEngine {
                             radius = 12.5f,
                             life = 3.4f
                         )
+                        emitSound(GameSoundEvent.SCIFI_ORB)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
                     }
                     EnemyKind.SPARK -> {
@@ -2780,6 +2781,7 @@ class GameEngine {
                             zigzagAmp = 185f,
                             zigzagFreq = 13.5f
                         )
+                        emitSound(GameSoundEvent.SCIFI_SPARK)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
                     }
                     EnemyKind.GLYPH -> {
@@ -2805,7 +2807,7 @@ class GameEngine {
                             )
                         )
                         e.muzzleFlashTimer = 0.10f
-                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        emitSound(GameSoundEvent.SCIFI_GLYPH)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * cdScale
                     }
                     EnemyKind.MIST -> {
@@ -2835,7 +2837,7 @@ class GameEngine {
                             )
                         )
                         e.muzzleFlashTimer = 0.10f
-                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        emitSound(GameSoundEvent.SCIFI_MIST)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * cdScale
                     }
                     EnemyKind.BOUNCE -> {
@@ -2850,6 +2852,7 @@ class GameEngine {
                             life = 3.8f,
                             bouncesRemaining = 2
                         )
+                        emitSound(GameSoundEvent.SCIFI_BOUNCE)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
                     }
                     EnemyKind.ARC -> {
@@ -2864,6 +2867,7 @@ class GameEngine {
                             life = 1.85f,
                             arcHalfAngle = 0.72f
                         )
+                        emitSound(GameSoundEvent.SCIFI_ARC)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
                     }
                     EnemyKind.SPLIT -> {
@@ -2879,6 +2883,7 @@ class GameEngine {
                             splitRemaining = 1,
                             splitDelay = 0.65f
                         )
+                        emitSound(GameSoundEvent.SCIFI_SPLIT)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
                     }
                     EnemyKind.WISP -> {
@@ -2894,6 +2899,7 @@ class GameEngine {
                             homing = true,
                             turnRate = 1.32f
                         )
+                        emitSound(GameSoundEvent.SCIFI_WISP)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
                     }
                     EnemyKind.NOVA -> {

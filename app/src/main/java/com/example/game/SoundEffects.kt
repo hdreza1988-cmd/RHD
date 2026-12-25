@@ -58,6 +58,16 @@ class SoundEffects(private val context: Context) {
                 loadSynth(cache, GameSoundEvent.RELOAD, synthesizeTone(0.09f, 680f, 960f, 0.32f))
                 loadSynth(cache, GameSoundEvent.WAVE_START, synthesizeHorn())
                 loadSynth(cache, GameSoundEvent.GRENADE_THROW, synthesizeWhoosh(0.14f))
+                loadSynth(cache, GameSoundEvent.SCIFI_PULSE, synthesizeTone(0.32f, 320f, 110f, 0.68f))
+                loadSynth(cache, GameSoundEvent.SCIFI_ORB, synthesizeTone(0.24f, 880f, 440f, 0.60f))
+                loadSynth(cache, GameSoundEvent.SCIFI_SPARK, synthesizeGunshot(0.12f, 1200f, 300f, 0.72f))
+                loadSynth(cache, GameSoundEvent.SCIFI_GLYPH, synthesizeTone(0.40f, 220f, 440f, 0.65f))
+                loadSynth(cache, GameSoundEvent.SCIFI_MIST, synthesizeWhoosh(0.35f))
+                loadSynth(cache, GameSoundEvent.SCIFI_BOUNCE, synthesizeExplosion(0.18f))
+                loadSynth(cache, GameSoundEvent.SCIFI_ARC, synthesizeWhoosh(0.22f))
+                loadSynth(cache, GameSoundEvent.SCIFI_SPLIT, synthesizeChime())
+                loadSynth(cache, GameSoundEvent.SCIFI_WISP, synthesizeTone(0.30f, 540f, 1080f, 0.55f))
+                loadSynth(cache, GameSoundEvent.SCIFI_NOVA, synthesizeExplosion(0.65f))
             }
             isLoaded = true
         }

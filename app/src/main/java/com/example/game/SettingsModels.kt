@@ -216,7 +216,17 @@ object SoundCatalog {
             description = "Incoming enemy wave warning horn",
             category = SoundCategory.TACTICAL,
             baseGain = 0.62f
-        )
+        ),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_PULSE, title = "Pulse Caster", description = "Hypersonic acoustic resonator pulse cue", category = SoundCategory.COMBAT, baseGain = 0.70f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_ORB, title = "Orb Weaver", description = "Porcelain plasma orb launch cue", category = SoundCategory.COMBAT, baseGain = 0.60f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_SPARK, title = "Spark Coil", description = "Tesla induction zigzag arc zap", category = SoundCategory.COMBAT, baseGain = 0.65f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_GLYPH, title = "Glyph Scribe", description = "Terrain energy sigil planting cue", category = SoundCategory.COMBAT, baseGain = 0.62f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_MIST, title = "Mist Alchemist", description = "Caustic vapor hazmat cloud hiss", category = SoundCategory.COMBAT, baseGain = 0.58f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_BOUNCE, title = "Bounce Striker", description = "Kinetic shock pad rebound thud", category = SoundCategory.COMBAT, baseGain = 0.64f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_ARC, title = "Arc Blade", description = "Chromium crescent scythe blade swish", category = SoundCategory.COMBAT, baseGain = 0.68f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_SPLIT, title = "Split Prism", description = "Amber quartz tri-star prism split", category = SoundCategory.COMBAT, baseGain = 0.66f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_WISP, title = "Wisp Keeper", description = "Soothing ivory gold homing wisp chime", category = SoundCategory.COMBAT, baseGain = 0.55f),
+        SoundChannelDescriptor(event = GameSoundEvent.SCIFI_NOVA, title = "Nova Warden", description = "Supernova reactor star-fortress shockwave", category = SoundCategory.COMBAT, baseGain = 0.85f)
     )
 
     private val byEvent: Map<GameSoundEvent, SoundChannelDescriptor> =

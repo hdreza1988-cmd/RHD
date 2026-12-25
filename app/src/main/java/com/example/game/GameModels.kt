@@ -855,7 +855,17 @@ enum class GameSoundEvent {
     DASH,
     RELOAD,
     WAVE_START,
-    GRENADE_THROW
+    GRENADE_THROW,
+    SCIFI_PULSE,
+    SCIFI_ORB,
+    SCIFI_SPARK,
+    SCIFI_GLYPH,
+    SCIFI_MIST,
+    SCIFI_BOUNCE,
+    SCIFI_ARC,
+    SCIFI_SPLIT,
+    SCIFI_WISP,
+    SCIFI_NOVA
 }
 
 @Immutable
