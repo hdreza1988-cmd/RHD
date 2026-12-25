@@ -14,6 +14,7 @@ import android.graphics.Shader
 import com.example.game.EnemyEntity
 import com.example.game.EnemyKind
 import com.example.game.GraphicsPreset
+import com.example.game.StageMapTheme
 import com.example.ui.Stage1EnemySpriteCache.Colors
 import com.example.ui.Stage1EnemySpriteCache.SpriteLayer
 import kotlin.math.PI
@@ -70,6 +71,19 @@ internal object Stage1EnemyRenderer {
     private val variantDustColors = intArrayOf(
         0xFFCFB48A.toInt(), 0xFFD9BE93.toInt(), 0xFFB89E79.toInt(), 0xFFCBA67E.toInt()
     )
+
+    private fun dustColorFor(theme: StageMapTheme, variant: Int): Int = when (theme) {
+        StageMapTheme.DESERT_MILITARY -> variantDustColors[variant]
+        StageMapTheme.DESERT_FRONTIER -> 0xFFB8835B.toInt()
+        StageMapTheme.ALIEN_JUNGLE -> 0xFF4A6B52.toInt()
+        StageMapTheme.INDUSTRIAL_COMPLEX -> 0xFF5A524D.toInt()
+        StageMapTheme.ARCTIC_RESEARCH -> 0xFFDCEBF5.toInt()
+        StageMapTheme.RUINED_CITY -> 0xFF7D7872.toInt()
+        StageMapTheme.SECRET_LABORATORY -> 0xFF6B8494.toInt()
+        StageMapTheme.MOUNTAIN_FORTRESS -> 0xFF728091.toInt()
+        StageMapTheme.ALIEN_DOMINION -> 0xFF5F5685.toInt()
+        StageMapTheme.ALIEN_MOTHERSHIP -> 0xFF6E4C5C.toInt()
+    }
 
     // Cached unit-space gradients positioned via shaderMatrix
     private val sniperBeamGrad = LinearGradient(
@@ -233,12 +247,13 @@ internal object Stage1EnemyRenderer {
         e: EnemyEntity,
         worldTime: Float,
         graphicsPreset: GraphicsPreset,
-        allowCloudShadows: Boolean = true
+        allowCloudShadows: Boolean = true,
+        theme: StageMapTheme = StageMapTheme.DESERT_MILITARY
     ) {
         val tier = presetTier(graphicsPreset, allowCloudShadows)
         val variant = cosmeticVariant(e.id)
         if (e.kind.isBoss) {
-            drawStage1TankBoss(canvas, e, worldTime, tier, variant)
+            drawStage1TankBoss(canvas, e, worldTime, tier, variant, theme)
             return
         }
 
@@ -288,7 +303,7 @@ internal object Stage1EnemyRenderer {
 
         // Subtle sprint / march dust wisps beneath boots on MEDIUM+ presets
         if (tier >= 1 && moveBlend > 0.25f) {
-            drawGroundDustWisps(canvas, e, worldTime, scale, variant, moveBlend, strideSin)
+            drawGroundDustWisps(canvas, e, worldTime, scale, variant, moveBlend, strideSin, theme)
         }
 
         // 3. Soft dual-layer NW->SE desert contact shadows
@@ -958,7 +973,8 @@ internal object Stage1EnemyRenderer {
         e: EnemyEntity,
         worldTime: Float,
         tier: Int,
-        variant: Int
+        variant: Int,
+        theme: StageMapTheme = StageMapTheme.DESERT_MILITARY
     ) {
         val lvl = e.kind.bossLevel.coerceIn(1, 3)
         val scale = visualScaleFor(e.kind)
@@ -978,10 +994,10 @@ internal object Stage1EnemyRenderer {
             drawRadialGrad(canvas, grad, e.x, e.y, e.kind.radius * 1.48f, (pulse * 255).toInt())
         }
 
-        // Tread dust plumes & subtle exhaust haze when tank rolls across desert ground
+        // Tread dust plumes & subtle exhaust haze when tank rolls across terrain
         val speed = hypot(e.vx, e.vy)
         if (tier >= 1 && speed > 8f) {
-            drawTankDustTrail(canvas, e, worldTime, hullW, hullH, variant)
+            drawTankDustTrail(canvas, e, worldTime, hullW, hullH, variant, theme)
         }
 
         val bodyDeg = e.bodyAngle * RAD_TO_DEG
@@ -1149,13 +1165,14 @@ internal object Stage1EnemyRenderer {
         scale: Float,
         variant: Int,
         moveBlend: Float,
-        strideSin: Float
+        strideSin: Float,
+        theme: StageMapTheme = StageMapTheme.DESERT_MILITARY
     ) {
         val backX = -cos(e.bodyAngle)
         val backY = -sin(e.bodyAngle)
         val sideX = -backY
         val sideY = backX
-        dustPaint.color = variantDustColors[variant]
+        dustPaint.color = dustColorFor(theme, variant)
         for (i in 0..1) {
             val phase = ((worldTime * 3.2f + e.id * 0.7f + i * 0.5f) % 1f)
             val dist = (8f + phase * 18f) * scale
@@ -1173,13 +1190,14 @@ internal object Stage1EnemyRenderer {
         worldTime: Float,
         hullW: Float,
         hullH: Float,
-        variant: Int
+        variant: Int,
+        theme: StageMapTheme = StageMapTheme.DESERT_MILITARY
     ) {
         val backX = -cos(e.bodyAngle)
         val backY = -sin(e.bodyAngle)
         val sideX = -backY
         val sideY = backX
-        dustPaint.color = variantDustColors[variant]
+        dustPaint.color = dustColorFor(theme, variant)
         for (side in floatArrayOf(-1f, 1f)) {
             val lat = side * hullH * 0.54f
             for (i in 0..1) {

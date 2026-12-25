@@ -1,7 +1,7 @@
 {
-  "last_batch_fingerprint": "ed31db5611cd03b3b17a0d1b9b23f16855372eb48dce5512f83173178f6106f3",
-  "last_batch_id": null,
-  "last_version_code": 43,
-  "last_version_name": "1.20.2",
+  "last_batch_fingerprint": "13d0065e4b468df54cfc28547d20096f5a0625cd17927af2a98a4ff8fa68882e",
+  "last_batch_id": "global-stage1-defaults-v1-21-0",
+  "last_version_code": 44,
+  "last_version_name": "1.21.0",
   "updated_at": "2026-12-25"
 }

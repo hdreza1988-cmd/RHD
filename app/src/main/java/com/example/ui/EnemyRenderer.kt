@@ -28,19 +28,20 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 internal fun DrawScope.drawSpawnFlares(engine: GameEngine) {
-    val isStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
+    val useRestrained = engine.currentStageVisualConfig.useRestrainedActionFeedback
+    val isDesertStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
+    val accentColor = if (isDesertStage1) Color(0xFFD99B4E) else engine.currentStage.mapTheme.accentHint
+    val coreHighlight = if (isDesertStage1) Color(0xFFEBD09E) else Color.White.copy(alpha = 0.85f)
     for (fl in engine.spawnFlares) {
         if (fl.radius <= 1f || fl.maxLife <= 0f) continue
         val t = (fl.life / fl.maxLife).coerceIn(0f, 1f)
-        if (isStage1) {
+        if (useRestrained) {
             val pulse = 0.80f + 0.20f * sin(engine.worldTime * 9f)
             val ringR = fl.radius * (0.58f + (1f - t) * 0.42f)
-            val sandAmber = Color(0xFFD99B4E)
-            val dustGold = Color(0xFFEBD09E)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        sandAmber.copy(alpha = 0.14f * t),
+                        accentColor.copy(alpha = 0.14f * t),
                         Color.Transparent
                     ),
                     center = Offset(fl.x, fl.y),
@@ -50,13 +51,13 @@ internal fun DrawScope.drawSpawnFlares(engine: GameEngine) {
                 center = Offset(fl.x, fl.y)
             )
             drawCircle(
-                color = sandAmber.copy(alpha = 0.42f * t * pulse),
+                color = accentColor.copy(alpha = 0.42f * t * pulse),
                 radius = ringR,
                 center = Offset(fl.x, fl.y),
                 style = Stroke(width = 2.0f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 9f), 0f))
             )
             drawCircle(
-                color = dustGold.copy(alpha = 0.36f * t),
+                color = coreHighlight.copy(alpha = 0.36f * t),
                 radius = 3.2f * pulse,
                 center = Offset(fl.x, fl.y)
             )

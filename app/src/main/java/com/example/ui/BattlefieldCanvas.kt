@@ -125,7 +125,8 @@ private fun DrawScope.drawTopDownBattlefield(
         )
         drawAutoLockReticle(engine)
         drawEnemies(engine, graphicsPreset)
-        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+        val visualCfg = engine.currentStageVisualConfig
+        if (visualCfg.useUpgradedPlayerRenderer) {
             Stage1OperatorRenderer.drawOperatorPlayer(
                 canvas = native,
                 engine = engine,
@@ -135,7 +136,7 @@ private fun DrawScope.drawTopDownBattlefield(
         } else {
             drawJokerPlayer(engine, engine.deathAnimProgress)
         }
-        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+        if (visualCfg.useStylizedProjectiles) {
             Stage1ProjectileRenderer.drawStage1Projectiles(
                 canvas = native,
                 engine = engine,
@@ -174,7 +175,17 @@ private fun DrawScope.drawTopDownBattlefield(
             native, textures.appContext, engine, textures, graphicsPreset
         ) == true
         if (!renderedCustomBorder) {
-            BattlefieldNativeRenderer.drawWorldBorder(native, engine.worldWidth, engine.worldHeight)
+            BattlefieldNativeRenderer.drawWorldBorder(
+                native,
+                engine.worldWidth,
+                engine.worldHeight,
+                android.graphics.Color.argb(
+                    0x7A,
+                    (theme.accentHint.red * 255f).toInt(),
+                    (theme.accentHint.green * 255f).toInt(),
+                    (theme.accentHint.blue * 255f).toInt()
+                )
+            )
         }
     }
 
@@ -191,9 +202,9 @@ private fun DrawScope.drawTopDownBattlefield(
 
     // Brief warm atmospheric flash on heavy explosions / tank kills
     val effectiveBloom = graphicsPreset.bloomMultiplier * adaptive.bloomScale
-    val isStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
+    val restrainedFeedback = engine.currentStageVisualConfig.useRestrainedActionFeedback
     if (graphicsPreset.showDynamicLighting && engine.explosionLightFlash > 0.01f) {
-        val flashAlpha = if (isStage1) {
+        val flashAlpha = if (restrainedFeedback) {
             (engine.explosionLightFlash * 0.11f * effectiveBloom).coerceIn(0f, 0.10f)
         } else {
             (engine.explosionLightFlash * 0.24f * effectiveBloom).coerceIn(0f, 0.34f)
@@ -386,15 +397,17 @@ private fun DrawScope.drawPickups(engine: GameEngine, preset: GraphicsPreset) {
 }
 
 private fun DrawScope.drawEnemies(engine: GameEngine, preset: GraphicsPreset) {
-    val isStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
+    val useUpgradedEnemies = engine.currentStageVisualConfig.useUpgradedEnemyRenderer
+    val stageTheme = engine.currentStage.mapTheme
     for (e in engine.enemies) {
-        if (isStage1) {
+        if (useUpgradedEnemies) {
             Stage1EnemyRenderer.drawStage1Enemy(
                 canvas = drawContext.canvas.nativeCanvas,
                 e = e,
                 worldTime = engine.worldTime,
                 graphicsPreset = preset,
-                allowCloudShadows = engine.adaptiveProfile.allowCloudShadows
+                allowCloudShadows = engine.adaptiveProfile.allowCloudShadows,
+                theme = stageTheme
             )
         } else if (e.kind.isBoss) {
             drawTankBoss(e, engine.worldTime, preset)

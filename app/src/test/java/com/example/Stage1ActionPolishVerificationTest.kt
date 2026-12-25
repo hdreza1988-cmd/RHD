@@ -106,11 +106,14 @@ class Stage1ActionPolishVerificationTest {
             step(0.016f)
         }
 
-        // Stage 1 shake is restrained while Stage 2 retains full legacy shake
-        assertTrue(
-            "Stage 1 shake (${stage1Engine.shakeIntensity}) should be softer than Stage 2 (${stage2Engine.shakeIntensity})",
-            stage1Engine.shakeIntensity in 0.1f..(stage2Engine.shakeIntensity * 0.5f)
+        // Restrained weapon recoil shake is now shared consistently across all stages
+        assertEquals(
+            "Stage 1 and Stage 2 should share identical restrained recoil shake",
+            stage1Engine.shakeIntensity,
+            stage2Engine.shakeIntensity,
+            0.001f
         )
+        assertTrue("Restrained recoil shake should be positive and moderate", stage1Engine.shakeIntensity in 0.1f..2.5f)
 
         // Reload mechanics and timing are unchanged between Stage 1 and Stage 2
         assertEquals(
@@ -119,7 +122,7 @@ class Stage1ActionPolishVerificationTest {
             0.0001f
         )
 
-        // Stages 2..150 remain excluded from Stage 1 polish pipeline
+        // Desert outpost landmark environment remains scoped exclusively to Stage 1
         assertTrue(Stage1DesertEnvironmentRenderer.matches(stage1Engine.currentStage))
         assertFalse(Stage1DesertEnvironmentRenderer.matches(stage2Engine.currentStage))
     }

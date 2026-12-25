@@ -677,8 +677,8 @@ private fun RhdApp(
                         )
                     }
 
-                    val isStage1 = hud.chapterNumber == 1 && hud.stageNumber == 1
-                    if (isStage1) {
+                    val hudVisualCfg = com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber)
+                    if (hudVisualCfg.useMinimalPauseMenu) {
                         AnimatedVisibility(
                             visible = screen == GameScreen.PAUSED && !connectionLost,
                             enter = fadeIn(tween(170)) + scaleIn(initialScale = 0.96f, animationSpec = tween(170)),
@@ -739,7 +739,7 @@ private fun RhdApp(
                     }
 
                     if (screen == GameScreen.STAGE_CLEAR && !connectionLost) {
-                        if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+                        if (hudVisualCfg.useModernVictoryOverlay) {
                             Stage1VictoryOverlay(
                                 hud = hud,
                                 onNextStage = viewModel::deployNextStage,

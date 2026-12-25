@@ -63,7 +63,9 @@ fun ControlsOverlay(
         onDispose { onFiringChange(false) }
     }
 
-    val isMinimalStage1 = hud.chapterNumber == 1 && hud.stageNumber == 1
+    val isMinimalStage1 = com.example.game.StageVisualDefaults
+        .resolve(hud.chapterNumber, hud.stageNumber)
+        .useMinimalControls
 
     Box(modifier = modifier.fillMaxSize()) {
         // Full-screen touch layers for FLOATING_JOYSTICK and NO_JOYSTICK (behind buttons)

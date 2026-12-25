@@ -233,10 +233,10 @@ class Pure2DConversionTest {
             engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
             assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
 
-            // Stages 2..150 must keep base scale (1.0f multiplier)
+            // Stages 2..150 now inherit the shared 1.15f camera zoom baseline (applied once)
             engine.startStage(CampaignData.getStage(1), Difficulty.VETERAN)
-            assertEquals(1.0f, engine.stageCameraZoomMultiplier(), 0.0001f)
-            assertEquals(expectedBase, engine.worldScale, 0.001f)
+            assertEquals(GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.stageCameraZoomMultiplier(), 0.0001f)
+            assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
 
             // Switch back to Stage 1 and test 4-corner clamping + world/screen round-trip
             engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)

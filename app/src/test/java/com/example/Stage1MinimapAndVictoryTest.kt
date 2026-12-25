@@ -183,7 +183,7 @@ class Stage1MinimapAndVictoryTest {
         }
         assertTrue("Stage 2 should enter celebration state", s2SawCelebration)
         assertTrue("Stage 2 should clear", stage2Engine.isStageClear)
-        assertFalse("Stages 2+ must keep baseline celebration particles", s2SawStage1OnlyParticles)
+        assertTrue("Stages 2+ now inherit celebratory confetti and sparkle bursts", s2SawStage1OnlyParticles)
     }
 
     @Test
@@ -220,7 +220,7 @@ class Stage1MinimapAndVictoryTest {
     }
 
     @Test
-    fun stage2HudKeepsBaselineMinimapInsteadOfStage1Minimap() {
+    fun stage2HudInheritsTacticalMinimapAndShowsOffscreenCount() {
         val stage2Hud = HudSnapshot(
             chapterNumber = 1,
             stageNumber = 2,
@@ -236,10 +236,10 @@ class Stage1MinimapAndVictoryTest {
         }
         composeRule.waitForIdle()
 
-        assertEquals(
-            0,
-            composeRule.onAllNodesWithTag("stage1_tactical_minimap").fetchSemanticsNodes().size
-        )
+        composeRule.onNodeWithTag("stage1_tactical_minimap").assertIsDisplayed()
+        composeRule.onNodeWithTag("stage1_minimap_offscreen_count")
+            .assertIsDisplayed()
+            .assertTextContains("OFF 1")
     }
 
     @Test

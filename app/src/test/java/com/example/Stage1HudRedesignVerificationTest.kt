@@ -586,8 +586,8 @@ class Stage1HudRedesignVerificationTest {
     }
 
     @Test
-    fun stages2To150PreserveLegacyHudUnchanged() {
-        val stage2Hud = HudSnapshot(chapterNumber = 1, stageNumber = 2)
+    fun stages2To150InheritMinimalHudWithoutStage1Recon() {
+        val stage2Hud = HudSnapshot(chapterNumber = 1, stageNumber = 2, stage1Exploration = null)
         composeRule.setContent {
             RhdTheme {
                 GameHud(hud = stage2Hud, onPause = {})
@@ -595,7 +595,8 @@ class Stage1HudRedesignVerificationTest {
         }
         composeRule.waitForIdle()
 
-        assertEquals(0, composeRule.onAllNodesWithTag("stage1_minimal_hud").fetchSemanticsNodes().size)
-        composeRule.onNodeWithText("ENEMIES LEFT", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithTag("stage1_minimal_hud").assertIsDisplayed()
+        composeRule.onNodeWithTag("stage1_tactical_minimap").assertIsDisplayed()
+        assertEquals(0, composeRule.onAllNodesWithTag("hud_stage1_recon").fetchSemanticsNodes().size)
     }
 }

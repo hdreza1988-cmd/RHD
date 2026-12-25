@@ -38,6 +38,44 @@ internal object BattlefieldNativeRenderer {
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
     private val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
     private val gradPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val shaderMatrix = android.graphics.Matrix()
+    private val cachedVignetteGradient = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x00000000, 0x520C0A08),
+        null,
+        Shader.TileMode.CLAMP
+    )
+    private val cachedSunShaftGradients = HashMap<Int, LinearGradient>(12)
+    private val cachedAtmosphereGradients = HashMap<Long, LinearGradient>(12)
+
+    private fun sunShaftGradientFor(argb: Int): LinearGradient {
+        cachedSunShaftGradients[argb]?.let { return it }
+        val rgb = argb and 0x00FFFFFF
+        val a1 = (argb ushr 24) and 0xFF
+        val a2 = (a1 * 0.42f).toInt()
+        val grad = LinearGradient(
+            0f, 0f, 1f, 1f,
+            intArrayOf(rgb or (a1 shl 24), rgb or (a2 shl 24), 0x00000000),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        cachedSunShaftGradients[argb] = grad
+        return grad
+    }
+
+    private fun atmosphereGradientFor(topArgb: Int, bottomArgb: Int): LinearGradient {
+        val key = (topArgb.toLong() shl 32) or (bottomArgb.toLong() and 0xFFFFFFFFL)
+        cachedAtmosphereGradients[key]?.let { return it }
+        val grad = LinearGradient(
+            0f, 0f, 1f, 1f,
+            intArrayOf(topArgb, 0x00000000, bottomArgb),
+            null,
+            Shader.TileMode.CLAMP
+        )
+        cachedAtmosphereGradients[key] = grad
+        return grad
+    }
+
     private val defaultLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
@@ -789,11 +827,16 @@ internal object BattlefieldNativeRenderer {
         }
     }
 
-    fun drawWorldBorder(c: Canvas, w: Float, h: Float) {
+    fun drawWorldBorder(
+        c: Canvas,
+        w: Float,
+        h: Float,
+        accentArgb: Int = 0x7AD99A3B
+    ) {
         strokePaint.color = 0xFF221B15.toInt()
         strokePaint.strokeWidth = 28f
         c.drawRect(0f, 0f, w, h, strokePaint)
-        strokePaint.color = 0x7AD99A3B
+        strokePaint.color = (accentArgb and 0x00FFFFFF) or 0x7A000000
         strokePaint.strokeWidth = 3f
         c.drawRect(14f, 14f, w - 14f, h - 14f, strokePaint)
     }
@@ -817,15 +860,12 @@ internal object BattlefieldNativeRenderer {
             val drift = sin(engine.worldTime * 0.25f) * 35f
             val baseCol = engine.currentChapter.sunShaftColor.toArgb()
             val baseA = (((baseCol ushr 24) / 255f) * effectiveBloom).coerceIn(0f, 0.20f)
-            val rgb = baseCol and 0x00FFFFFF
-            val a1 = (baseA * 255).toInt()
-            val a2 = (baseA * 0.42f * 255).toInt()
-            gradPaint.shader = LinearGradient(
-                0f, 0f, cw * 0.65f, ch * 0.95f,
-                intArrayOf(rgb or (a1 shl 24), rgb or (a2 shl 24), 0x00000000),
-                null,
-                Shader.TileMode.CLAMP
-            )
+            val packed = (baseCol and 0x00FFFFFF) or ((baseA * 255).toInt() shl 24)
+            val shaftGrad = sunShaftGradientFor(packed)
+            shaderMatrix.reset()
+            shaderMatrix.setScale((cw * 0.65f).coerceAtLeast(1f), (ch * 0.95f).coerceAtLeast(1f))
+            shaftGrad.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = shaftGrad
             tmpPath.reset()
             tmpPath.moveTo(cw * 0.08f + drift, 0f)
             tmpPath.lineTo(cw * 0.26f + drift, 0f)
@@ -844,24 +884,22 @@ internal object BattlefieldNativeRenderer {
         }
 
         if (graphicsPreset != GraphicsPreset.LOW) {
-            gradPaint.shader = LinearGradient(
-                0f, 0f, cw, ch,
-                intArrayOf(
-                    engine.currentChapter.atmosphereTop.toArgb(),
-                    0x00000000,
-                    engine.currentChapter.atmosphereBottom.toArgb()
-                ),
-                null,
-                Shader.TileMode.CLAMP
+            val atmoGrad = atmosphereGradientFor(
+                engine.currentChapter.atmosphereTop.toArgb(),
+                engine.currentChapter.atmosphereBottom.toArgb()
             )
+            shaderMatrix.reset()
+            shaderMatrix.setScale(cw.coerceAtLeast(1f), ch.coerceAtLeast(1f))
+            atmoGrad.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = atmoGrad
             c.drawRect(0f, 0f, cw, ch, gradPaint)
 
-            gradPaint.shader = RadialGradient(
-                cw * 0.5f, ch * 0.5f, max(cw, ch) * 0.72f,
-                intArrayOf(0x00000000, 0x520C0A08),
-                null,
-                Shader.TileMode.CLAMP
-            )
+            val vigR = max(cw, ch) * 0.72f
+            shaderMatrix.reset()
+            shaderMatrix.setScale(vigR, vigR)
+            shaderMatrix.postTranslate(cw * 0.5f, ch * 0.5f)
+            cachedVignetteGradient.setLocalMatrix(shaderMatrix)
+            gradPaint.shader = cachedVignetteGradient
             c.drawRect(0f, 0f, cw, ch, gradPaint)
             gradPaint.shader = null
         }
@@ -930,7 +968,7 @@ internal object BattlefieldNativeRenderer {
             c, textures.appContext, engine, textures, graphicsPreset
         ) == true
         if (!renderedCustomBorder) {
-            drawWorldBorder(c, engine.worldWidth, engine.worldHeight)
+            drawWorldBorder(c, engine.worldWidth, engine.worldHeight, theme.accentHint.toArgb())
         }
         c.restore()
 
@@ -1106,34 +1144,50 @@ internal object BattlefieldNativeRenderer {
             c.drawRect(pk.x - 8f, pk.y - 3f, pk.x + 8f, pk.y + 3f, fillPaint)
         }
 
-        // Enemies (clear top-down contrast silhouettes)
-        for (e in engine.enemies) {
-            val r = e.kind.radius
-            fillPaint.color = 0x700B0806
-            c.drawCircle(e.x + 7f, e.y + 8f, r * 1.05f, fillPaint)
-            val bodyCol = when {
-                e.kind.isBoss -> 0xFF991B1B.toInt()
-                e.kind == EnemyKind.HEAVY -> 0xFF7F1D1D.toInt()
-                e.kind == EnemyKind.DRONE -> 0xFF334155.toInt()
-                else -> 0xFFB91C1C.toInt()
+        // Enemies: use upgraded shared renderer across all stages with biome-matched dust
+        val visualCfg = engine.currentStageVisualConfig
+        if (visualCfg.useUpgradedEnemyRenderer) {
+            val stageTheme = engine.currentStage.mapTheme
+            for (e in engine.enemies) {
+                Stage1EnemyRenderer.drawStage1Enemy(
+                    canvas = c,
+                    e = e,
+                    worldTime = engine.worldTime,
+                    graphicsPreset = preset,
+                    allowCloudShadows = engine.adaptiveProfile.allowCloudShadows,
+                    theme = stageTheme
+                )
             }
-            c.save()
-            c.rotate((e.aimAngle * 180f / PI).toFloat(), e.x, e.y)
-            fillPaint.color = bodyCol
-            rect.set(e.x - r * 0.55f, e.y - r * 0.85f, e.x + r * 0.55f, e.y + r * 0.85f)
-            c.drawRoundRect(rect, 8f, 8f, fillPaint)
-            fillPaint.color = 0xFF14181E.toInt()
-            c.drawRect(e.x + 2f, e.y + 3f, e.x + r * 1.35f, e.y + 9f, fillPaint)
-            fillPaint.color = 0xFF28221F.toInt()
-            c.drawCircle(e.x, e.y, r * 0.52f, fillPaint)
-            fillPaint.color = 0xFFF87171.toInt()
-            c.drawCircle(e.x + r * 0.25f, e.y, 4.5f, fillPaint)
-            c.restore()
+        } else {
+            for (e in engine.enemies) {
+                val r = e.kind.radius
+                fillPaint.color = 0x700B0806
+                c.drawCircle(e.x + 7f, e.y + 8f, r * 1.05f, fillPaint)
+                val bodyCol = when {
+                    e.kind.isBoss -> 0xFF991B1B.toInt()
+                    e.kind == EnemyKind.HEAVY -> 0xFF7F1D1D.toInt()
+                    e.kind == EnemyKind.DRONE -> 0xFF334155.toInt()
+                    else -> 0xFFB91C1C.toInt()
+                }
+                c.save()
+                c.rotate((e.aimAngle * 180f / PI).toFloat(), e.x, e.y)
+                fillPaint.color = bodyCol
+                rect.set(e.x - r * 0.55f, e.y - r * 0.85f, e.x + r * 0.55f, e.y + r * 0.85f)
+                c.drawRoundRect(rect, 8f, 8f, fillPaint)
+                fillPaint.color = 0xFF14181E.toInt()
+                c.drawRect(e.x + 2f, e.y + 3f, e.x + r * 1.35f, e.y + 9f, fillPaint)
+                fillPaint.color = 0xFF28221F.toInt()
+                c.drawCircle(e.x, e.y, r * 0.52f, fillPaint)
+                fillPaint.color = 0xFFF87171.toInt()
+                c.drawCircle(e.x + r * 0.25f, e.y, 4.5f, fillPaint)
+                c.restore()
+            }
         }
-
-        // Player: Stage 1 uses upgraded layered tactical operator + stylized projectiles; Stages 2..150 remain untouched
-        if (Stage1DesertEnvironmentRenderer.matches(engine.currentStage)) {
+        // Player & projectiles: use upgraded shared renderers across all stages
+        if (visualCfg.useStylizedProjectiles) {
             Stage1ProjectileRenderer.drawStage1Projectiles(c, engine, preset)
+        }
+        if (visualCfg.useUpgradedPlayerRenderer) {
             Stage1OperatorRenderer.drawOperatorPlayer(c, engine, engine.deathAnimProgress, preset)
             return
         }

@@ -451,7 +451,7 @@ class Stage1PauseMenuVerificationTest {
     }
 
     @Test
-    fun stages2To150PreserveLegacyPauseMenuUnchanged() {
+    fun stages2To150InheritMinimalPauseMenu() {
         val stage2Hud = HudSnapshot(chapterNumber = 1, stageNumber = 2)
         composeRule.setContent {
             RhdTheme {
@@ -470,8 +470,8 @@ class Stage1PauseMenuVerificationTest {
         }
         composeRule.waitForIdle()
 
-        assertEquals(0, composeRule.onAllNodesWithTag("stage1_pause_overlay").fetchSemanticsNodes().size)
-        composeRule.onNodeWithText("OPERATION PAUSED").assertIsDisplayed()
-        composeRule.onNodeWithText("CH 1 • S2").assertIsDisplayed()
+        composeRule.onNodeWithTag("stage1_pause_overlay").assertIsDisplayed()
+        composeRule.onNodeWithTag("resume_button").assertIsDisplayed()
+        composeRule.onNodeWithTag("pause_settings_button").assertIsDisplayed()
     }
 }

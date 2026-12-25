@@ -145,7 +145,7 @@ object Stage1DesertEnvironmentRenderer : StageEnvironmentRenderer {
     private var appContext: Context? = null
 
     override fun matches(stage: StageSpec): Boolean =
-        stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1
+        com.example.game.StageVisualDefaults.usesStage1DesertEnvironment(stage)
 
     override fun prepare(context: Context?) {
         if (context != null) {

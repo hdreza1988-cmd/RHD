@@ -198,17 +198,15 @@ class Stage1VisualIsolationTest {
             startStage(CampaignData.getStage(1), Difficulty.VETERAN)
         }
 
-        // Confirm Stage 1 uses 1.15f configurable zoom while Stages 2..150 retain baseline scale
+        // Confirm Stage 1 and Stages 2..150 all inherit the shared 1.15f camera zoom baseline (applied once)
         assertEquals(1.04f * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, eng1.worldScale, 0.001f)
-        assertEquals(1.04f, eng2.worldScale, 0.001f)
+        assertEquals(1.04f * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, eng2.worldScale, 0.001f)
         val probeEngine = GameEngine().apply { updateViewport(1280f, 720f, 2.0f) }
         probeEngine.stage1CameraZoomMultiplier = 1.25f
-        for (idx in 1 until CampaignData.TOTAL_STAGES) {
+        for (idx in 0 until CampaignData.TOTAL_STAGES) {
             probeEngine.startStage(CampaignData.getStage(idx), Difficulty.VETERAN)
-            assertEquals("Stage index=$idx must ignore Stage 1 zoom multiplier", 1.04f, probeEngine.worldScale, 0.001f)
+            assertEquals("Stage index=$idx must apply shared zoom multiplier exactly once", 1.04f * 1.25f, probeEngine.worldScale, 0.001f)
         }
-        probeEngine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
-        assertEquals(1.04f * 1.25f, probeEngine.worldScale, 0.001f)
 
         val bmp1 = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
         val bmp2 = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)

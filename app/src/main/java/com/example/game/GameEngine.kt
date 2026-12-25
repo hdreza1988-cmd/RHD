@@ -140,8 +140,15 @@ class GameEngine {
         private set
 
     /**
-     * Configurable Stage 1-only camera zoom multiplier (default 1.15f).
-     * Applied exclusively when [currentStage.globalIndex] == 0.
+     * Effective [StageVisualConfig] resolved for [currentStage].
+     * All 150 existing stages and any future stage inherit [StageVisualDefaults.DEFAULT] automatically.
+     */
+    var currentStageVisualConfig: StageVisualConfig = StageVisualDefaults.DEFAULT
+        private set
+
+    /**
+     * Global camera zoom multiplier baseline (default 1.15f), promoted from Chapter 1 — Stage 1.
+     * Applied once via [applyEffectiveWorldScale] across all stages.
      */
     var stage1CameraZoomMultiplier: Float = DEFAULT_STAGE1_CAMERA_ZOOM
         set(value) {
@@ -151,8 +158,8 @@ class GameEngine {
         }
 
     /**
-     * Configurable Stage 1-only player character visual scale multiplier (default 1.30f).
-     * Never alters collision radius ([PlayerEntity.radius]), movement speed, or Stages 2..150.
+     * Global player character visual scale multiplier (default 1.30f).
+     * Never alters collision radius ([PlayerEntity.radius]) or movement speed.
      */
     var stage1PlayerVisualScaleMultiplier: Float = DEFAULT_STAGE1_PLAYER_VISUAL_SCALE
         set(value) {
@@ -160,8 +167,8 @@ class GameEngine {
         }
 
     /**
-     * Configurable Stage 1-only extra off-screen spawn safety margin (in world units) added
-     * around the enemy's full rendered visual footprint outside the visible camera viewport.
+     * Global extra off-screen spawn safety margin (in world units) added around every enemy's
+     * full rendered visual footprint outside the visible camera viewport.
      */
     var stage1OffscreenSafetyMargin: Float = DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN
         set(value) {
@@ -492,12 +499,14 @@ class GameEngine {
         startStage(currentStage, selectedDifficulty)
     }
 
-    fun stageCameraZoomMultiplier(stage: StageSpec = currentStage): Float =
-        if (stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1) {
-            stage1CameraZoomMultiplier
+    fun stageCameraZoomMultiplier(stage: StageSpec = currentStage): Float {
+        val cfg = StageVisualDefaults.resolve(stage)
+        return if (cfg.cameraZoomMultiplier != StageVisualConfig.DEFAULT_CAMERA_ZOOM) {
+            cfg.cameraZoomMultiplier
         } else {
-            1.0f
+            stage1CameraZoomMultiplier
         }
+    }
 
     fun updateViewport(widthPx: Float, heightPx: Float, density: Float) {
         viewportWidth = widthPx.coerceAtLeast(1f)
@@ -618,7 +627,8 @@ class GameEngine {
             overchargeTimer = startOvercharge
         )
         player.bodyAngle = player.aimAngle
-        stage1Exploration = if (stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1) {
+        currentStageVisualConfig = StageVisualDefaults.resolve(stage)
+        stage1Exploration = if (currentStageVisualConfig.hasExplorationSectors) {
             Stage1ExplorationState.create(
                 spawnX = activeMap.playerSpawnX,
                 spawnY = activeMap.playerSpawnY,
@@ -675,9 +685,9 @@ class GameEngine {
         currentWaveNumber = 0
         pendingBossesInStage = stage.bossCount
         bossPendingInCurrentWave = false
-        val isStage1Opening = stage.globalIndex == 0 && stage.chapterNumber == 1 && stage.stageNumber == 1
-        stage1VanguardTankPending = isStage1Opening
-        stage1VanguardMortarPending = isStage1Opening
+        val isOpeningVanguard = currentStageVisualConfig.hasOpeningVanguardComposition
+        stage1VanguardTankPending = isOpeningVanguard
+        stage1VanguardMortarPending = isOpeningVanguard
         stage1PendingSpawns.clear()
         stage1PendingDeadlockTimer = 0f
         enemiesToSpawnInWave = 0
@@ -937,13 +947,9 @@ class GameEngine {
             explosionLightFlash = max(0f, explosionLightFlash - dt * 2.2f)
 
             // Staggered golden celebratory firework & confetti bursts around the player
-            val burstTimes = if (isStage1()) {
-                floatArrayOf(0.03f, 0.24f, 0.50f, 0.80f, 1.12f, 1.44f)
-            } else {
-                floatArrayOf(0.05f, 0.42f, 0.85f, 1.28f)
-            }
+            val burstTimes = floatArrayOf(0.03f, 0.24f, 0.50f, 0.80f, 1.12f, 1.44f)
             while (victoryBurstIndex < burstTimes.size && victorySequenceTimer >= burstTimes[victoryBurstIndex]) {
-                val angle = victoryBurstIndex * (if (isStage1()) 1.25f else 1.6f) + 0.4f
+                val angle = victoryBurstIndex * 1.25f + 0.4f
                 val dist = if (victoryBurstIndex == 0) 0f else 68f + (victoryBurstIndex % 2) * 36f
                 spawnVictoryBurst(
                     player.x + cos(angle) * dist,
@@ -1029,8 +1035,9 @@ class GameEngine {
             }
         }
 
-        // Stage 1: retry any temporarily deferred off-screen spawns before pulling new wave drops
-        if (isStage1() && stage1PendingSpawns.isNotEmpty()) {
+        val enforceOffscreen = currentStageVisualConfig.enforceOffscreenEnemySpawns
+        // Retry any temporarily deferred off-screen spawns before pulling new wave drops
+        if (enforceOffscreen && stage1PendingSpawns.isNotEmpty()) {
             flushPendingStage1Spawns(maxActive = maxActiveForWave(currentWaveNumber))
         }
 
@@ -1041,7 +1048,7 @@ class GameEngine {
                 2 -> EnemyKind.BOSS_L2
                 else -> EnemyKind.BOSS_L3
             }
-            if (isStage1()) {
+            if (enforceOffscreen) {
                 val validPos = tryFindValidStage1OffscreenSpawn(bossKind)
                 if (validPos != null && spawnEnemyAt(bossKind, currentWaveNumber, validPos.first, validPos.second)) {
                     waveSpawnedCounts[currentWaveNumber - 1]++
@@ -1067,11 +1074,14 @@ class GameEngine {
         // Controlled single & squad drops strictly bounded by stage active cap and remaining wave budget
         spawnTimer -= dt
         val maxActive = maxActiveForWave(currentWaveNumber)
-        val reservedPending = if (isStage1()) stage1PendingSpawns.size else 0
+        val reservedPending = if (enforceOffscreen) stage1PendingSpawns.size else 0
         val allowedNow = min(enemiesToSpawnInWave, (maxActive - enemies.size - reservedPending).coerceAtLeast(0))
 
         if (spawnTimer <= 0f && allowedNow > 0) {
-            if (isStage1() && currentWaveNumber == 1 && (stage1VanguardTankPending || stage1VanguardMortarPending)) {
+            if (currentStageVisualConfig.hasOpeningVanguardComposition &&
+                currentWaveNumber == 1 &&
+                (stage1VanguardTankPending || stage1VanguardMortarPending)
+            ) {
                 var budgetLeft = allowedNow
                 if (stage1VanguardTankPending && budgetLeft > 0) {
                     enqueueOrSpawnStage1Unit(
@@ -1106,7 +1116,7 @@ class GameEngine {
                     1
                 }
 
-                if (isStage1()) {
+                if (enforceOffscreen) {
                     val anchorKind = pickEnemyKindForStage(currentWaveNumber)
                     val firstPos = tryFindValidStage1OffscreenSpawn(anchorKind)
                     if (firstPos != null && spawnEnemyAt(anchorKind, currentWaveNumber, firstPos.first, firstPos.second)) {
@@ -1156,7 +1166,7 @@ class GameEngine {
         }
 
         // Prevent permanent stage deadlock ONLY if geometry makes off-screen placement impossible anywhere on the map
-        if (isStage1() && stage1PendingSpawns.isNotEmpty() && enemies.isEmpty()) {
+        if (enforceOffscreen && stage1PendingSpawns.isNotEmpty() && enemies.isEmpty()) {
             val anyPlaceableLater = stage1PendingSpawns.any { isStage1OffscreenGeometricallyPossible(it.kind) }
             if (!anyPlaceableLater) {
                 stage1PendingDeadlockTimer += dt
@@ -1607,9 +1617,6 @@ class GameEngine {
             (sy + jitterY).coerceIn(75f, worldHeight - 75f)
     }
 
-    private fun isStage1(): Boolean =
-        currentStage.globalIndex == 0 && currentStage.chapterNumber == 1 && currentStage.stageNumber == 1
-
     internal fun overrideWorldBoundsForTesting(width: Float, height: Float) {
         worldWidth = width.coerceAtLeast(320f)
         worldHeight = height.coerceAtLeast(320f)
@@ -1693,84 +1700,51 @@ class GameEngine {
     }
 
     private fun spawnVictoryBurst(x: Float, y: Float, isCenter: Boolean) {
-        if (isStage1()) {
-            val maxCap = adaptiveProfile.effectiveMaxParticles.coerceAtLeast(36)
-            val available = (maxCap - particles.size).coerceAtLeast(0)
-            val targetCount = graphicsPreset.scaledCount(if (isCenter) 34 else 18).coerceAtMost(available.coerceAtLeast(if (isCenter) 14 else 8))
-            repeat(targetCount) { i ->
-                if (particles.size >= maxCap + 24) return@repeat
-                val a = rng.nextFloat() * (2f * PI.toFloat())
-                val isConfetti = i % 3 == 0
-                val isSparkle = i % 3 == 1
-                val spd = when {
-                    isConfetti -> (if (isCenter) 80f else 55f) + rng.nextFloat() * 175f
-                    isSparkle -> (if (isCenter) 115f else 85f) + rng.nextFloat() * 215f
-                    else -> (if (isCenter) 95f else 70f) + rng.nextFloat() * 195f
-                }
-                val kind = when {
-                    isConfetti -> 7 // Stage 1 confetti streamer
-                    isSparkle -> 8 // Stage 1 diamond sparkle
-                    i % 6 == 2 -> 6 // glowing golden ember
-                    else -> 5 // emerald celebratory burst
-                }
-                particles += Particle(
-                    x = x + (rng.nextFloat() - 0.5f) * 14f,
-                    y = y + (rng.nextFloat() - 0.5f) * 14f,
-                    vx = cos(a) * spd,
-                    vy = sin(a) * spd,
-                    life = if (isConfetti) 1.05f + rng.nextFloat() * 0.65f else 0.72f + rng.nextFloat() * 0.55f,
-                    maxLife = 1.70f,
-                    size = when {
-                        isConfetti -> (if (isCenter) 7.5f else 6.0f) + rng.nextFloat() * 4.5f
-                        isSparkle -> (if (isCenter) 6.5f else 5.0f) + rng.nextFloat() * 4.0f
-                        else -> (if (isCenter) 6.0f else 4.8f) + rng.nextFloat() * 4.2f
-                    },
-                    kind = kind,
-                    rotation = rng.nextFloat() * 360f,
-                    spin = (rng.nextFloat() - 0.5f) * 520f,
-                    colorVariant = i % 4
-                )
-            }
-            explosions += ExplosionEffect(
-                x = x,
-                y = y,
-                maxRadius = if (isCenter) 142f else 90f,
-                duration = 0.62f,
-                isHeavy = false
-            )
-            explosionLightFlash = max(explosionLightFlash, if (isCenter) 0.42f else 0.22f)
-            emitSound(GameSoundEvent.PICKUP)
-            return
-        }
-
-        val count = graphicsPreset.scaledCount(if (isCenter) 26 else 16)
-        repeat(count) { i ->
+        val maxCap = adaptiveProfile.effectiveMaxParticles.coerceAtLeast(36)
+        val available = (maxCap - particles.size).coerceAtLeast(0)
+        val targetCount = graphicsPreset.scaledCount(if (isCenter) 34 else 18).coerceAtMost(available.coerceAtLeast(if (isCenter) 14 else 8))
+        repeat(targetCount) { i ->
+            if (particles.size >= maxCap + 24) return@repeat
             val a = rng.nextFloat() * (2f * PI.toFloat())
-            val spd = (if (isCenter) 90f else 65f) + rng.nextFloat() * 210f
-            val kind = when (i % 3) {
-                0 -> 6 // glowing golden ember
-                1 -> 0 // crisp amber spark
+            val isConfetti = i % 3 == 0
+            val isSparkle = i % 3 == 1
+            val spd = when {
+                isConfetti -> (if (isCenter) 80f else 55f) + rng.nextFloat() * 175f
+                isSparkle -> (if (isCenter) 115f else 85f) + rng.nextFloat() * 215f
+                else -> (if (isCenter) 95f else 70f) + rng.nextFloat() * 195f
+            }
+            val kind = when {
+                isConfetti -> 7 // celebratory confetti streamer
+                isSparkle -> 8 // celebratory diamond sparkle
+                i % 6 == 2 -> 6 // glowing golden ember
                 else -> 5 // emerald celebratory burst
             }
             particles += Particle(
-                x = x,
-                y = y,
+                x = x + (rng.nextFloat() - 0.5f) * 14f,
+                y = y + (rng.nextFloat() - 0.5f) * 14f,
                 vx = cos(a) * spd,
                 vy = sin(a) * spd,
-                life = 0.65f + rng.nextFloat() * 0.55f,
-                maxLife = 1.2f,
-                size = (if (isCenter) 6.5f else 5.0f) + rng.nextFloat() * 5.0f,
-                kind = kind
+                life = if (isConfetti) 1.05f + rng.nextFloat() * 0.65f else 0.72f + rng.nextFloat() * 0.55f,
+                maxLife = 1.70f,
+                size = when {
+                    isConfetti -> (if (isCenter) 7.5f else 6.0f) + rng.nextFloat() * 4.5f
+                    isSparkle -> (if (isCenter) 6.5f else 5.0f) + rng.nextFloat() * 4.0f
+                    else -> (if (isCenter) 6.0f else 4.8f) + rng.nextFloat() * 4.2f
+                },
+                kind = kind,
+                rotation = rng.nextFloat() * 360f,
+                spin = (rng.nextFloat() - 0.5f) * 520f,
+                colorVariant = i % 4
             )
         }
         explosions += ExplosionEffect(
             x = x,
             y = y,
-            maxRadius = if (isCenter) 135f else 85f,
-            duration = 0.58f,
+            maxRadius = if (isCenter) 142f else 90f,
+            duration = 0.62f,
             isHeavy = false
         )
-        explosionLightFlash = max(explosionLightFlash, if (isCenter) 0.5f else 0.25f)
+        explosionLightFlash = max(explosionLightFlash, if (isCenter) 0.42f else 0.22f)
         emitSound(GameSoundEvent.PICKUP)
     }
 
@@ -1852,7 +1826,8 @@ class GameEngine {
         val bossCdMult = if (kind.isBoss) DifficultyProgression.bossCooldownMultiplier(currentStage) else 1f
         val isHvt = !kind.isBoss && pendingHvtsInWave > 0 &&
             (enemiesToSpawnInWave <= pendingHvtsInWave || rng.nextFloat() < 0.45f)
-        val pad = if (isStage1()) stage1EdgePadding(kind) else 70f
+        val enforceOffscreen = currentStageVisualConfig.enforceOffscreenEnemySpawns
+        val pad = if (enforceOffscreen) stage1EdgePadding(kind) else 70f
         var sx = x.coerceIn(pad, worldWidth - pad)
         var sy = y.coerceIn(pad, worldHeight - pad)
         if (!kind.flies) {
@@ -1862,7 +1837,7 @@ class GameEngine {
             }
         }
         // Final off-screen + obstacle + boundary verification immediately before inserting into active world
-        if (isStage1()) {
+        if (enforceOffscreen) {
             if ((!kind.flies && !isClearOfObstacles(sx, sy, kind.radius, buffer = 3f)) ||
                 !isPointOffscreenForStage1(sx, sy, kind)
             ) {
@@ -1892,9 +1867,6 @@ class GameEngine {
             specialTimer = rng.nextFloat() * 6.28f,
             isPriorityTarget = isHvt
         )
-        if (isHvt && !isStage1()) {
-            spawnFlares += SpawnFlare(sx, sy, life = 1.6f, maxLife = 1.6f, radius = 64f)
-        }
         return true
     }
 
@@ -2131,7 +2103,7 @@ class GameEngine {
         player.muzzleFlashTimer = if (w == WeaponType.RPG7) 0.14f else 0.065f
         player.recoilOffset = min(9f, w.recoilShake * 1.1f)
         player.shootAnimTimer = min(0.28f, 0.16f + w.recoilShake * 0.015f)
-        addShake(if (isStage1()) w.recoilShake * 0.14f else w.recoilShake * 0.72f)
+        addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) w.recoilShake * 0.14f else w.recoilShake * 0.72f)
 
         val dirX = cos(player.aimAngle)
         val dirY = sin(player.aimAngle)
@@ -2310,7 +2282,7 @@ class GameEngine {
             var steerX = 0f
             var steerY = 0f
             val pref = e.kind.preferredRange
-            val enteringStage1View = isStage1() && !isEnemyInsideVisibleViewport(e, inset = 28f)
+            val enteringStage1View = !isEnemyInsideVisibleViewport(e, inset = 28f)
             if (enteringStage1View) {
                 // Guarantee off-screen spawned Stage 1 units (including Mortar/Sniper) move naturally into view
                 steerX += dirX * 1.25f
@@ -2396,7 +2368,7 @@ class GameEngine {
                     e.x = nx
                     e.y = ny
                 }
-                if (isStage1()) {
+                run {
                     val pushDx = e.x - preX
                     val pushDy = e.y - preY
                     val pushMag = hypot(pushDx, pushDy)
@@ -2421,7 +2393,7 @@ class GameEngine {
             val spd = hypot(e.vx, e.vy)
             if (spd > 18f) {
                 e.walkPhase += dt * (spd / 28f)
-                val bodyTurnRate = if (isStage1() && e.kind.isBoss) 2.0f else 6f
+                val bodyTurnRate = if (e.kind.isBoss) 2.0f else 6f
                 e.bodyAngle = lerpAngle(e.bodyAngle, atan2(e.vy, e.vx), dt * bodyTurnRate)
             }
             if (e.kind == EnemyKind.DRONE) {
@@ -2498,7 +2470,7 @@ class GameEngine {
 
             // Unique weapon & special attack logic per enemy model
             e.fireTimer -= dt
-            if (isStage1() && !isEnemyInsideVisibleViewport(e, inset = -e.kind.radius)) {
+            if (currentStageVisualConfig.enforceOffscreenEnemySpawns && !isEnemyInsideVisibleViewport(e, inset = -e.kind.radius)) {
                 e.fireTimer = max(e.fireTimer, 0.2f)
                 continue
             }
@@ -2537,8 +2509,9 @@ class GameEngine {
                     }
                     EnemyKind.MORTAR -> {
                         // Special: Predictive artillery strike with clear telegraph duration
-                        val stage1MortarScale = if (isStage1()) 0.55f else 1f
-                        val stage1MortarCd = if (isStage1()) 1.35f else 1f
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val stage1MortarScale = if (openingBalance) 0.55f else 1f
+                        val stage1MortarCd = if (openingBalance) 1.35f else 1f
                         val leadX = (player.x + player.vx * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
                             .coerceIn(80f, worldWidth - 80f)
                         val leadY = (player.y + player.vy * 0.40f + (rng.nextFloat() - 0.5f) * 70f)
@@ -2551,9 +2524,7 @@ class GameEngine {
                             radius = 104f,
                             damage = mortarDmg * stage1MortarScale
                         )
-                        if (isStage1()) {
-                            e.muzzleFlashTimer = 0.10f
-                        }
+                        e.muzzleFlashTimer = 0.10f
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.7f) * cdScale * stage1MortarCd
                     }
                     EnemyKind.SNIPER -> {
@@ -2624,12 +2595,13 @@ class GameEngine {
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.5f) * cdScale
                     }
                     EnemyKind.BOSS_L1 -> {
-                        val stage1Scale = if (isStage1()) 0.42f else 1f
-                        val stage1CdScale = if (isStage1()) 1.95f else 1f
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val stage1Scale = if (openingBalance) 0.42f else 1f
+                        val stage1CdScale = if (openingBalance) 1.95f else 1f
                         fireEnemyShot(e, angleOffset = 0f, speed = 490f, dmg = 20f * bossDmgMult * stage1Scale, heavyShell = true)
                         fireEnemyShot(e, angleOffset = -0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
                         fireEnemyShot(e, angleOffset = 0.22f, speed = 420f, dmg = 9f * bossDmgMult * stage1Scale)
-                        addShake(if (isStage1()) 0.85f else 3.2f)
+                        addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 0.85f else 3.2f)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.35f) * cdScale * bossCdMult * stage1CdScale
                     }
                     EnemyKind.BOSS_L2 -> {
@@ -3059,7 +3031,7 @@ class GameEngine {
         player.hurtDirY = -sin(player.aimAngle)
         player.invulnTimer = 0.34f
         damageVignette = min(1f, damageVignette + 0.58f)
-        addShake(if (isStage1()) 3.4f else 7.5f)
+        addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 3.4f else 7.5f)
         emitSound(GameSoundEvent.PLAYER_HIT)
 
         // Reserve Med-Pack auto-activates when HP drops below 30%
@@ -3222,8 +3194,9 @@ class GameEngine {
             )
             while (scorchDecals.size > adaptiveProfile.effectiveMaxScorchDecals) scorchDecals.removeAt(0)
         }
-        explosionLightFlash = min(1f, explosionLightFlash + if (isStage1()) (if (radius > 130f) 0.22f else 0.10f) else (if (radius > 130f) 0.55f else 0.25f))
-        addShake(if (isStage1()) (if (radius > 140f) 5.8f else 3.2f) else (if (radius > 140f) 16f else 9f))
+        val restrained = currentStageVisualConfig.useRestrainedActionFeedback
+        explosionLightFlash = min(1f, explosionLightFlash + if (restrained) (if (radius > 130f) 0.22f else 0.10f) else (if (radius > 130f) 0.55f else 0.25f))
+        addShake(if (restrained) (if (radius > 140f) 5.8f else 3.2f) else (if (radius > 140f) 16f else 9f))
         emitSound(GameSoundEvent.EXPLOSION)
 
         // Billowing smoke plume column rising in wind direction
@@ -3639,7 +3612,7 @@ class GameEngine {
             )
         }
         val activeEnemyCount = enemies.size
-        val pendingQueueCount = if (isStage1()) stage1PendingSpawns.size else 0
+        val pendingQueueCount = stage1PendingSpawns.size
         val timeRemaining = (stageDurationSeconds - stageElapsedSeconds).coerceAtLeast(0f)
         val waitingForNext = currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && pendingQueueCount == 0 && enemies.isEmpty()
         val nextWaveIn = if (currentWaveNumber < 4) {

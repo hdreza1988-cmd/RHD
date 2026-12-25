@@ -97,7 +97,7 @@ fun PauseOverlay(
     onResetAudioDefaults: () -> Unit = {},
     onPreviewSound: (GameSoundEvent) -> Unit = {}
 ) {
-    if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+    if (com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber).useMinimalPauseMenu) {
         Stage1PauseOverlay(
             hud = hud,
             graphicsPreset = graphicsPreset,

@@ -2253,6 +2253,49 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.21.0",
+            versionCode = 44,
+            releaseDate = "2026-12-25",
+            publicSummary = "Every campaign mission now shares the upgraded top-down camera, crisp characters, clean HUD, tactical minimap, streamlined pause menu, and off-screen enemy entries.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Unified Visuals, HUD & Combat Polish Across Every Stage",
+                    description = "All 150 stages and future missions now inherit the upgraded visuals, restrained combat feedback, off-screen enemy arrival system, minimal icon-first HUD, and clean pause menu automatically while preserving each chapter's unique biome and keeping Stage 1's desert outpost landmarks and recon beacons special to Stage 1."
+                )
+            ),
+            summary = "Promoted Stage 1 camera zoom (1.15x), upgraded player/enemy/projectile renderers, restrained action feedback, off-screen enemy spawning + pending queue, minimal icon-first HUD/minimap/controls, redesigned pause menu, victory bursts/overlay, and cached biome-tinted atmosphere to shared defaults for all 150 existing stages and all future stages via StageVisualDefaults.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Global Stage Visual & UX Defaults Across All 150 Stages",
+                    description = "Promoted Stage 1 camera zoom (1.15x), upgraded player/enemy/projectile renderers, restrained action feedback, off-screen enemy spawning + pending queue, minimal icon-first HUD/minimap/controls, redesigned pause menu, victory bursts/overlay, and cached biome-tinted atmosphere to shared defaults for all 150 existing stages and all future stages via StageVisualDefaults.",
+                    affectedFeatures = listOf("global-defaults", "camera", "hud", "pause-menu", "enemy-spawning"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/StageVisualConfig.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/GameHud.kt",
+                        "app/src/main/java/com/example/ui/PauseGameOverOverlays.kt",
+                        "app/src/main/java/com/example/ui/ControlsOverlay.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertEnvironmentRenderer.kt",
+                        "app/src/test/java/com/example/GlobalSharedDefaultsVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -49,7 +49,8 @@ fun GameHud(
     onPause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+    val visualCfg = com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber)
+    if (visualCfg.useMinimalHud) {
         Stage1GameHud(
             hud = hud,
             onPause = onPause,
@@ -749,7 +750,7 @@ internal fun LegacyGameHud(
                 )
             }
 
-            if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+            if (com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber).useMinimalHud) {
                 Stage1TacticalMinimap(hud = hud)
             } else {
                 TacticalMinimap(hud = hud)
