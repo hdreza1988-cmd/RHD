@@ -2376,6 +2376,42 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.23.1",
+            versionCode = 47,
+            releaseDate = "2026-12-25",
+            publicSummary = "All 10 sci-fi enemies now have completely unique visual models and animations.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Redesigned Sci-Fi Enemies",
+                    description = "Encounter all 10 redesigned sci-fi enemy types—Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova—during the first wave of Chapter 1 Stage 1."
+                )
+            ),
+            summary = "Replaced shared humanoid templates for the 10 sci-fi enemy archetypes with bespoke 4x supersampled overhead silhouettes, dedicated SciFiEnemyRenderer animations, and added all 10 (1 each alongside Tank + Mortar = 12/12) to Stage 1 Wave 1 off-screen spawning while keeping Stages 2-150 unchanged.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Redesign 10 distinct sci-fi enemy models & Stage 1 Wave 1 lineup",
+                    description = "Replaced shared humanoid templates for the 10 sci-fi enemy archetypes with bespoke 4x supersampled overhead silhouettes, dedicated SciFiEnemyRenderer animations, and added all 10 (1 each alongside Tank + Mortar = 12/12) to Stage 1 Wave 1 off-screen spawning while keeping Stages 2-150 unchanged.",
+                    affectedFeatures = listOf("Enemy Visuals", "Stage 1 Wave 1"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/SciFiEnemySpriteCache.kt",
+                        "app/src/main/java/com/example/ui/SciFiEnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/test/java/com/example/SciFiArchetypesVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

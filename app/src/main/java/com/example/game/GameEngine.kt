@@ -311,6 +311,7 @@ class GameEngine {
     private var bossPendingInCurrentWave: Boolean = false
     private var stage1VanguardTankPending: Boolean = false
     private var stage1VanguardMortarPending: Boolean = false
+    private val stage1SciFiEvaluationQueue = ArrayDeque<EnemyKind>()
     private data class PendingStage1Spawn(
         val kind: EnemyKind,
         val waveTier: Int,
@@ -696,6 +697,19 @@ class GameEngine {
         val isOpeningVanguard = currentStageVisualConfig.hasOpeningVanguardComposition
         stage1VanguardTankPending = isOpeningVanguard
         stage1VanguardMortarPending = isOpeningVanguard
+        stage1SciFiEvaluationQueue.clear()
+        if (isOpeningVanguard) {
+            // Stage 1 Wave 1 visual evaluation lineup (12 total = Tank + Mortar + all 10 distinct sci-fi models)
+            stage1SciFiEvaluationQueue.addAll(
+                listOf(
+                    EnemyKind.PULSE, EnemyKind.ORB,
+                    EnemyKind.SPARK, EnemyKind.BOUNCE,
+                    EnemyKind.GLYPH, EnemyKind.ARC,
+                    EnemyKind.MIST, EnemyKind.SPLIT,
+                    EnemyKind.WISP, EnemyKind.NOVA
+                )
+            )
+        }
         stage1PendingSpawns.clear()
         stage1PendingDeadlockTimer = 0f
         enemiesToSpawnInWave = 0
@@ -1114,6 +1128,22 @@ class GameEngine {
                     )
                     enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                     stage1VanguardMortarPending = false
+                }
+                spawnTimer = spawnIntervalForWave(currentWaveNumber)
+            } else if (currentStageVisualConfig.hasOpeningVanguardComposition &&
+                currentWaveNumber == 1 &&
+                stage1SciFiEvaluationQueue.isNotEmpty()
+            ) {
+                var spawnedInGroup = 0
+                val groupTarget = min(2, allowedNow)
+                while (spawnedInGroup < groupTarget && stage1SciFiEvaluationQueue.isNotEmpty()) {
+                    val nextKind = stage1SciFiEvaluationQueue.removeFirst()
+                    enqueueOrSpawnStage1Unit(
+                        kind = nextKind,
+                        waveTier = currentWaveNumber
+                    )
+                    enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
+                    spawnedInGroup++
                 }
                 spawnTimer = spawnIntervalForWave(currentWaveNumber)
             } else {

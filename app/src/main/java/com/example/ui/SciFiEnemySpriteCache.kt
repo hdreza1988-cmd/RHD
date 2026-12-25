@@ -3,7 +3,6 @@ package com.example.ui
 import android.graphics.Bitmap
 import android.graphics.BitmapShader
 import android.graphics.Canvas
-import android.graphics.Color
 import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
@@ -11,101 +10,130 @@ import android.graphics.RadialGradient
 import android.graphics.RectF
 import android.graphics.Shader
 import com.example.game.EnemyKind
-import com.example.ui.Stage1EnemySpriteCache.EnemyModelSprites
 import com.example.ui.Stage1EnemySpriteCache.SpriteLayer
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Pre-baked 4x supersampled pure 2D overhead sprite layers for all 10 fictional
- * sci-fi enemy archetypes (`PULSE`, `ORB`, `SPARK`, `GLYPH`, `MIST`, `BOUNCE`,
- * `ARC`, `SPLIT`, `WISP`, `NOVA`).
+ * Bespoke 4x supersampled pure 2D top-down artwork for the 10 fictional sci-fi
+ * enemy archetypes. Every archetype has a completely unique body plan, silhouette,
+ * structural geometry, surface materials, and animated sub-layer (NO shared soldier
+ * torso or humanoid template):
  *
- * Matches the artistic craft of the upgraded main player operator and
- * [Stage1EnemySpriteCache]: seamless 24x24 ripstop fabric weave & brushed metal
- * shaders, layered collars for crisp head-to-shoulder separation, distinct armor
- * silhouettes, back-mounted sci-fi gear, beveled plates, seams, hardware rivets,
- * NW-to-SE directional shading, and unmistakable high-contrast color palettes.
+ * 1. PULSE  — Hexagonal acoustic resonator chassis + 3 terraced baffle vanes
+ * 2. ORB    — Ceramic teardrop talon cradle holding a captive glowing violet orb
+ * 3. SPARK  — Triangular carbon chassis flanked by twin oversized copper Tesla coils
+ * 4. GLYPH  — Stepped diamond velvet mantle + 4 orbiting brass/indigo rune tablets
+ * 5. MIST   — Bulbous hazmat shell carrying 3 glossy glass emerald vapor domes
+ * 6. BOUNCE — Round gunmetal gyro-core encircled by 4 acid-lime spring bumper pads
+ * 7. ARC    — Slender cobalt duelist with wide swept chrome crescent scythe-wings
+ * 8. SPLIT  — 3-pointed faceted amber quartz tri-star prism with bronze frame struts
+ * 9. WISP   — Luminous pearl lantern body with layered translucent moth petal wings
+ * 10. NOVA  — Wide obsidian 6-petal star-fortress dreadnought with furnace core
  *
- * Local sprite convention: unit faces +X, left side is -Y, right side is +Y.
+ * Local convention: unit faces +X, left side is -Y, right side is +Y.
  */
 internal object SciFiEnemySpriteCache {
 
     private const val BAKE_SCALE = 4f
 
     object Colors {
-        const val OUTLINE = 0xFF0C0E12.toInt()
-        const val DARK_STEEL = 0xFF1A2029.toInt()
-        const val MID_STEEL = 0xFF394454.toInt()
-        const val HI_STEEL = 0xFF728296.toInt()
-        const val RIM_STEEL = 0xFFA6B6C9.toInt()
+        const val OUTLINE = 0xFF0A0D12.toInt()
+        const val DARK_METAL = 0xFF171D26.toInt()
+        const val MID_METAL = 0xFF394554.toInt()
+        const val HI_METAL = 0xFF7B8C9F.toInt()
+        const val RIM_METAL = 0xFFB8C7D9.toInt()
 
-        // 1. PULSE (Astral Teal / Slate Resonator)
-        const val PULSE_DEEP = 0xFF093433.toInt()
+        // PULSE — Brushed Titanium / Astral Teal
+        const val PULSE_DEEP = 0xFF072F2E.toInt()
         const val PULSE_BASE = 0xFF0F766E.toInt()
         const val PULSE_MID = 0xFF14B8A6.toInt()
         const val PULSE_HI = 0xFF5EEAD4.toInt()
 
-        // 2. ORB (Plasma Violet / Deep Plum Weaver)
-        const val ORB_DEEP = 0xFF281045.toInt()
-        const val ORB_BASE = 0xFF6B21A8.toInt()
+        // ORB — Porcelain Pearl / Plasma Violet
+        const val PEARL_DEEP = 0xFF9AA3B2.toInt()
+        const val PEARL_BASE = 0xFFDCE2EC.toInt()
+        const val PEARL_HI = 0xFFF8FAFC.toInt()
+        const val ORB_DEEP = 0xFF3B0764.toInt()
         const val ORB_MID = 0xFFA855F7.toInt()
-        const val ORB_HI = 0xFFE9D5FF.toInt()
+        const val ORB_HI = 0xFFF3E8FF.toInt()
 
-        // 3. SPARK (Electric Cyan / Graphite Coil)
-        const val SPARK_DEEP = 0xFF0B2F3D.toInt()
-        const val SPARK_BASE = 0xFF0E7490.toInt()
+        // SPARK — Carbon Slate / Burnished Copper / Electric Cyan
+        const val COPPER_DEEP = 0xFF4F220E.toInt()
+        const val COPPER_BASE = 0xFF9A4A21.toInt()
+        const val COPPER_HI = 0xFFE58C4E.toInt()
         const val SPARK_MID = 0xFF06B6D4.toInt()
         const val SPARK_HI = 0xFFCFFAFE.toInt()
 
-        // 4. GLYPH (Royal Indigo / Burnished Gold Scribe)
-        const val GLYPH_DEEP = 0xFF1C1C4B.toInt()
-        const val GLYPH_BASE = 0xFF4338CA.toInt()
+        // GLYPH — Royal Indigo Velvet / Burnished Gold
+        const val GLYPH_DEEP = 0xFF181542.toInt()
+        const val GLYPH_BASE = 0xFF3730A3.toInt()
         const val GLYPH_MID = 0xFF6366F1.toInt()
-        const val GLYPH_GOLD = 0xFFFDE047.toInt()
+        const val GOLD_DARK = 0xFF8C6214.toInt()
+        const val GOLD_MID = 0xFFEAB308.toInt()
+        const val GOLD_HI = 0xFFFEF08A.toInt()
 
-        // 5. MIST (Emerald Jade / Forest Alchemist)
-        const val MIST_DEEP = 0xFF063226.toInt()
-        const val MIST_BASE = 0xFF047857.toInt()
+        // MIST — Olive Rubber / Glossy Emerald Glass
+        const val RUBBER_DEEP = 0xFF1C231D.toInt()
+        const val RUBBER_BASE = 0xFF334034.toInt()
+        const val RUBBER_HI = 0xFF556856.toInt()
+        const val MIST_DEEP = 0xFF04402E.toInt()
         const val MIST_MID = 0xFF10B981.toInt()
         const val MIST_HI = 0xFFA7F3D0.toInt()
 
-        // 6. BOUNCE (Kinetic Lime / Gunmetal Striker)
-        const val BOUNCE_DEEP = 0xFF1F3609.toInt()
-        const val BOUNCE_BASE = 0xFF4D7C0F.toInt()
-        const val BOUNCE_MID = 0xFF84CC16.toInt()
+        // BOUNCE — Gunmetal Titanium / Acid Lime Bumpers
+        const val BOUNCE_DEEP = 0xFF284808.toInt()
+        const val BOUNCE_BASE = 0xFF65A30D.toInt()
+        const val BOUNCE_MID = 0xFFA3E635.toInt()
         const val BOUNCE_HI = 0xFFECFCCB.toInt()
 
-        // 7. ARC (Cobalt Blue / Ice-Silver Blade)
-        const val ARC_DEEP = 0xFF0D204B.toInt()
+        // ARC — Lacquered Cobalt / Ice-Silver Chrome
+        const val ARC_DEEP = 0xFF0B1C45.toInt()
         const val ARC_BASE = 0xFF1D4ED8.toInt()
         const val ARC_MID = 0xFF3B82F6.toInt()
-        const val ARC_HI = 0xFFBFDBFE.toInt()
+        const val ARC_ICE = 0xFFE0F2FE.toInt()
 
-        // 8. SPLIT (Amber Prism / Bronze Faceted)
-        const val SPLIT_DEEP = 0xFF452306.toInt()
-        const val SPLIT_BASE = 0xFFB45309.toInt()
+        // SPLIT — Dark Bronze / Faceted Amber Quartz
+        const val BRONZE_DEEP = 0xFF38220A.toInt()
+        const val BRONZE_MID = 0xFF7C4A19.toInt()
+        const val SPLIT_DEEP = 0xFF92400E.toInt()
         const val SPLIT_MID = 0xFFF59E0B.toInt()
-        const val SPLIT_HI = 0xFFFEF08A.toInt()
+        const val SPLIT_HI = 0xFFFEF9C3.toInt()
 
-        // 9. WISP (Pearl Rose / Ivory Keeper)
-        const val WISP_DEEP = 0xFF4A1935.toInt()
-        const val WISP_BASE = 0xFFBE185D.toInt()
+        // WISP — Rose-Pearl Silk / Warm Ivory Gold
+        const val WISP_DEEP = 0xFF701A46.toInt()
         const val WISP_MID = 0xFFF472B6.toInt()
+        const val WISP_SILK = 0xFFFBCFE8.toInt()
         const val WISP_HI = 0xFFFFF1F2.toInt()
 
-        // 10. NOVA (Supernova Magenta / Dark Titanium Warden)
-        const val NOVA_DEEP = 0xFF3B0925.toInt()
-        const val NOVA_BASE = 0xFF9D174D.toInt()
+        // NOVA — Obsidian Titanium / Supernova Magenta
+        const val OBSIDIAN_DEEP = 0xFF100F17.toInt()
+        const val OBSIDIAN_BASE = 0xFF282436.toInt()
+        const val OBSIDIAN_HI = 0xFF564D70.toInt()
+        const val NOVA_DEEP = 0xFF580A2E.toInt()
         const val NOVA_MID = 0xFFEC4899.toInt()
         const val NOVA_HI = 0xFFFDF2F8.toInt()
     }
 
-    @Volatile
-    private var cached: Map<EnemyKind, EnemyModelSprites>? = null
+    class ArchetypeSprites(
+        val shadow: SpriteLayer,
+        val baseBody: SpriteLayer,
+        val dynamicPart: SpriteLayer? = null,
+        val crownOrCap: SpriteLayer? = null
+    ) {
+        fun recycle() {
+            shadow.bitmap.recycle()
+            baseBody.bitmap.recycle()
+            dynamicPart?.bitmap?.recycle()
+            crownOrCap?.bitmap?.recycle()
+        }
+    }
 
-    fun getModels(): Map<EnemyKind, EnemyModelSprites> {
+    @Volatile
+    private var cached: Map<EnemyKind, ArchetypeSprites>? = null
+
+    fun getSprites(): Map<EnemyKind, ArchetypeSprites> {
         cached?.let { return it }
         synchronized(this) {
             cached?.let { return it }
@@ -122,48 +150,35 @@ internal object SciFiEnemySpriteCache {
         }
     }
 
-    fun sleeveColorFor(kind: EnemyKind): Int = when (kind) {
-        EnemyKind.PULSE -> Colors.PULSE_BASE
-        EnemyKind.ORB -> Colors.ORB_BASE
-        EnemyKind.SPARK -> Colors.SPARK_BASE
-        EnemyKind.GLYPH -> Colors.GLYPH_BASE
-        EnemyKind.MIST -> Colors.MIST_BASE
-        EnemyKind.BOUNCE -> Colors.BOUNCE_BASE
-        EnemyKind.ARC -> Colors.ARC_BASE
-        EnemyKind.SPLIT -> Colors.SPLIT_BASE
-        EnemyKind.WISP -> Colors.WISP_BASE
-        EnemyKind.NOVA -> Colors.NOVA_BASE
-        else -> Colors.MID_STEEL
-    }
-
     fun accentColorFor(kind: EnemyKind): Int = when (kind) {
         EnemyKind.PULSE -> Colors.PULSE_HI
         EnemyKind.ORB -> Colors.ORB_HI
         EnemyKind.SPARK -> Colors.SPARK_HI
-        EnemyKind.GLYPH -> Colors.GLYPH_GOLD
+        EnemyKind.GLYPH -> Colors.GOLD_HI
         EnemyKind.MIST -> Colors.MIST_HI
         EnemyKind.BOUNCE -> Colors.BOUNCE_HI
-        EnemyKind.ARC -> Colors.ARC_HI
+        EnemyKind.ARC -> Colors.ARC_ICE
         EnemyKind.SPLIT -> Colors.SPLIT_HI
         EnemyKind.WISP -> Colors.WISP_HI
         EnemyKind.NOVA -> Colors.NOVA_HI
-        else -> Color.WHITE
+        else -> 0xFFFFFFFF.toInt()
     }
 
-    private fun buildAll(): Map<EnemyKind, EnemyModelSprites> {
-        val ripstopShader = makeRipstopShader()
-        val brushedShader = makeBrushedMetalShader()
+    private fun buildAll(): Map<EnemyKind, ArchetypeSprites> {
+        val ripstop = makeRipstopShader()
+        val brushed = makeBrushedMetalShader()
+        val diamondWeave = makeDiamondWeaveShader()
         return mapOf(
-            EnemyKind.PULSE to buildPulse(ripstopShader, brushedShader),
-            EnemyKind.ORB to buildOrb(ripstopShader, brushedShader),
-            EnemyKind.SPARK to buildSpark(ripstopShader, brushedShader),
-            EnemyKind.GLYPH to buildGlyph(ripstopShader, brushedShader),
-            EnemyKind.MIST to buildMist(ripstopShader, brushedShader),
-            EnemyKind.BOUNCE to buildBounce(ripstopShader, brushedShader),
-            EnemyKind.ARC to buildArc(ripstopShader, brushedShader),
-            EnemyKind.SPLIT to buildSplit(ripstopShader, brushedShader),
-            EnemyKind.WISP to buildWisp(ripstopShader, brushedShader),
-            EnemyKind.NOVA to buildNova(ripstopShader, brushedShader)
+            EnemyKind.PULSE to buildPulse(brushed),
+            EnemyKind.ORB to buildOrb(brushed),
+            EnemyKind.SPARK to buildSpark(brushed),
+            EnemyKind.GLYPH to buildGlyph(diamondWeave, brushed),
+            EnemyKind.MIST to buildMist(ripstop, brushed),
+            EnemyKind.BOUNCE to buildBounce(brushed),
+            EnemyKind.ARC to buildArc(brushed),
+            EnemyKind.SPLIT to buildSplit(brushed),
+            EnemyKind.WISP to buildWisp(diamondWeave),
+            EnemyKind.NOVA to buildNova(brushed)
         )
     }
 
@@ -178,11 +193,28 @@ internal object SciFiEnemySpriteCache {
         return SpriteLayer(bmp, left, top, width, height)
     }
 
+    private fun bakeSoftShadow(rx: Float, ry: Float, maxAlpha: Int = 0x7A): SpriteLayer {
+        val pad = 8f
+        return bake(-rx - pad, -ry - pad, (rx + pad) * 2f, (ry + pad) * 2f) { c ->
+            val p = Paint(Paint.ANTI_ALIAS_FLAG)
+            c.save()
+            c.scale(1f, ry / rx.coerceAtLeast(1f))
+            p.shader = RadialGradient(
+                0f, 0f, rx + pad * 0.6f,
+                intArrayOf(maxAlpha shl 24, (maxAlpha / 2) shl 24, 0x00000000),
+                floatArrayOf(0f, 0.56f, 1f),
+                Shader.TileMode.CLAMP
+            )
+            c.drawCircle(0f, 0f, rx + pad * 0.6f, p)
+            c.restore()
+        }
+    }
+
     private fun makeRipstopShader(): BitmapShader {
         val bmp = Bitmap.createBitmap(24, 24, Bitmap.Config.ARGB_8888)
         val c = Canvas(bmp)
         val p = Paint()
-        p.color = 0x16000000
+        p.color = 0x18000000
         for (i in 0 until 24 step 6) {
             c.drawRect(i.toFloat(), 0f, i + 1f, 24f, p)
             c.drawRect(0f, i.toFloat(), 24f, i + 1f, p)
@@ -201,386 +233,605 @@ internal object SciFiEnemySpriteCache {
         val c = Canvas(bmp)
         val p = Paint()
         for (y in 0 until 24 step 3) {
-            p.color = if ((y / 3) % 2 == 0) 0x14FFFFFF else 0x14000000
+            p.color = if ((y / 3) % 2 == 0) 0x16FFFFFF else 0x16000000
             c.drawRect(0f, y.toFloat(), 24f, y + 1.2f, p)
         }
         return BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     }
 
-    private fun drawBaseTorso(
-        c: Canvas,
-        rx: Float,
-        ry: Float,
-        deep: Int,
-        base: Int,
-        mid: Int,
-        hi: Int,
-        trim: Int,
-        ripstop: Shader,
-        metal: Shader,
-        angular: Boolean = false
-    ) {
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    private fun makeDiamondWeaveShader(): BitmapShader {
+        val bmp = Bitmap.createBitmap(20, 20, Bitmap.Config.ARGB_8888)
+        val c = Canvas(bmp)
+        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = 0x1CFFFFFF
             style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
+            strokeWidth = 1f
         }
-        val path = Path()
-        if (angular) {
-            path.moveTo(rx * 0.72f, -ry * 0.72f)
-            path.lineTo(rx * 1.02f, -ry * 0.25f)
-            path.lineTo(rx * 1.02f, ry * 0.25f)
-            path.lineTo(rx * 0.72f, ry * 0.72f)
-            path.lineTo(-rx * 0.58f, ry * 0.96f)
-            path.lineTo(-rx * 0.95f, ry * 0.56f)
-            path.lineTo(-rx * 0.95f, -ry * 0.56f)
-            path.lineTo(-rx * 0.58f, -ry * 0.96f)
-            path.close()
-        } else {
-            val r = RectF(-rx, -ry, rx, ry)
-            path.addRoundRect(r, rx * 0.66f, rx * 0.66f, Path.Direction.CW)
-        }
-
-        // NW -> SE directional shading across shoulders
-        fill.shader = LinearGradient(-rx, -ry, rx, ry, intArrayOf(hi, mid, base, deep), floatArrayOf(0f, 0.34f, 0.70f, 1f), Shader.TileMode.CLAMP)
-        c.drawPath(path, fill)
-        fill.shader = ripstop
-        c.drawPath(path, fill)
-        fill.shader = null
-
-        // Outer metallic chest armor plate
-        val plate = RectF(-rx * 0.62f, -ry * 0.68f, rx * 0.70f, ry * 0.68f)
-        fill.shader = LinearGradient(-rx * 0.6f, -ry * 0.6f, rx * 0.7f, ry * 0.6f, intArrayOf(Colors.HI_STEEL, Colors.MID_STEEL, Colors.DARK_STEEL), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
-        c.drawRoundRect(plate, 3.6f, 3.6f, fill)
-        fill.shader = metal
-        c.drawRoundRect(plate, 3.6f, 3.6f, fill)
-        fill.shader = null
-        stroke.color = Colors.OUTLINE
-        stroke.strokeWidth = 1.0f
-        c.drawRoundRect(plate, 3.6f, 3.6f, stroke)
-
-        // Glowing tech harness seam & shoulder trim rivets
-        stroke.color = trim
-        stroke.strokeWidth = 1.3f
-        c.drawLine(-rx * 0.35f, -ry * 0.52f, rx * 0.42f, -ry * 0.34f, stroke)
-        c.drawLine(-rx * 0.35f, ry * 0.52f, rx * 0.42f, ry * 0.34f, stroke)
-
-        // Layered collar ring for clean head-to-shoulder separation
-        fill.color = deep
-        c.drawCircle(0.2f, 0f, 9.2f, fill)
-        stroke.color = Colors.OUTLINE
-        stroke.strokeWidth = 1.1f
-        c.drawCircle(0.2f, 0f, 9.2f, stroke)
-
-        // Outer silhouette stroke + NW rim highlight
-        stroke.color = Colors.OUTLINE
-        stroke.strokeWidth = 1.45f
-        c.drawPath(path, stroke)
-        stroke.color = 0x58FFFFFF
-        stroke.strokeWidth = 0.9f
-        c.drawLine(-rx * 0.55f, -ry * 0.80f, rx * 0.50f, -ry * 0.68f, stroke)
+        c.drawLine(10f, 0f, 20f, 10f, p)
+        c.drawLine(20f, 10f, 10f, 20f, p)
+        c.drawLine(10f, 20f, 0f, 10f, p)
+        c.drawLine(0f, 10f, 10f, 0f, p)
+        return BitmapShader(bmp, Shader.TileMode.REPEAT, Shader.TileMode.REPEAT)
     }
 
-    private fun drawHelmetDome(
-        c: Canvas,
-        r: Float,
-        deep: Int,
-        base: Int,
-        hi: Int,
-        visorColor: Int,
-        crestColor: Int,
-        metal: Shader,
-        helmetStyle: Int
-    ) {
-        val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-        val stroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            style = Paint.Style.STROKE
-            strokeJoin = Paint.Join.ROUND
-            strokeCap = Paint.Cap.ROUND
-        }
-        val path = Path()
-        when (helmetStyle) {
-            1 -> { // Angular faceted crystal helmet (SPLIT / SPARK)
-                path.moveTo(r * 1.08f, 0f)
-                path.lineTo(r * 0.40f, -r * 0.95f)
-                path.lineTo(-r * 0.82f, -r * 0.72f)
-                path.lineTo(-r * 1.02f, 0f)
-                path.lineTo(-r * 0.82f, r * 0.72f)
-                path.lineTo(r * 0.40f, r * 0.95f)
-                path.close()
-            }
-            2 -> { // Pointed swept hood (ORB / GLYPH / WISP)
-                path.moveTo(r * 0.96f, 0f)
-                path.quadTo(r * 0.58f, -r * 1.05f, -r * 0.55f, -r * 0.85f)
-                path.lineTo(-r * 1.18f, 0f)
-                path.lineTo(-r * 0.55f, r * 0.85f)
-                path.quadTo(r * 0.58f, r * 1.05f, r * 0.96f, 0f)
-                path.close()
-            }
-            else -> { // Rounded armored sci-fi dome (PULSE / MIST / BOUNCE / ARC / NOVA)
-                path.addCircle(0f, 0f, r, Path.Direction.CW)
+    private fun fillPaint() = Paint(Paint.ANTI_ALIAS_FLAG)
+    private fun strokePaint(w: Float, col: Int = Colors.OUTLINE) = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = w
+        color = col
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+
+    // -------------------------------------------------------------------------
+    // 1. PULSE — Hexagonal Acoustic Resonator with 3 Terraced Baffle Vanes
+    // -------------------------------------------------------------------------
+    private fun buildPulse(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(21f, 20f)
+        val baseBody = bake(-24f, -24f, 48f, 48f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.5f)
+            val hex = regularPolygon(6, 17.5f, 0f)
+            fp.shader = LinearGradient(-18f, -18f, 18f, 18f, intArrayOf(Colors.HI_METAL, Colors.MID_METAL, Colors.DARK_METAL), floatArrayOf(0f, 0.48f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(hex, fp)
+            fp.shader = metal
+            c.drawPath(hex, fp)
+            fp.shader = null
+            c.drawPath(hex, sp)
+
+            // Dark inner acoustic cavity well
+            fp.color = Colors.PULSE_DEEP
+            c.drawCircle(0f, 0f, 11.2f, fp)
+            sp.color = Colors.PULSE_MID; sp.strokeWidth = 2.4f
+            c.drawCircle(0f, 0f, 11.2f, sp)
+            sp.color = Colors.OUTLINE; sp.strokeWidth = 1.2f
+            c.drawCircle(0f, 0f, 11.2f, sp)
+
+            // 6 perimeter bolts on hex corners
+            for (k in 0 until 6) {
+                val a = k * (PI.toFloat() / 3f)
+                fp.color = Colors.RIM_METAL
+                c.drawCircle(cos(a) * 14.5f, sin(a) * 14.5f, 1.4f, fp)
             }
         }
-        fill.shader = RadialGradient(-r * 0.28f, -r * 0.28f, r * 1.5f, intArrayOf(hi, base, deep), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-        c.drawPath(path, fill)
-        fill.shader = metal
-        c.drawPath(path, fill)
-        fill.shader = null
-
-        // Unbroken forward glowing visor slit/arc facing +X
-        val visor = RectF(r * 0.08f, -r * 0.62f, r * 0.92f, r * 0.62f)
-        fill.color = Colors.OUTLINE
-        c.drawArc(visor, -72f, 144f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = Colors.OUTLINE; style = Paint.Style.STROKE; strokeWidth = 3.9f; strokeCap = Paint.Cap.ROUND
-        })
-        c.drawArc(visor, -68f, 136f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = visorColor; style = Paint.Style.STROKE; strokeWidth = 2.2f; strokeCap = Paint.Cap.ROUND
-        })
-        c.drawArc(visor, -42f, 44f, false, Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = 0xEEFFFFFF.toInt(); style = Paint.Style.STROKE; strokeWidth = 0.9f; strokeCap = Paint.Cap.ROUND
-        })
-
-        // Continuous central crest ridge
-        fill.color = crestColor
-        val crest = RectF(-r * 0.68f, -1.6f, r * 0.34f, 1.6f)
-        c.drawRoundRect(crest, 1.2f, 1.2f, fill)
-
-        // Crisp dark outline
-        stroke.color = Colors.OUTLINE
-        stroke.strokeWidth = 1.45f
-        c.drawPath(path, stroke)
-    }
-
-    private fun buildPulse(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -18f, 34f, 36f) { c ->
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeCap = Paint.Cap.ROUND }
-            st.color = Colors.OUTLINE; st.strokeWidth = 5.4f
-            c.drawCircle(-9.5f, 0f, 8.2f, st)
-            st.color = Colors.PULSE_MID; st.strokeWidth = 3.0f
-            c.drawCircle(-9.5f, 0f, 8.2f, st)
-            st.color = Colors.PULSE_HI; st.strokeWidth = 1.2f
-            c.drawCircle(-9.5f, 0f, 8.2f, st)
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            fill.color = Colors.DARK_STEEL
-            c.drawCircle(-9.5f, 0f, 3.8f, fill)
-            fill.color = Colors.PULSE_HI
-            c.drawCircle(-9.5f, 0f, 2.0f, fill)
-        }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.6f, 15.2f, Colors.PULSE_DEEP, Colors.PULSE_BASE, Colors.PULSE_MID, Colors.PULSE_HI, Colors.PULSE_HI, ripstop, metal)
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            fill.color = Colors.PULSE_HI
-            c.drawCircle(-2.2f, -12.8f, 2.6f, fill)
-            c.drawCircle(-2.2f, 12.8f, 2.6f, fill)
-        }
-        val head = bake(-14f, -14f, 28f, 28f) { c ->
-            drawHelmetDome(c, 9.6f, Colors.PULSE_DEEP, Colors.PULSE_BASE, Colors.PULSE_HI, Colors.PULSE_HI, Colors.HI_STEEL, metal, 0)
-        }
-        return EnemyModelSprites(torso, head, backGear)
-    }
-
-    private fun buildOrb(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -18f, 34f, 36f) { c ->
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE }
-            st.color = Colors.OUTLINE; st.strokeWidth = 4.6f
-            c.drawArc(RectF(-19f, -12f, -3f, 12f), 90f, 180f, false, st)
-            st.color = Colors.ORB_MID; st.strokeWidth = 2.6f
-            c.drawArc(RectF(-19f, -12f, -3f, 12f), 90f, 180f, false, st)
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            fill.color = Colors.ORB_HI
-            c.drawCircle(-13.5f, 0f, 3.0f, fill)
-        }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.2f, 14.8f, Colors.ORB_DEEP, Colors.ORB_BASE, Colors.ORB_MID, Colors.ORB_HI, Colors.ORB_HI, ripstop, metal)
-        }
-        val head = bake(-15f, -14f, 30f, 28f) { c ->
-            drawHelmetDome(c, 9.8f, Colors.ORB_DEEP, Colors.ORB_BASE, Colors.ORB_HI, Colors.ORB_HI, Colors.ORB_MID, metal, 2)
-        }
-        return EnemyModelSprites(torso, head, backGear)
-    }
-
-    private fun buildSpark(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-24f, -18f, 34f, 36f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Colors.OUTLINE }
-            for (sy in floatArrayOf(-8.5f, 8.5f)) {
-                val r = RectF(-16.5f, sy - 3.6f, -5.0f, sy + 3.6f)
-                fill.color = Colors.DARK_STEEL; c.drawRoundRect(r, 2f, 2f, fill); c.drawRoundRect(r, 2f, 2f, st)
-                fill.color = Colors.SPARK_MID; c.drawRect(-14.5f, sy - 2.6f, -12.5f, sy + 2.6f, fill)
-                fill.color = Colors.SPARK_HI; c.drawRect(-10.5f, sy - 2.6f, -8.5f, sy + 2.6f, fill)
-            }
-        }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.2f, 15.0f, Colors.SPARK_DEEP, Colors.SPARK_BASE, Colors.SPARK_MID, Colors.SPARK_HI, Colors.SPARK_HI, ripstop, metal, angular = true)
-        }
-        val head = bake(-15f, -14f, 30f, 28f) { c ->
-            drawHelmetDome(c, 9.6f, Colors.SPARK_DEEP, Colors.SPARK_BASE, Colors.SPARK_HI, Colors.SPARK_HI, Colors.RIM_STEEL, metal, 1)
-        }
-        return EnemyModelSprites(torso, head, backGear)
-    }
-
-    private fun buildGlyph(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-23f, -19f, 34f, 38f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Colors.OUTLINE }
-            for (a in floatArrayOf(-0.9f, 0f, 0.9f)) {
+        // 3 broad curved acoustic baffle vanes that breathe radially during animation
+        val vanes = bake(-24f, -24f, 48f, 48f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            for (k in 0 until 3) {
                 c.save()
-                c.translate(-12.5f + absCos(a) * 3.5f, sin(a) * 9.5f)
-                c.rotate(45f)
-                val d = RectF(-3.4f, -3.4f, 3.4f, 3.4f)
-                fill.color = Colors.GLYPH_BASE; c.drawRect(d, fill)
-                fill.color = Colors.GLYPH_GOLD; c.drawRect(-1.4f, -1.4f, 1.4f, 1.4f, fill)
-                c.drawRect(d, st)
+                c.rotate(k * 120f + 60f)
+                val vane = Path().apply {
+                    moveTo(10.5f, -5.8f)
+                    quadTo(20.5f, -7.8f, 21.8f, 0f)
+                    quadTo(20.5f, 7.8f, 10.5f, 5.8f)
+                    quadTo(13.8f, 0f, 10.5f, -5.8f)
+                    close()
+                }
+                fp.shader = LinearGradient(10f, -7f, 22f, 7f, Colors.PULSE_HI, Colors.PULSE_BASE, Shader.TileMode.CLAMP)
+                c.drawPath(vane, fp)
+                fp.shader = null
+                c.drawPath(vane, sp)
+                fp.color = Colors.PULSE_HI
+                c.drawCircle(16.8f, 0f, 1.8f, fp)
                 c.restore()
             }
         }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.8f, 15.4f, Colors.GLYPH_DEEP, Colors.GLYPH_BASE, Colors.GLYPH_MID, Colors.GLYPH_GOLD, Colors.GLYPH_GOLD, ripstop, metal)
+        val cap = bake(-12f, -12f, 24f, 24f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            fp.shader = RadialGradient(-2.5f, -2.5f, 8.5f, intArrayOf(Colors.PULSE_HI, Colors.PULSE_MID, Colors.PULSE_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, 6.8f, fp)
+            fp.shader = null
+            c.drawCircle(0f, 0f, 6.8f, sp)
+            fp.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(2.0f, -1.6f, 1.6f, fp)
         }
-        val head = bake(-15f, -14f, 30f, 28f) { c ->
-            drawHelmetDome(c, 9.8f, Colors.GLYPH_DEEP, Colors.GLYPH_BASE, Colors.GLYPH_MID, Colors.GLYPH_GOLD, Colors.GLYPH_GOLD, metal, 2)
-        }
-        return EnemyModelSprites(torso, head, backGear)
+        return ArchetypeSprites(shadow, baseBody, vanes, cap)
     }
 
-    private fun buildMist(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -18f, 34f, 36f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Colors.OUTLINE }
-            for (sy in floatArrayOf(-7.2f, 7.2f)) {
-                val tank = RectF(-16.5f, sy - 4.8f, -5.0f, sy + 4.8f)
-                fill.color = Colors.DARK_STEEL; c.drawRoundRect(tank, 3.8f, 3.8f, fill)
-                val glass = RectF(-14.6f, sy - 3.2f, -7.2f, sy + 3.2f)
-                fill.color = Colors.MIST_MID; c.drawRoundRect(glass, 2.4f, 2.4f, fill)
-                fill.color = Colors.MIST_HI; c.drawRect(-13.6f, sy - 2.2f, -9.0f, sy - 0.8f, fill)
-                c.drawRoundRect(tank, 3.8f, 3.8f, st)
-            }
-        }
-        val torso = bake(-18f, -21f, 36f, 42f) { c ->
-            drawBaseTorso(c, 11.0f, 15.8f, Colors.MIST_DEEP, Colors.MIST_BASE, Colors.MIST_MID, Colors.MIST_HI, Colors.MIST_HI, ripstop, metal)
-        }
-        val head = bake(-14f, -14f, 28f, 28f) { c ->
-            drawHelmetDome(c, 10.0f, Colors.MIST_DEEP, Colors.MIST_BASE, Colors.MIST_HI, Colors.MIST_HI, Colors.HI_STEEL, metal, 0)
-        }
-        return EnemyModelSprites(torso, head, backGear)
-    }
-
-    private fun buildBounce(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -18f, 34f, 36f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = Colors.OUTLINE }
-            fill.color = Colors.DARK_STEEL; c.drawCircle(-10.5f, 0f, 7.6f, fill); c.drawCircle(-10.5f, 0f, 7.6f, st)
-            st.color = Colors.BOUNCE_MID; st.strokeWidth = 2.4f
-            c.drawCircle(-10.5f, 0f, 4.6f, st)
-            fill.color = Colors.BOUNCE_HI; c.drawCircle(-10.5f, 0f, 2.0f, fill)
-        }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.6f, 15.2f, Colors.BOUNCE_DEEP, Colors.BOUNCE_BASE, Colors.BOUNCE_MID, Colors.BOUNCE_HI, Colors.BOUNCE_HI, ripstop, metal, angular = true)
-        }
-        val head = bake(-14f, -14f, 28f, 28f) { c ->
-            drawHelmetDome(c, 9.5f, Colors.BOUNCE_DEEP, Colors.BOUNCE_BASE, Colors.BOUNCE_HI, Colors.BOUNCE_HI, Colors.HI_STEEL, metal, 0)
-        }
-        return EnemyModelSprites(torso, head, backGear)
-    }
-
-    private fun buildArc(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -20f, 34f, 40f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Colors.OUTLINE }
-            val blade = Path().apply {
-                moveTo(-6f, -14f)
-                quadTo(-18f, -6f, -13f, 0f)
-                quadTo(-18f, 6f, -6f, 14f)
-                quadTo(-11f, 4f, -7f, 0f)
-                quadTo(-11f, -4f, -6f, -14f)
+    // -------------------------------------------------------------------------
+    // 2. ORB — Hovering Porcelain Teardrop Talon Cradle Holding Captive Sphere
+    // -------------------------------------------------------------------------
+    private fun buildOrb(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(20f, 15f, 0x62)
+        val baseBody = bake(-26f, -22f, 54f, 44f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            // Sleek swept porcelain teardrop carapace pointing forward (+X)
+            val tail = Path().apply {
+                moveTo(-22.5f, 0f)
+                quadTo(-11f, -16.5f, 4.5f, -12.5f)
+                quadTo(12f, -8f, 8f, 0f)
+                quadTo(12f, 8f, 4.5f, 12.5f)
+                quadTo(-11f, 16.5f, -22.5f, 0f)
                 close()
             }
-            fill.color = Colors.ARC_MID; c.drawPath(blade, fill)
-            c.drawPath(blade, st)
-            fill.color = Colors.ARC_HI; c.drawCircle(-10.5f, 0f, 2.2f, fill)
+            fp.shader = LinearGradient(-20f, -14f, 10f, 14f, intArrayOf(Colors.PEARL_HI, Colors.PEARL_BASE, Colors.PEARL_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(tail, fp)
+            fp.shader = metal
+            c.drawPath(tail, fp)
+            fp.shader = null
+            c.drawPath(tail, sp)
+
+            // Gold filigree spine & twin swept side talons cradling the front plasma orb
+            sp.color = Colors.GOLD_MID; sp.strokeWidth = 2.0f
+            c.drawLine(-18f, 0f, -2f, 0f, sp)
+            sp.color = Colors.OUTLINE; sp.strokeWidth = 1.35f
+            for (sy in floatArrayOf(-1f, 1f)) {
+                val claw = Path().apply {
+                    moveTo(2f, sy * 11.2f)
+                    quadTo(16f, sy * 15.5f, 22.5f, sy * 5.2f)
+                    quadTo(16.5f, sy * 8.2f, 4.5f, sy * 5.8f)
+                    close()
+                }
+                fp.shader = LinearGradient(2f, sy * 12f, 22f, sy * 6f, Colors.PEARL_HI, Colors.PEARL_DEEP, Shader.TileMode.CLAMP)
+                c.drawPath(claw, fp)
+                fp.shader = null
+                c.drawPath(claw, sp)
+            }
+
+            // Captive deep violet recessed socket + floating inner energy orb highlight
+            fp.color = Colors.ORB_DEEP
+            c.drawCircle(11.5f, 0f, 7.6f, fp)
+            fp.shader = RadialGradient(9.2f, -2.2f, 7.2f, intArrayOf(Colors.ORB_HI, Colors.ORB_MID, Colors.ORB_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(11.5f, 0f, 6.8f, fp)
+            fp.shader = null
+            sp.color = Colors.GOLD_MID; sp.strokeWidth = 1.2f
+            c.drawCircle(11.5f, 0f, 7.2f, sp)
+
+            // Dark sensor cowl behind orb
+            fp.color = Colors.DARK_METAL
+            c.drawCircle(-4.5f, 0f, 5.8f, fp)
+            fp.color = Colors.ORB_MID
+            c.drawCircle(-3.0f, 0f, 2.5f, fp)
         }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.4f, 15.2f, Colors.ARC_DEEP, Colors.ARC_BASE, Colors.ARC_MID, Colors.ARC_HI, Colors.ARC_HI, ripstop, metal, angular = true)
+        // Rotating orbital ring with 2 tiny violet moonlets
+        val ring = bake(-18f, -18f, 36f, 36f) { c ->
+            val sp = strokePaint(1.5f, Colors.GOLD_MID)
+            c.drawCircle(0f, 0f, 13.8f, sp)
+            val fp = fillPaint()
+            fp.color = Colors.ORB_MID; c.drawCircle(13.8f, 0f, 2.6f, fp)
+            fp.color = Colors.ORB_HI; c.drawCircle(13.8f, 0f, 1.3f, fp)
+            fp.color = Colors.ORB_MID; c.drawCircle(-13.8f, 0f, 2.2f, fp)
         }
-        val head = bake(-14f, -14f, 28f, 28f) { c ->
-            drawHelmetDome(c, 9.4f, Colors.ARC_DEEP, Colors.ARC_BASE, Colors.ARC_HI, Colors.ARC_HI, Colors.RIM_STEEL, metal, 0)
-        }
-        return EnemyModelSprites(torso, head, backGear)
+        return ArchetypeSprites(shadow, baseBody, ring, null)
     }
 
-    private fun buildSplit(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-23f, -19f, 34f, 38f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = Colors.OUTLINE }
-            val tri = Path().apply {
-                moveTo(-17f, -10f)
-                lineTo(-5f, 0f)
-                lineTo(-17f, 10f)
+    // -------------------------------------------------------------------------
+    // 3. SPARK — Triangular Carbon Strider + Oversized Twin Copper Tesla Coils
+    // -------------------------------------------------------------------------
+    private fun buildSpark(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(22f, 19f)
+        val baseBody = bake(-22f, -24f, 48f, 48f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            // Rear stabilizer fins & heavy carbon delta hull
+            val hull = Path().apply {
+                moveTo(15f, 0f)
+                lineTo(-10f, -14.5f)
+                lineTo(-16.5f, -7.5f)
+                lineTo(-11.5f, 0f)
+                lineTo(-16.5f, 7.5f)
+                lineTo(-10f, 14.5f)
                 close()
             }
-            fill.shader = LinearGradient(-17f, -10f, -5f, 10f, Colors.SPLIT_HI, Colors.SPLIT_BASE, Shader.TileMode.CLAMP)
-            c.drawPath(tri, fill)
-            fill.shader = null
-            c.drawPath(tri, st)
-            fill.color = Colors.SPLIT_HI
-            c.drawCircle(-12.5f, 0f, 2.6f, fill)
+            fp.shader = LinearGradient(-16f, -14f, 14f, 14f, intArrayOf(Colors.HI_METAL, Colors.DARK_METAL, 0xFF0E1218.toInt()), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(hull, fp)
+            fp.shader = metal
+            c.drawPath(hull, fp)
+            fp.shader = null
+            c.drawPath(hull, sp)
+
+            // Twin oversized protruding copper Tesla coil barrels extending forward (+X)
+            for (sy in floatArrayOf(-1f, 1f)) {
+                val py = sy * 14.2f
+                val barrel = RectF(-9.5f, py - 5.2f, 18.5f, py + 5.2f)
+                fp.shader = LinearGradient(-9f, py - 5f, 18f, py + 5f, intArrayOf(Colors.COPPER_HI, Colors.COPPER_BASE, Colors.COPPER_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                c.drawRoundRect(barrel, 3.8f, 3.8f, fp)
+                fp.shader = null
+                c.drawRoundRect(barrel, 3.8f, 3.8f, sp)
+                // Wrapped copper coil ribs
+                for (rx in floatArrayOf(-5f, -0.5f, 4f, 8.5f, 13f)) {
+                    fp.color = if ((rx.toInt() % 2) == 0) Colors.SPARK_MID else Colors.DARK_METAL
+                    c.drawRect(rx, py - 5.1f, rx + 2.0f, py + 5.1f, fp)
+                }
+                // Glowing cyan emitter sphere on barrel tip
+                fp.color = Colors.SPARK_MID
+                c.drawCircle(20.5f, py, 3.6f, fp)
+                fp.color = Colors.SPARK_HI
+                c.drawCircle(20.5f, py, 1.8f, fp)
+            }
+
+            // Sharp cyan dorsal visor eye
+            fp.color = Colors.DARK_METAL
+            c.drawCircle(-2.5f, 0f, 6.2f, fp)
+            fp.color = Colors.SPARK_MID
+            c.drawRect(-1.5f, -4.4f, 3.2f, 4.4f, fp)
+            fp.color = Colors.SPARK_HI
+            c.drawRect(-0.4f, -2.8f, 2.2f, 2.8f, fp)
         }
-        val torso = bake(-18f, -20f, 36f, 40f) { c ->
-            drawBaseTorso(c, 10.6f, 15.2f, Colors.SPLIT_DEEP, Colors.SPLIT_BASE, Colors.SPLIT_MID, Colors.SPLIT_HI, Colors.SPLIT_HI, ripstop, metal, angular = true)
-        }
-        val head = bake(-15f, -14f, 30f, 28f) { c ->
-            drawHelmetDome(c, 9.6f, Colors.SPLIT_DEEP, Colors.SPLIT_BASE, Colors.SPLIT_HI, Colors.SPLIT_HI, Colors.SPLIT_HI, metal, 1)
-        }
-        return EnemyModelSprites(torso, head, backGear)
+        return ArchetypeSprites(shadow, baseBody, null, null)
     }
 
-    private fun buildWisp(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-22f, -19f, 34f, 38f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.1f; color = Colors.OUTLINE }
-            for (sy in floatArrayOf(-10.5f, 10.5f)) {
-                fill.color = Colors.WISP_DEEP; c.drawCircle(-11.5f, sy, 4.4f, fill); c.drawCircle(-11.5f, sy, 4.4f, st)
-                fill.color = Colors.WISP_MID; c.drawCircle(-11.5f, sy, 2.8f, fill)
-                fill.color = Colors.WISP_HI; c.drawCircle(-11.5f, sy, 1.4f, fill)
+    // -------------------------------------------------------------------------
+    // 4. GLYPH — Diamond Velvet Mantle + 4 Orbiting Brass/Indigo Rune Tablets
+    // -------------------------------------------------------------------------
+    private fun buildGlyph(weave: Shader, metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(20f, 20f, 0x62)
+        val baseBody = bake(-22f, -22f, 44f, 44f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.5f)
+            // Long stepped 4-point royal diamond mantle
+            val diamond = Path().apply {
+                moveTo(19f, 0f)
+                lineTo(0f, -18.5f)
+                lineTo(-19f, 0f)
+                lineTo(0f, 18.5f)
+                close()
+            }
+            fp.shader = LinearGradient(-18f, -18f, 18f, 18f, intArrayOf(Colors.GLYPH_MID, Colors.GLYPH_BASE, Colors.GLYPH_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(diamond, fp)
+            fp.shader = weave
+            c.drawPath(diamond, fp)
+            fp.shader = null
+            c.drawPath(diamond, sp)
+
+            // Engraved gold border diamond
+            val inner = Path().apply {
+                moveTo(14f, 0f); lineTo(0f, -13.5f); lineTo(-14f, 0f); lineTo(0f, 13.5f); close()
+            }
+            sp.color = Colors.GOLD_MID; sp.strokeWidth = 1.6f
+            c.drawPath(inner, sp)
+
+            // Central scribe hooded crest
+            val hood = Path().apply {
+                moveTo(10.5f, 0f)
+                quadTo(3.5f, -9.2f, -9.2f, -6.4f)
+                lineTo(-12.5f, 0f)
+                lineTo(-9.2f, 6.4f)
+                quadTo(3.5f, 9.2f, 10.5f, 0f)
+                close()
+            }
+            fp.shader = RadialGradient(0f, -2f, 11f, intArrayOf(Colors.GLYPH_MID, Colors.GLYPH_DEEP), null, Shader.TileMode.CLAMP)
+            c.drawPath(hood, fp)
+            fp.shader = metal
+            c.drawPath(hood, fp)
+            fp.shader = null
+            sp.color = Colors.OUTLINE; sp.strokeWidth = 1.3f
+            c.drawPath(hood, sp)
+            fp.color = Colors.GOLD_HI
+            c.drawRect(3.2f, -2.0f, 6.8f, 2.0f, fp)
+        }
+        // 4 detached floating rectangular brass-and-indigo rune tablets orbiting slowly
+        val tablets = bake(-26f, -26f, 52f, 52f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.2f)
+            for (k in 0 until 4) {
+                c.save()
+                c.rotate(k * 90f + 45f)
+                val tab = RectF(17.5f, -4.6f, 23.2f, 4.6f)
+                fp.color = Colors.GLYPH_DEEP; c.drawRoundRect(tab, 1.4f, 1.4f, fp)
+                sp.color = Colors.GOLD_MID; sp.strokeWidth = 1.5f; c.drawRoundRect(tab, 1.4f, 1.4f, sp)
+                fp.color = Colors.GOLD_HI; c.drawRect(19.6f, -2.2f, 21.1f, 2.2f, fp)
+                c.restore()
             }
         }
-        val torso = bake(-18f, -19f, 36f, 38f) { c ->
-            drawBaseTorso(c, 9.8f, 14.4f, Colors.WISP_DEEP, Colors.WISP_BASE, Colors.WISP_MID, Colors.WISP_HI, Colors.WISP_HI, ripstop, metal)
-        }
-        val head = bake(-15f, -14f, 30f, 28f) { c ->
-            drawHelmetDome(c, 9.2f, Colors.WISP_DEEP, Colors.WISP_BASE, Colors.WISP_HI, Colors.WISP_HI, Colors.WISP_HI, metal, 2)
-        }
-        return EnemyModelSprites(torso, head, backGear)
+        return ArchetypeSprites(shadow, baseBody, tablets, null)
     }
 
-    private fun buildNova(ripstop: Shader, metal: Shader): EnemyModelSprites {
-        val backGear = bake(-26f, -22f, 40f, 44f) { c ->
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            val st = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.STROKE; strokeWidth = 1.4f; color = Colors.OUTLINE }
-            fill.color = Colors.DARK_STEEL; c.drawCircle(-11.5f, 0f, 10.6f, fill); c.drawCircle(-11.5f, 0f, 10.6f, st)
+    // -------------------------------------------------------------------------
+    // 5. MIST — Bulbous Hazmat Turtle Shell with 3 Glossy Emerald Glass Domes
+    // -------------------------------------------------------------------------
+    private fun buildMist(ripstop: Shader, metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(22f, 21f)
+        val baseBody = bake(-24f, -24f, 50f, 48f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.5f)
+            // Wide oval matte-olive rubberized hazmat turtle hull
+            val hull = RectF(-20.5f, -19.5f, 15.5f, 19.5f)
+            fp.shader = LinearGradient(-20f, -19f, 15f, 19f, intArrayOf(Colors.RUBBER_HI, Colors.RUBBER_BASE, Colors.RUBBER_DEEP), floatArrayOf(0f, 0.52f, 1f), Shader.TileMode.CLAMP)
+            c.drawRoundRect(hull, 15f, 15f, fp)
+            fp.shader = ripstop
+            c.drawRoundRect(hull, 15f, 15f, fp)
+            fp.shader = null
+            c.drawRoundRect(hull, 15f, 15f, sp)
+
+            // Wide flared front brass diffuser bell nozzle pointing +X
+            val bell = Path().apply {
+                moveTo(10f, -7.2f); lineTo(22.5f, -10.8f); lineTo(24.0f, 0f); lineTo(22.5f, 10.8f); lineTo(10f, 7.2f); close()
+            }
+            fp.shader = LinearGradient(10f, -10f, 23f, 10f, Colors.HI_METAL, Colors.DARK_METAL, Shader.TileMode.CLAMP)
+            c.drawPath(bell, fp)
+            fp.shader = metal
+            c.drawPath(bell, fp)
+            fp.shader = null
+            c.drawPath(bell, sp)
+            fp.color = Colors.MIST_MID
+            c.drawRect(19.5f, -8.5f, 22.2f, 8.5f, fp)
+
+            // Twin ribbed hoses curving from back tanks toward front nozzle
+            sp.color = Colors.OUTLINE; sp.strokeWidth = 4.2f
+            for (sy in floatArrayOf(-1f, 1f)) {
+                c.drawLine(-3f, sy * 12f, 12f, sy * 6.5f, sp)
+            }
+            sp.color = Colors.MIST_DEEP; sp.strokeWidth = 2.1f
+            for (sy in floatArrayOf(-1f, 1f)) {
+                c.drawLine(-3f, sy * 12f, 12f, sy * 6.5f, sp)
+            }
+
+            // 3 plump glossy glass emerald bio-domes arranged in a triangle on back
+            val domes = arrayOf(-10.5f to -8.5f, -10.5f to 8.5f, -1.5f to 0f)
+            for ((dx, dy) in domes) {
+                fp.color = Colors.DARK_METAL; c.drawCircle(dx, dy, 8.0f, fp)
+                fp.shader = RadialGradient(dx - 2.2f, dy - 2.2f, 7.2f, intArrayOf(Colors.MIST_HI, Colors.MIST_MID, Colors.MIST_DEEP), floatArrayOf(0f, 0.56f, 1f), Shader.TileMode.CLAMP)
+                c.drawCircle(dx, dy, 6.4f, fp)
+                fp.shader = null
+                fp.color = 0xCCFFFFFF.toInt()
+                c.drawCircle(dx - 2.0f, dy - 2.2f, 1.8f, fp)
+                sp.color = Colors.OUTLINE; sp.strokeWidth = 1.25f
+                c.drawCircle(dx, dy, 7.8f, sp)
+            }
+        }
+        return ArchetypeSprites(shadow, baseBody, null, null)
+    }
+
+    // -------------------------------------------------------------------------
+    // 6. BOUNCE — Round Gunmetal Gyro-Core + Spinning 4-Pad Acid Lime Bumper
+    // -------------------------------------------------------------------------
+    private fun buildBounce(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(20f, 20f)
+        // Spinning outer ring with 4 chunky acid-lime rubberized kinetic shock pads
+        val bumper = bake(-24f, -24f, 48f, 48f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.5f)
+            val oct = regularPolygon(8, 19.2f, 22.5f)
+            fp.shader = LinearGradient(-19f, -19f, 19f, 19f, intArrayOf(Colors.HI_METAL, Colors.MID_METAL, Colors.DARK_METAL), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(oct, fp)
+            fp.shader = metal
+            c.drawPath(oct, fp)
+            fp.shader = null
+            c.drawPath(oct, sp)
+
+            for (k in 0 until 4) {
+                c.save()
+                c.rotate(k * 90f)
+                val pad = RectF(13.8f, -6.4f, 21.8f, 6.4f)
+                fp.shader = LinearGradient(14f, -6f, 22f, 6f, Colors.BOUNCE_HI, Colors.BOUNCE_BASE, Shader.TileMode.CLAMP)
+                c.drawRoundRect(pad, 3.0f, 3.0f, fp)
+                fp.shader = null
+                c.drawRoundRect(pad, 3.0f, 3.0f, sp)
+                c.restore()
+            }
+        }
+        // Stationary gleaming inner gyro-sphere turret
+        val core = bake(-14f, -14f, 28f, 28f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            fp.shader = RadialGradient(-3f, -3f, 12f, intArrayOf(Colors.RIM_METAL, Colors.DARK_METAL), null, Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, 11.4f, fp)
+            fp.shader = null
+            c.drawCircle(0f, 0f, 11.4f, sp)
+            fp.color = Colors.BOUNCE_MID
+            c.drawCircle(0f, 0f, 5.8f, fp)
+            fp.color = Colors.BOUNCE_HI
+            c.drawCircle(2.0f, -1.6f, 2.2f, fp)
+            // Forward directional notch arrow
+            fp.color = Colors.BOUNCE_HI
+            c.drawRect(6.5f, -2.0f, 10.6f, 2.0f, fp)
+        }
+        return ArchetypeSprites(shadow, core, bumper, null)
+    }
+
+    // -------------------------------------------------------------------------
+    // 7. ARC — Wide Twin Swept Chrome Crescent Scythe-Wings + Sleek Duelist
+    // -------------------------------------------------------------------------
+    private fun buildArc(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(19f, 24f)
+        // Dynamic wide curved twin blade wings spanning tall vertically (-Y to +Y)
+        val wings = bake(-20f, -30f, 44f, 60f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            for (sy in floatArrayOf(-1f, 1f)) {
+                val blade = Path().apply {
+                    moveTo(-4f, sy * 7f)
+                    quadTo(10f, sy * 15f, 18.5f, sy * 25.5f)
+                    quadTo(4f, sy * 27.5f, -7.5f, sy * 18f)
+                    quadTo(-11f, sy * 12f, -4f, sy * 7f)
+                    close()
+                }
+                fp.shader = LinearGradient(-8f, sy * 10f, 18f, sy * 26f, intArrayOf(Colors.ARC_ICE, Colors.ARC_MID, Colors.ARC_DEEP), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                c.drawPath(blade, fp)
+                fp.shader = metal
+                c.drawPath(blade, fp)
+                fp.shader = null
+                c.drawPath(blade, sp)
+                // Razor leading edge glint
+                sp.color = Colors.ARC_ICE; sp.strokeWidth = 1.6f
+                c.drawLine(0f, sy * 11f, 16.5f, sy * 24.5f, sp)
+                sp.color = Colors.OUTLINE; sp.strokeWidth = 1.4f
+            }
+        }
+        val body = bake(-18f, -16f, 38f, 32f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.4f)
+            // Sleek elongated arrow torso + angular cobalt helm
+            val arrow = Path().apply {
+                moveTo(15.5f, 0f)
+                lineTo(-4f, -10.5f)
+                lineTo(-14.5f, -4.5f)
+                lineTo(-10f, 0f)
+                lineTo(-14.5f, 4.5f)
+                lineTo(-4f, 10.5f)
+                close()
+            }
+            fp.shader = LinearGradient(-14f, -10f, 15f, 10f, intArrayOf(Colors.ARC_MID, Colors.ARC_BASE, Colors.ARC_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawPath(arrow, fp)
+            fp.shader = metal
+            c.drawPath(arrow, fp)
+            fp.shader = null
+            c.drawPath(arrow, sp)
+
+            // Crisp razor visor helm
+            fp.color = Colors.DARK_METAL; c.drawCircle(1.0f, 0f, 6.8f, fp)
+            fp.color = Colors.ARC_ICE
+            c.drawArc(RectF(-1f, -5.0f, 7.2f, 5.0f), -70f, 140f, false, strokePaint(2.4f, Colors.ARC_ICE))
+        }
+        return ArchetypeSprites(shadow, body, wings, null)
+    }
+
+    // -------------------------------------------------------------------------
+    // 8. SPLIT — 3-Pointed Faceted Amber Quartz Tri-Star Prism Construct
+    // -------------------------------------------------------------------------
+    private fun buildSplit(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(21f, 21f, 0x68)
+        val star = bake(-26f, -26f, 52f, 52f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.5f)
+            // 3 bold razor-faceted amber crystal spikes mounted on bronze hinge hubs
+            for (k in 0 until 3) {
+                c.save()
+                c.rotate(k * 120f)
+                val shard = Path().apply {
+                    moveTo(23.5f, 0f)
+                    lineTo(4.0f, -8.8f)
+                    lineTo(-5.0f, 0f)
+                    lineTo(4.0f, 8.8f)
+                    close()
+                }
+                fp.shader = LinearGradient(23f, -4f, -4f, 8f, intArrayOf(Colors.SPLIT_HI, Colors.SPLIT_MID, Colors.SPLIT_DEEP), floatArrayOf(0f, 0.45f, 1f), Shader.TileMode.CLAMP)
+                c.drawPath(shard, fp)
+                fp.shader = null
+                c.drawPath(shard, sp)
+                // Inner bright bevel facet line
+                sp.color = Colors.SPLIT_HI; sp.strokeWidth = 1.2f
+                c.drawLine(21.0f, 0f, 3.5f, -4.5f, sp)
+                c.drawLine(21.0f, 0f, 3.5f, 0f, sp)
+                sp.color = Colors.OUTLINE; sp.strokeWidth = 1.4f
+                c.restore()
+            }
+            // Central bronze hub + incandescent white-gold prism core
+            val hex = regularPolygon(6, 9.2f, 30f)
+            fp.shader = LinearGradient(-9f, -9f, 9f, 9f, Colors.BRONZE_MID, Colors.BRONZE_DEEP, Shader.TileMode.CLAMP)
+            c.drawPath(hex, fp)
+            fp.shader = metal
+            c.drawPath(hex, fp)
+            fp.shader = null
+            c.drawPath(hex, sp)
+            fp.color = Colors.SPLIT_HI
+            c.drawCircle(0f, 0f, 4.4f, fp)
+            fp.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(0f, 0f, 2.2f, fp)
+        }
+        return ArchetypeSprites(shadow, star, null, null)
+    }
+
+    // -------------------------------------------------------------------------
+    // 9. WISP — Delicate Moth-Winged Rose-Pearl Lantern Sprite
+    // -------------------------------------------------------------------------
+    private fun buildWisp(weave: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(16f, 18f, 0x4E)
+        // Translucent scalloped silk butterfly/moth wings that flutter rapidly
+        val wings = bake(-24f, -26f, 44f, 52f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.1f, Colors.WISP_DEEP)
+            for (sy in floatArrayOf(-1f, 1f)) {
+                val upper = Path().apply {
+                    moveTo(3f, sy * 3f)
+                    quadTo(4f, sy * 23f, -13f, sy * 22f)
+                    quadTo(-19f, sy * 15f, -5f, sy * 4f)
+                    close()
+                }
+                fp.shader = LinearGradient(2f, sy * 4f, -16f, sy * 22f, intArrayOf(Colors.WISP_HI, Colors.WISP_SILK, Colors.WISP_MID), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+                fp.alpha = 215
+                c.drawPath(upper, fp)
+                fp.shader = weave; fp.alpha = 90
+                c.drawPath(upper, fp)
+                fp.shader = null; fp.alpha = 255
+                c.drawPath(upper, sp)
+                // Decorative luminous eye-spot on each wing
+                fp.color = Colors.WISP_HI
+                c.drawCircle(-7.5f, sy * 14.5f, 2.4f, fp)
+            }
+        }
+        val lantern = bake(-14f, -14f, 28f, 28f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.3f, Colors.GOLD_MID)
+            fp.shader = RadialGradient(1.5f, -1.5f, 10f, intArrayOf(Colors.WISP_HI, Colors.WISP_MID, Colors.WISP_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, 8.6f, fp)
+            fp.shader = null
+            // Delicate golden filigree lantern cage ribs
+            c.drawCircle(0f, 0f, 8.6f, sp)
+            c.drawOval(RectF(-8.6f, -4.0f, 8.6f, 4.0f), sp)
+            fp.color = 0xFFFFFFFF.toInt()
+            c.drawCircle(2.4f, -1.2f, 2.8f, fp)
+        }
+        return ArchetypeSprites(shadow, lantern, wings, null)
+    }
+
+    // -------------------------------------------------------------------------
+    // 10. NOVA — Colossal 6-Petal Star-Fortress Dreadnought Warden
+    // -------------------------------------------------------------------------
+    private fun buildNova(metal: Shader): ArchetypeSprites {
+        val shadow = bakeSoftShadow(27f, 26f, 0x8A)
+        // Rotating 6-petal flared obsidian heat-sink reactor crown
+        val petals = bake(-30f, -30f, 60f, 60f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.6f)
             for (k in 0 until 6) {
-                val a = k * (PI.toFloat() / 3f)
-                val px = -11.5f + cos(a) * 8.2f
-                val py = sin(a) * 8.2f
-                fill.color = Colors.NOVA_MID; c.drawCircle(px, py, 2.1f, fill)
+                c.save()
+                c.rotate(k * 60f)
+                val petal = Path().apply {
+                    moveTo(10f, -6.5f)
+                    lineTo(24.5f, -8.5f)
+                    lineTo(27.5f, 0f)
+                    lineTo(24.5f, 8.5f)
+                    lineTo(10f, 6.5f)
+                    close()
+                }
+                fp.shader = LinearGradient(10f, -8f, 27f, 8f, intArrayOf(Colors.OBSIDIAN_HI, Colors.OBSIDIAN_BASE, Colors.OBSIDIAN_DEEP), floatArrayOf(0f, 0.5f, 1f), Shader.TileMode.CLAMP)
+                c.drawPath(petal, fp)
+                fp.shader = metal
+                c.drawPath(petal, fp)
+                fp.shader = null
+                c.drawPath(petal, sp)
+                // Glowing magenta radiator vent strip on every petal
+                fp.color = Colors.NOVA_MID
+                c.drawRect(14.5f, -3.2f, 22.8f, 3.2f, fp)
+                fp.color = Colors.NOVA_HI
+                c.drawRect(16.2f, -1.3f, 21.0f, 1.3f, fp)
+                c.restore()
             }
-            fill.shader = RadialGradient(-11.5f, 0f, 6.2f, intArrayOf(Colors.NOVA_HI, Colors.NOVA_MID, Colors.NOVA_DEEP), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(-11.5f, 0f, 6.2f, fill)
-            fill.shader = null
         }
-        val torso = bake(-21f, -23f, 42f, 46f) { c ->
-            drawBaseTorso(c, 12.6f, 17.6f, Colors.NOVA_DEEP, Colors.NOVA_BASE, Colors.NOVA_MID, Colors.NOVA_HI, Colors.NOVA_HI, ripstop, metal, angular = true)
-            val fill = Paint(Paint.ANTI_ALIAS_FLAG)
-            fill.color = Colors.NOVA_HI
-            c.drawCircle(-1.5f, -15.2f, 3.0f, fill)
-            c.drawCircle(-1.5f, 15.2f, 3.0f, fill)
+        val core = bake(-18f, -18f, 36f, 36f) { c ->
+            val fp = fillPaint()
+            val sp = strokePaint(1.6f)
+            val oct = regularPolygon(8, 15.2f, 22.5f)
+            fp.shader = LinearGradient(-15f, -15f, 15f, 15f, intArrayOf(Colors.OBSIDIAN_HI, Colors.OBSIDIAN_DEEP), null, Shader.TileMode.CLAMP)
+            c.drawPath(oct, fp)
+            fp.shader = metal
+            c.drawPath(oct, fp)
+            fp.shader = null
+            c.drawPath(oct, sp)
+            // Blazing recessed supernova furnace heart
+            fp.shader = RadialGradient(0f, 0f, 11.2f, intArrayOf(0xFFFFFFFF.toInt(), Colors.NOVA_HI, Colors.NOVA_MID, Colors.NOVA_DEEP), floatArrayOf(0f, 0.30f, 0.65f, 1f), Shader.TileMode.CLAMP)
+            c.drawCircle(0f, 0f, 10.6f, fp)
+            fp.shader = null
+            sp.color = Colors.NOVA_HI; sp.strokeWidth = 1.4f
+            c.drawCircle(0f, 0f, 10.8f, sp)
         }
-        val head = bake(-15f, -15f, 30f, 30f) { c ->
-            drawHelmetDome(c, 10.8f, Colors.NOVA_DEEP, Colors.NOVA_BASE, Colors.NOVA_HI, Colors.NOVA_HI, Colors.RIM_STEEL, metal, 0)
-        }
-        return EnemyModelSprites(torso, head, backGear)
+        return ArchetypeSprites(shadow, core, petals, null)
     }
 
-    private fun absCos(a: Float): Float = kotlin.math.abs(cos(a))
+    private fun regularPolygon(sides: Int, radius: Float, startDeg: Float): Path {
+        val path = Path()
+        for (i in 0 until sides) {
+            val a = ((startDeg + i * (360f / sides)) * PI / 180.0).toFloat()
+            val x = cos(a) * radius
+            val y = sin(a) * radius
+            if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+        }
+        path.close()
+        return path
+    }
 }
