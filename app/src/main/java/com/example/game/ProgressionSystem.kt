@@ -229,6 +229,16 @@ object ProgressionSystem {
             EnemyKind.HEAVY -> 18
             EnemyKind.ROCKETEER -> 20
             EnemyKind.SHIELD_CAPTAIN -> 24
+            EnemyKind.ORB -> 14
+            EnemyKind.PULSE -> 16
+            EnemyKind.SPARK -> 17
+            EnemyKind.BOUNCE -> 18
+            EnemyKind.GLYPH -> 19
+            EnemyKind.ARC -> 20
+            EnemyKind.MIST -> 20
+            EnemyKind.SPLIT -> 21
+            EnemyKind.WISP -> 22
+            EnemyKind.NOVA -> 28
             EnemyKind.BOSS_L1 -> 140
             EnemyKind.BOSS_L2 -> 240
             EnemyKind.BOSS_L3 -> 420

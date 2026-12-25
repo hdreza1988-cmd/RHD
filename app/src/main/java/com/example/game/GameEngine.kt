@@ -16,6 +16,8 @@ class GameEngine {
         const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f
         const val DEFAULT_STAGE1_PLAYER_VISUAL_SCALE = 1.30f
         const val DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN = 80f
+        const val MAX_SCIFI_EFFECTS = 24
+        const val MAX_PROJECTILES_FOR_SPLIT = 220
     }
 
     var worldWidth: Float = MapBuilder.WORLD_WIDTH
@@ -85,6 +87,7 @@ class GameEngine {
     val bullets: MutableList<Bullet> = mutableListOf()
     val grenades: MutableList<GrenadeEntity> = mutableListOf()
     val mortars: MutableList<MortarStrike> = mutableListOf()
+    val sciFiEffects: MutableList<SciFiFieldEffect> = mutableListOf()
     val explosions: MutableList<ExplosionEffect> = mutableListOf()
     val spawnFlares: MutableList<SpawnFlare> = mutableListOf()
     val particles: MutableList<Particle> = mutableListOf()
@@ -103,6 +106,9 @@ class GameEngine {
         private set
     var lockedEnemyDistance: Float = 9999f
         private set
+
+    private var nextSciFiEffectId = 1
+    private var mistSlowTimer = 0f
 
     // Continuous world clock for animated environment & cinema VFX
     var worldTime: Float = 0f
@@ -564,6 +570,8 @@ class GameEngine {
         bullets.clear()
         grenades.clear()
         mortars.clear()
+        sciFiEffects.clear()
+        mistSlowTimer = 0f
         explosions.clear()
         spawnFlares.clear()
         particles.clear()
@@ -994,6 +1002,7 @@ class GameEngine {
         updateBullets(dt)
         updateGrenades(dt)
         updateMortars(dt)
+        updateSciFiEffects(dt)
         updateExplosions(dt)
         updatePickups(dt)
         updateParticlesAndDecals(dt)
@@ -1263,9 +1272,11 @@ class GameEngine {
         EnemyKind.BOSS_L1 -> 92f
         EnemyKind.BOSS_L2 -> 108f
         EnemyKind.BOSS_L3 -> 128f
-        EnemyKind.HEAVY, EnemyKind.ROCKETEER, EnemyKind.SNIPER, EnemyKind.SHIELD_CAPTAIN -> 72f
-        EnemyKind.MORTAR, EnemyKind.PYRO, EnemyKind.RIFLEMAN -> 58f
-        EnemyKind.FLANKER, EnemyKind.BOMBER, EnemyKind.DRONE -> 52f
+        EnemyKind.HEAVY, EnemyKind.ROCKETEER, EnemyKind.SNIPER, EnemyKind.SHIELD_CAPTAIN, EnemyKind.NOVA -> 72f
+        EnemyKind.MORTAR, EnemyKind.PYRO, EnemyKind.RIFLEMAN,
+        EnemyKind.PULSE, EnemyKind.GLYPH, EnemyKind.MIST, EnemyKind.SPLIT -> 58f
+        EnemyKind.FLANKER, EnemyKind.BOMBER, EnemyKind.DRONE,
+        EnemyKind.ORB, EnemyKind.SPARK, EnemyKind.BOUNCE, EnemyKind.ARC, EnemyKind.WISP -> 52f
     }
 
     private fun stage1EdgePadding(kind: EnemyKind): Float = max(70f, kind.radius + 16f)
@@ -1653,6 +1664,8 @@ class GameEngine {
         // Clear hazards so victory stays completely safe
         bullets.removeAll { !it.fromPlayer }
         mortars.clear()
+        sciFiEffects.clear()
+        mistSlowTimer = 0f
         spawnFlares.clear()
         for (e in enemies) {
             spawnVictoryBurst(e.x, e.y, isCenter = false)
@@ -1929,7 +1942,9 @@ class GameEngine {
                 WeaponType.MINIGUN -> 266f
                 else -> 290f
             }
-            val maxSpeed = weaponMobility * speedBoost * armoryState.moveSpeedMultiplier()
+            if (mistSlowTimer > 0f) mistSlowTimer = max(0f, mistSlowTimer - dt)
+            val mistSlowMult = if (mistSlowTimer > 0f) 0.78f else 1f
+            val maxSpeed = weaponMobility * speedBoost * armoryState.moveSpeedMultiplier() * mistSlowMult
             val mag = hypot(moveInputX, moveInputY)
             val normX = if (mag > 1f) moveInputX / mag else moveInputX
             val normY = if (mag > 1f) moveInputY / mag else moveInputY
@@ -2311,6 +2326,16 @@ class GameEngine {
                 EnemyKind.SNIPER -> 0.18f
                 EnemyKind.MORTAR -> 0.2f
                 EnemyKind.BOMBER -> 0.12f
+                EnemyKind.ORB -> 0.42f
+                EnemyKind.PULSE -> 0.36f
+                EnemyKind.SPARK -> 0.68f
+                EnemyKind.BOUNCE -> 0.56f
+                EnemyKind.GLYPH -> 0.28f
+                EnemyKind.ARC -> 0.80f
+                EnemyKind.MIST -> 0.38f
+                EnemyKind.SPLIT -> 0.48f
+                EnemyKind.WISP -> 0.72f
+                EnemyKind.NOVA -> 0.22f
                 EnemyKind.BOSS_L1, EnemyKind.BOSS_L2, EnemyKind.BOSS_L3 -> 0.32f
             } * (if (enteringStage1View) 0.25f else 1.0f)
             steerX += -dirY * e.strafeSign * strafeFactor
@@ -2348,7 +2373,7 @@ class GameEngine {
             if (steerMag > 0.01f) {
                 val rallyBoost = if (rallied) 1.18f else 1f
                 val dashBoost = if (e.kind == EnemyKind.FLANKER && e.chargeTimer > 0f) 1.85f else 1f
-                val holdStill = if (e.kind == EnemyKind.SNIPER && e.chargeTimer > 0f) 0.15f else 1f
+                val holdStill = if ((e.kind == EnemyKind.SNIPER || e.kind == EnemyKind.NOVA) && e.chargeTimer > 0f) 0.15f else if (e.kind == EnemyKind.PULSE && e.chargeTimer > 0f) 0.35f else 1f
                 val slowMult = if (e.slowTimer > 0f) 0.65f else 1f
                 val tierSpeed = e.kind.speed * waveSpeedScale(e.waveTier) * rallyBoost * dashBoost * holdStill * slowMult
                 val targetVx = (steerX / steerMag) * tierSpeed
@@ -2402,6 +2427,14 @@ class GameEngine {
                 e.specialTimer += dt * 3f
             } else if (e.kind == EnemyKind.FLANKER && e.chargeTimer > 0f) {
                 e.chargeTimer = max(0f, e.chargeTimer - dt)
+            } else if (e.kind.isSciFi) {
+                e.specialTimer += dt * when (e.kind) {
+                    EnemyKind.SPARK -> 9.0f
+                    EnemyKind.WISP, EnemyKind.ORB -> 4.2f
+                    EnemyKind.ARC -> 6.5f
+                    EnemyKind.NOVA -> 3.0f
+                    else -> 3.6f
+                }
             }
 
             // Bomber suicide detonation check when close to player
@@ -2464,6 +2497,60 @@ class GameEngine {
                     )
                     addShake(2.6f)
                     e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * waveCooldownScale(e.waveTier)
+                }
+                continue
+            }
+
+            // Telegraphed cast completion for Pulse & Nova energy wave emitters
+            if ((e.kind == EnemyKind.PULSE || e.kind == EnemyKind.NOVA) && e.chargeTimer > 0f) {
+                e.chargeTimer -= dt
+                if (e.chargeTimer <= 0f) {
+                    val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                    if (e.kind == EnemyKind.PULSE) {
+                        spawnSciFiEffect(
+                            SciFiFieldEffect(
+                                id = nextSciFiEffectId++,
+                                kind = SciFiFieldKind.PULSE_RING,
+                                x = e.x,
+                                y = e.y,
+                                maxRadius = 225f,
+                                currentRadius = 26f,
+                                ringThickness = 22f,
+                                telegraphTimer = 0f,
+                                telegraphDuration = 0.72f,
+                                activeTimer = 1.05f,
+                                activeDuration = 1.05f,
+                                damage = 14f * dmgScale,
+                                phaseOffset = rng.nextFloat() * 6.28f
+                            )
+                        )
+                        e.muzzleFlashTimer = 0.12f
+                        addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 0.8f else 2.0f)
+                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * waveCooldownScale(e.waveTier)
+                    } else {
+                        spawnSciFiEffect(
+                            SciFiFieldEffect(
+                                id = nextSciFiEffectId++,
+                                kind = SciFiFieldKind.NOVA_PULSE,
+                                x = e.x,
+                                y = e.y,
+                                maxRadius = 320f,
+                                currentRadius = 30f,
+                                ringThickness = 32f,
+                                telegraphTimer = 0f,
+                                telegraphDuration = 1.55f,
+                                activeTimer = 1.35f,
+                                activeDuration = 1.35f,
+                                damage = 22f * dmgScale,
+                                phaseOffset = rng.nextFloat() * 6.28f
+                            )
+                        )
+                        e.muzzleFlashTimer = 0.16f
+                        addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 1.8f else 4.2f)
+                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.65f) * waveCooldownScale(e.waveTier)
+                    }
                 }
                 continue
             }
@@ -2633,11 +2720,170 @@ class GameEngine {
                         addShake(6.5f)
                         e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.25f) * cdScale * bossCdMult
                     }
+                    EnemyKind.PULSE -> {
+                        // Brief 0.72s charge telegraph followed by expanding energy ring
+                        e.chargeTimer = 0.72f
+                    }
+                    EnemyKind.ORB -> {
+                        // Slow, large, highly readable glowing energy orb
+                        fireEnemyShot(
+                            e,
+                            angleOffset = 0f,
+                            speed = 215f,
+                            dmg = 15f,
+                            colorType = 11,
+                            radius = 12.5f,
+                            life = 3.4f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                    }
+                    EnemyKind.SPARK -> {
+                        // Crackling zigzag electric bolt
+                        fireEnemyShot(
+                            e,
+                            angleOffset = (rng.nextFloat() - 0.5f) * 0.08f,
+                            speed = 335f,
+                            dmg = 12.5f,
+                            colorType = 12,
+                            radius = 6.5f,
+                            life = 2.4f,
+                            zigzagAmp = 185f,
+                            zigzagFreq = 13.5f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
+                    }
+                    EnemyKind.GLYPH -> {
+                        // Delayed ground energy sigil field (1.35s radial charge telegraph)
+                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                        val gx = (player.x + player.vx * 0.35f + (rng.nextFloat() - 0.5f) * 40f).coerceIn(96f, worldWidth - 96f)
+                        val gy = (player.y + player.vy * 0.35f + (rng.nextFloat() - 0.5f) * 40f).coerceIn(96f, worldHeight - 96f)
+                        spawnSciFiEffect(
+                            SciFiFieldEffect(
+                                id = nextSciFiEffectId++,
+                                kind = SciFiFieldKind.GLYPH_FIELD,
+                                x = gx,
+                                y = gy,
+                                maxRadius = 92f,
+                                currentRadius = 92f,
+                                ringThickness = 92f,
+                                telegraphTimer = 1.35f,
+                                telegraphDuration = 1.35f,
+                                activeTimer = 0.48f,
+                                activeDuration = 0.48f,
+                                damage = 19f * dmgScale,
+                                phaseOffset = rng.nextFloat() * 6.28f
+                            )
+                        )
+                        e.muzzleFlashTimer = 0.10f
+                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * cdScale
+                    }
+                    EnemyKind.MIST -> {
+                        // Temporary drifting translucent energy cloud (gentle DoT + mild slow)
+                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                        val mx = (player.x + player.vx * 0.25f).coerceIn(96f, worldWidth - 96f)
+                        val my = (player.y + player.vy * 0.25f).coerceIn(96f, worldHeight - 96f)
+                        val driftA = atan2(my - e.y, mx - e.x)
+                        spawnSciFiEffect(
+                            SciFiFieldEffect(
+                                id = nextSciFiEffectId++,
+                                kind = SciFiFieldKind.MIST_CLOUD,
+                                x = mx,
+                                y = my,
+                                vx = cos(driftA) * 20f,
+                                vy = sin(driftA) * 20f,
+                                maxRadius = 86f,
+                                currentRadius = 86f,
+                                ringThickness = 86f,
+                                telegraphTimer = 0.55f,
+                                telegraphDuration = 0.55f,
+                                activeTimer = 4.2f,
+                                activeDuration = 4.2f,
+                                damage = 5.5f * dmgScale,
+                                tickTimer = 0.20f,
+                                phaseOffset = rng.nextFloat() * 6.28f
+                            )
+                        )
+                        e.muzzleFlashTimer = 0.10f
+                        emitSound(GameSoundEvent.ENEMY_SHOT)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * cdScale
+                    }
+                    EnemyKind.BOUNCE -> {
+                        // Kinetic bouncing orb reflecting off world walls & bullet-blocking cover
+                        fireEnemyShot(
+                            e,
+                            angleOffset = (rng.nextFloat() - 0.5f) * 0.16f,
+                            speed = 305f,
+                            dmg = 12f,
+                            colorType = 13,
+                            radius = 8.5f,
+                            life = 3.8f,
+                            bouncesRemaining = 2
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                    }
+                    EnemyKind.ARC -> {
+                        // Crescent-shaped wide sweeping energy wave
+                        fireEnemyShot(
+                            e,
+                            angleOffset = 0f,
+                            speed = 315f,
+                            dmg = 14f,
+                            colorType = 14,
+                            radius = 28f,
+                            life = 1.85f,
+                            arcHalfAngle = 0.72f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
+                    }
+                    EnemyKind.SPLIT -> {
+                        // Branching prism bolt that splits mid-flight or on obstacle into 3 bolts
+                        fireEnemyShot(
+                            e,
+                            angleOffset = 0f,
+                            speed = 300f,
+                            dmg = 13f,
+                            colorType = 15,
+                            radius = 9f,
+                            life = 2.4f,
+                            splitRemaining = 1,
+                            splitDelay = 0.65f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
+                    }
+                    EnemyKind.WISP -> {
+                        // Fictional luminous homing mote (low turn rate so strafing outruns it)
+                        fireEnemyShot(
+                            e,
+                            angleOffset = (rng.nextFloat() - 0.5f) * 0.55f,
+                            speed = 235f,
+                            dmg = 12.5f,
+                            colorType = 16,
+                            radius = 8.5f,
+                            life = 3.6f,
+                            homing = true,
+                            turnRate = 1.32f
+                        )
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
+                    }
+                    EnemyKind.NOVA -> {
+                        // Long unmistakable 1.55s charge telegraph before huge expanding Nova pulse
+                        e.chargeTimer = 1.55f
+                    }
                 }
             }
         }
         // Clean up any bombers that self-detonated this frame
         enemies.removeAll { it.hp <= -900f }
+    }
+
+    private fun spawnSciFiEffect(effect: SciFiFieldEffect) {
+        if (sciFiEffects.size >= MAX_SCIFI_EFFECTS) {
+            // Drop oldest finished/active non-nova effect so pool remains strictly bounded
+            val dropIdx = sciFiEffects.indexOfFirst { it.kind != SciFiFieldKind.NOVA_PULSE }.takeIf { it >= 0 } ?: 0
+            sciFiEffects.removeAt(dropIdx)
+        }
+        sciFiEffects += effect
     }
 
     private fun fireEnemyShot(
@@ -2649,45 +2895,65 @@ class GameEngine {
         colorType: Int = if (heavyShell) 2 else 1,
         radius: Float = if (heavyShell) 7.5f else 4.5f,
         life: Float = 2.0f,
-        homing: Boolean = false
+        homing: Boolean = false,
+        zigzagAmp: Float = 0f,
+        zigzagFreq: Float = 0f,
+        bouncesRemaining: Int = 0,
+        splitRemaining: Int = 0,
+        splitDelay: Float = 0f,
+        turnRate: Float = 1.55f,
+        arcHalfAngle: Float = 0f
     ) {
         val shotAngle = e.aimAngle + angleOffset
         val muzzleDist = if (e.kind.isBoss) 52f + e.kind.bossLevel * 4f else 28f
-        val mx = e.x + cos(shotAngle) * muzzleDist
-        val my = e.y + sin(shotAngle) * muzzleDist
+        val dirX = cos(shotAngle)
+        val dirY = sin(shotAngle)
+        val mx = e.x + dirX * muzzleDist
+        val my = e.y + dirY * muzzleDist
         bullets += Bullet(
             x = mx,
             y = my,
             prevX = mx,
             prevY = my,
-            vx = cos(shotAngle) * speed,
-            vy = sin(shotAngle) * speed,
+            vx = dirX * speed,
+            vy = dirY * speed,
             damage = dmg * currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier),
             fromPlayer = false,
             life = life,
             colorType = colorType,
             radius = radius,
-            homing = homing
+            homing = homing,
+            zigzagAmp = zigzagAmp,
+            zigzagFreq = zigzagFreq,
+            baseDirX = dirX,
+            baseDirY = dirY,
+            bouncesRemaining = bouncesRemaining,
+            splitRemaining = splitRemaining,
+            splitDelay = splitDelay,
+            turnRate = turnRate,
+            arcHalfAngle = arcHalfAngle
         )
         e.muzzleFlashTimer = 0.08f
         emitSound(GameSoundEvent.ENEMY_SHOT)
     }
 
     private fun updateBullets(dt: Float) {
+        val spawnedSplits = mutableListOf<Bullet>()
         val iter = bullets.iterator()
         while (iter.hasNext()) {
             val b = iter.next()
             b.prevX = b.x
             b.prevY = b.y
-            // Homing micro-missile steering & smoke trail
+            b.age += dt
+            // Homing micro-missile & gentle luminous Wisp steering
             if (b.homing && !b.fromPlayer) {
                 val spd = max(120f, hypot(b.vx, b.vy))
                 val curAngle = atan2(b.vy, b.vx)
                 val targetAngle = atan2(player.y - b.y, player.x - b.x)
-                val nextAngle = lerpAngle(curAngle, targetAngle, dt * 1.55f)
+                val nextAngle = lerpAngle(curAngle, targetAngle, dt * b.turnRate)
                 b.vx = cos(nextAngle) * spd
                 b.vy = sin(nextAngle) * spd
-                if (particles.size < adaptiveProfile.effectiveMaxParticles && rng.nextFloat() < 0.65f) {
+                if (b.colorType == 7 && particles.size < adaptiveProfile.effectiveMaxParticles && rng.nextFloat() < 0.65f) {
                     particles += Particle(
                         x = b.x,
                         y = b.y,
@@ -2713,14 +2979,61 @@ class GameEngine {
                 )
             }
 
-            b.x += b.vx * dt
-            b.y += b.vy * dt
+            // Zigzag lateral oscillation for SPARK bolts (smooth perpendicular weave around base heading)
+            if (b.zigzagAmp > 0f && b.zigzagFreq > 0f) {
+                b.zigzagPhase += dt * b.zigzagFreq
+                val perpX = -b.baseDirY
+                val perpY = b.baseDirX
+                val lateralVel = cos(b.zigzagPhase) * b.zigzagAmp
+                b.x += (b.vx + perpX * lateralVel) * dt
+                b.y += (b.vy + perpY * lateralVel) * dt
+            } else {
+                b.x += b.vx * dt
+                b.y += b.vy * dt
+            }
             b.life -= dt
+
+            // Mid-flight branching SPLIT prism bolt
+            if (!b.fromPlayer && b.splitRemaining > 0 && b.splitDelay > 0f) {
+                b.splitDelay -= dt
+                if (b.splitDelay <= 0f) {
+                    spawnSplitChildren(b, spawnedSplits)
+                    iter.remove()
+                    continue
+                }
+            }
 
             val distFromOrigin = if (b.fromPlayer && b.maxRange > 0f) {
                 hypot(b.x - b.originX, b.y - b.originY)
             } else 0f
             val exceededRange = b.fromPlayer && b.maxRange > 0f && distFromOrigin >= b.maxRange
+
+            // World-boundary reflection for BOUNCE energy orbs
+            if (!b.fromPlayer && b.bouncesRemaining > 0 && b.life > 0f) {
+                var bouncedEdge = false
+                if (b.x < b.radius + 8f) {
+                    b.x = b.radius + 8f
+                    b.vx = abs(b.vx)
+                    bouncedEdge = true
+                } else if (b.x > worldWidth - b.radius - 8f) {
+                    b.x = worldWidth - b.radius - 8f
+                    b.vx = -abs(b.vx)
+                    bouncedEdge = true
+                }
+                if (b.y < b.radius + 8f) {
+                    b.y = b.radius + 8f
+                    b.vy = abs(b.vy)
+                    bouncedEdge = true
+                } else if (b.y > worldHeight - b.radius - 8f) {
+                    b.y = worldHeight - b.radius - 8f
+                    b.vy = -abs(b.vy)
+                    bouncedEdge = true
+                }
+                if (bouncedEdge) {
+                    b.bouncesRemaining--
+                    spawnImpactSparks(b.x, b.y, ObstacleKind.CONCRETE)
+                }
+            }
 
             if (b.life <= 0f || exceededRange || b.x < 0f || b.x > worldWidth || b.y < 0f || b.y > worldHeight) {
                 if (exceededRange && distFromOrigin > 0.01f) {
@@ -2734,8 +3047,9 @@ class GameEngine {
                 continue
             }
 
-            // Obstacle hit check
+            // Obstacle hit check (with clean reflection for BOUNCE orbs and branching for SPLIT bolts)
             var hitWall = false
+            var hitObs: Obstacle? = null
             val obsIter = obstacles.iterator()
             while (obsIter.hasNext()) {
                 val o = obsIter.next()
@@ -2744,6 +3058,7 @@ class GameEngine {
                     b.y >= o.y && b.y <= o.y + o.h
                 ) {
                     hitWall = true
+                    hitObs = o
                     spawnImpactSparks(b.x, b.y, o.kind)
                     if (o.destructible && b.fromPlayer) {
                         o.hp -= b.damage
@@ -2757,6 +3072,26 @@ class GameEngine {
                 }
             }
             if (hitWall) {
+                if (!b.fromPlayer && b.bouncesRemaining > 0 && hitObs != null) {
+                    val left = abs(b.x - hitObs.x)
+                    val right = abs(hitObs.x + hitObs.w - b.x)
+                    val top = abs(b.y - hitObs.y)
+                    val bottom = abs(hitObs.y + hitObs.h - b.y)
+                    val minSide = min(min(left, right), min(top, bottom))
+                    when (minSide) {
+                        left -> { b.x = hitObs.x - 2f; b.vx = -abs(b.vx) }
+                        right -> { b.x = hitObs.x + hitObs.w + 2f; b.vx = abs(b.vx) }
+                        top -> { b.y = hitObs.y - 2f; b.vy = -abs(b.vy) }
+                        else -> { b.y = hitObs.y + hitObs.h + 2f; b.vy = abs(b.vy) }
+                    }
+                    b.bouncesRemaining--
+                    continue
+                }
+                if (!b.fromPlayer && b.splitRemaining > 0) {
+                    spawnSplitChildren(b, spawnedSplits)
+                    iter.remove()
+                    continue
+                }
                 if (b.colorType == 2 || b.colorType == 7) triggerExplosion(b.x, b.y, 82f, b.damage * 0.85f, false)
                 if (b.explosiveRadius > 0f && b.fromPlayer) triggerExplosion(b.x, b.y, b.explosiveRadius, b.damage, true)
                 iter.remove()
@@ -2819,7 +3154,16 @@ class GameEngine {
                 if (removeBullet) iter.remove()
             } else {
                 val dist = hypot(b.x - player.x, b.y - player.y)
-                if (dist <= player.radius + b.radius) {
+                val hitPlayer = if (b.arcHalfAngle > 0f) {
+                    // Crescent arc wave checks distance to the curved leading blade band (fair dodge gap behind/sides)
+                    val moveAng = atan2(b.vy, b.vx)
+                    val toPlayerAng = atan2(player.y - b.y, player.x - b.x)
+                    val angDiff = abs(lerpAngle(0f, toPlayerAng - moveAng, 1f))
+                    angDiff <= b.arcHalfAngle && dist <= b.radius + player.radius && dist >= (b.radius - 20f).coerceAtLeast(0f)
+                } else {
+                    dist <= player.radius + b.radius
+                }
+                if (hitPlayer) {
                     if (b.colorType == 2 || b.colorType == 7) {
                         triggerExplosion(b.x, b.y, 92f, b.damage, false)
                     } else {
@@ -2828,6 +3172,40 @@ class GameEngine {
                     iter.remove()
                 }
             }
+        }
+        if (spawnedSplits.isNotEmpty()) {
+            val headroom = (MAX_PROJECTILES_FOR_SPLIT - bullets.size).coerceAtLeast(0)
+            if (headroom > 0) {
+                bullets.addAll(spawnedSplits.take(headroom))
+            }
+        }
+    }
+
+    private fun spawnSplitChildren(parent: Bullet, out: MutableList<Bullet>) {
+        if (bullets.size + out.size >= MAX_PROJECTILES_FOR_SPLIT) return
+        val baseAngle = atan2(parent.vy, parent.vx)
+        val childSpeed = hypot(parent.vx, parent.vy) * 1.08f
+        val angles = floatArrayOf(-0.46f, 0f, 0.46f)
+        for (offset in angles) {
+            val a = baseAngle + offset
+            val dx = cos(a)
+            val dy = sin(a)
+            out += Bullet(
+                x = parent.x + dx * 6f,
+                y = parent.y + dy * 6f,
+                prevX = parent.x,
+                prevY = parent.y,
+                vx = dx * childSpeed,
+                vy = dy * childSpeed,
+                damage = parent.damage * 0.72f,
+                fromPlayer = false,
+                life = 1.45f,
+                colorType = 15,
+                radius = 6.0f,
+                baseDirX = dx,
+                baseDirY = dy,
+                splitRemaining = 0
+            )
         }
     }
 
@@ -3145,6 +3523,60 @@ class GameEngine {
             if (m.timer <= 0f) {
                 triggerExplosion(m.x, m.y, m.radius, m.damage, false)
                 iter.remove()
+            }
+        }
+    }
+
+    private fun updateSciFiEffects(dt: Float) {
+        val iter = sciFiEffects.iterator()
+        while (iter.hasNext()) {
+            val fx = iter.next()
+            if (fx.telegraphTimer > 0f) {
+                fx.telegraphTimer = max(0f, fx.telegraphTimer - dt)
+                continue
+            }
+            fx.activeTimer -= dt
+            if (fx.activeTimer <= 0f) {
+                iter.remove()
+                continue
+            }
+            val progress = (1f - fx.activeTimer / fx.activeDuration.coerceAtLeast(0.01f)).coerceIn(0f, 1f)
+            when (fx.kind) {
+                SciFiFieldKind.PULSE_RING, SciFiFieldKind.NOVA_PULSE -> {
+                    val startR = if (fx.kind == SciFiFieldKind.NOVA_PULSE) 30f else 26f
+                    val eased = 1f - (1f - progress) * (1f - progress) * 0.35f - (1f - progress) * 0.65f
+                    fx.currentRadius = startR + (fx.maxRadius - startR) * eased
+                    if (!fx.hitPlayer) {
+                        val dist = hypot(player.x - fx.x, player.y - fx.y)
+                        val halfBand = fx.ringThickness * 0.5f + player.radius * 0.45f
+                        if (abs(dist - fx.currentRadius) <= halfBand) {
+                            fx.hitPlayer = true
+                            damagePlayer(fx.damage)
+                        }
+                    }
+                }
+                SciFiFieldKind.GLYPH_FIELD -> {
+                    if (!fx.hitPlayer) {
+                        fx.hitPlayer = true
+                        val dist = hypot(player.x - fx.x, player.y - fx.y)
+                        if (dist <= fx.maxRadius + player.radius * 0.35f) {
+                            damagePlayer(fx.damage)
+                        }
+                    }
+                }
+                SciFiFieldKind.MIST_CLOUD -> {
+                    fx.x = (fx.x + fx.vx * dt).coerceIn(fx.maxRadius * 0.5f, worldWidth - fx.maxRadius * 0.5f)
+                    fx.y = (fx.y + fx.vy * dt).coerceIn(fx.maxRadius * 0.5f, worldHeight - fx.maxRadius * 0.5f)
+                    fx.tickTimer -= dt
+                    val dist = hypot(player.x - fx.x, player.y - fx.y)
+                    if (dist <= fx.maxRadius + player.radius * 0.25f) {
+                        mistSlowTimer = 0.28f
+                        if (fx.tickTimer <= 0f) {
+                            fx.tickTimer = 0.55f
+                            damagePlayer(fx.damage)
+                        }
+                    }
+                }
             }
         }
     }

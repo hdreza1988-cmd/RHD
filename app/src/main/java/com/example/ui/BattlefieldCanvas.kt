@@ -108,6 +108,7 @@ private fun DrawScope.drawTopDownBattlefield(
             )
         }
         drawMortarTelegraphs(engine)
+        SciFiEffectRenderer.drawFieldsAndEffects(native, engine, graphicsPreset)
         drawSpawnFlares(engine)
         drawPickups(engine, graphicsPreset)
         drawPlayerRangeRing(engine)

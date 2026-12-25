@@ -411,6 +411,16 @@ data class ArmoryState(
             EnemyKind.HEAVY -> 32
             EnemyKind.ROCKETEER -> 36
             EnemyKind.SHIELD_CAPTAIN -> 42
+            EnemyKind.ORB -> 24
+            EnemyKind.PULSE -> 26
+            EnemyKind.SPARK -> 28
+            EnemyKind.BOUNCE -> 30
+            EnemyKind.GLYPH -> 32
+            EnemyKind.ARC -> 34
+            EnemyKind.MIST -> 34
+            EnemyKind.SPLIT -> 36
+            EnemyKind.WISP -> 38
+            EnemyKind.NOVA -> 48
             EnemyKind.BOSS_L1 -> 240
             EnemyKind.BOSS_L2 -> 420
             EnemyKind.BOSS_L3 -> 750

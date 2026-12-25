@@ -127,6 +127,43 @@ internal object Stage1ProjectileRenderer {
         floatArrayOf(0f, 0.55f, 1f),
         Shader.TileMode.CLAMP
     )
+    // Cached sci-fi projectile glow gradients (zero per-frame alloc)
+    private val glowVioletOrbGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x70A855F7, 0x286B21A8, 0x00000000),
+        floatArrayOf(0f, 0.56f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val glowSparkCyanGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x7206B6D4, 0x280E7490, 0x00000000),
+        floatArrayOf(0f, 0.54f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val glowBounceLimeGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x6E84CC16, 0x264D7C0F, 0x00000000),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val glowArcCobaltGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x6A3B82F6, 0x221D4ED8, 0x00000000),
+        floatArrayOf(0f, 0.55f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val glowSplitPrismGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x74F59E0B, 0x28B45309, 0x00000000),
+        floatArrayOf(0f, 0.56f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val glowWispPearlGrad = RadialGradient(
+        0f, 0f, 1f,
+        intArrayOf(0x78F472B6, 0x28BE185D, 0x00000000),
+        floatArrayOf(0f, 0.56f, 1f),
+        Shader.TileMode.CLAMP
+    )
 
     // Bounded fixed-capacity cosmetic trail spark ring pool (zero heap allocations)
     private val spActive = BooleanArray(MAX_SPARKS)
@@ -325,6 +362,140 @@ internal object Stage1ProjectileRenderer {
                 canvas.restore()
                 if (allowSparks && ((b.x.toInt() + b.y.toInt()) and 3) == 0) {
                     spawnSpark(b.x - dirX * 9f, b.y - dirY * 9f, -dirX * 40f, -dirY * 40f, 0.17f, 2.5f, PLAYER_GOLD_MID)
+                }
+            }
+
+            11 -> {
+                // Sci-Fi ORB: slow large glowing violet energy orb with rotating inner halo
+                val pulse = 0.90f + 0.10f * sin(worldTime * 8f + b.x * 0.03f)
+                if (allowGlow) {
+                    drawGlow(canvas, glowVioletOrbGrad, b.x, b.y, b.radius * 2.05f * pulse, (0.65f * bloomMult).coerceIn(0.22f, 0.85f))
+                }
+                strokePaint.color = 0xFFA855F7.toInt()
+                strokePaint.strokeWidth = 2.8f
+                canvas.drawCircle(b.x, b.y, b.radius * 1.04f, strokePaint)
+                fillPaint.color = 0xFF7E22CE.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.78f, fillPaint)
+                fillPaint.color = 0xFFE9D5FF.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.42f, fillPaint)
+                canvas.save()
+                canvas.translate(b.x, b.y)
+                canvas.rotate(worldTime * 150f + b.age * 180f)
+                rect.set(-b.radius * 1.24f, -b.radius * 1.24f, b.radius * 1.24f, b.radius * 1.24f)
+                strokePaint.color = 0xFFE9D5FF.toInt()
+                strokePaint.strokeWidth = 1.6f
+                canvas.drawArc(rect, -45f, 90f, false, strokePaint)
+                canvas.drawArc(rect, 135f, 90f, false, strokePaint)
+                canvas.restore()
+            }
+
+            12 -> {
+                // Sci-Fi SPARK: crackling cyan zigzag energy bolt with jagged polyline tail
+                if (allowGlow) {
+                    drawGlow(canvas, glowSparkCyanGrad, b.x, b.y, b.radius * 2.1f, (0.68f * bloomMult).coerceIn(0.24f, 0.85f))
+                }
+                val perpX = -dirY
+                val perpY = dirX
+                tmpPath.reset()
+                tmpPath.moveTo(b.x, b.y)
+                for (seg in 1..4) {
+                    val back = seg * 8.5f
+                    val jitter = sin(worldTime * 36f + seg * 2.3f + b.zigzagPhase) * 6.5f
+                    tmpPath.lineTo(b.x - dirX * back + perpX * jitter, b.y - dirY * back + perpY * jitter)
+                }
+                strokePaint.color = 0xFF06B6D4.toInt()
+                strokePaint.strokeWidth = 4.2f
+                canvas.drawPath(tmpPath, strokePaint)
+                strokePaint.color = 0xFFCFFAFE.toInt()
+                strokePaint.strokeWidth = 1.8f
+                canvas.drawPath(tmpPath, strokePaint)
+                fillPaint.color = 0xFFCFFAFE.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.72f, fillPaint)
+            }
+
+            13 -> {
+                // Sci-Fi BOUNCE: acid-lime faceted kinetic sphere with ricochet ring pips
+                if (allowGlow) {
+                    drawGlow(canvas, glowBounceLimeGrad, b.x, b.y, b.radius * 1.85f, (0.60f * bloomMult).coerceIn(0.22f, 0.82f))
+                }
+                if (allowTrails) {
+                    val tLen = min(28f, distFromOrigin.coerceAtLeast(10f))
+                    drawTrail(canvas, b.x - dirX * tLen, b.y - dirY * tLen, b.x, b.y, b.radius * 0.9f, trailCyanGrad, 95)
+                }
+                strokePaint.color = 0xFFECFCCB.toInt()
+                strokePaint.strokeWidth = 2.4f
+                canvas.drawCircle(b.x, b.y, b.radius * 1.08f, strokePaint)
+                fillPaint.color = 0xFF65A30D.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.82f, fillPaint)
+                fillPaint.color = 0xFFECFCCB.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.40f, fillPaint)
+            }
+
+            14 -> {
+                // Sci-Fi ARC: wide cobalt-ice curved crescent energy blade sweep
+                if (allowGlow) {
+                    val gx = b.x + dirX * b.radius * 0.65f
+                    val gy = b.y + dirY * b.radius * 0.65f
+                    drawGlow(canvas, glowArcCobaltGrad, gx, gy, b.radius * 1.15f, (0.62f * bloomMult).coerceIn(0.22f, 0.82f))
+                }
+                canvas.save()
+                canvas.translate(b.x, b.y)
+                canvas.rotate(angDeg)
+                val r = b.radius
+                rect.set(-r, -r, r, r)
+                strokePaint.color = 0xFF2563EB.toInt()
+                strokePaint.strokeWidth = 10.5f
+                canvas.drawArc(rect, -46f, 92f, false, strokePaint)
+                strokePaint.color = 0xFF93C5FD.toInt()
+                strokePaint.strokeWidth = 5.4f
+                canvas.drawArc(rect, -44f, 88f, false, strokePaint)
+                strokePaint.color = 0xFFFFFFFF.toInt()
+                strokePaint.strokeWidth = 2.0f
+                canvas.drawArc(rect, -40f, 80f, false, strokePaint)
+                canvas.restore()
+            }
+
+            15 -> {
+                // Sci-Fi SPLIT: amber-gold tri-prism diamond shard
+                if (allowGlow) {
+                    drawGlow(canvas, glowSplitPrismGrad, b.x, b.y, b.radius * 1.95f, (0.62f * bloomMult).coerceIn(0.22f, 0.82f))
+                }
+                canvas.save()
+                canvas.translate(b.x, b.y)
+                canvas.rotate(angDeg)
+                val r = b.radius
+                tmpPath.reset()
+                tmpPath.moveTo(r * 1.35f, 0f)
+                tmpPath.lineTo(-r * 0.65f, -r * 0.92f)
+                tmpPath.lineTo(-r * 0.30f, 0f)
+                tmpPath.lineTo(-r * 0.65f, r * 0.92f)
+                tmpPath.close()
+                fillPaint.color = 0xFFF59E0B.toInt()
+                canvas.drawPath(tmpPath, fillPaint)
+                strokePaint.color = 0xFFFEF08A.toInt()
+                strokePaint.strokeWidth = 1.6f
+                canvas.drawPath(tmpPath, strokePaint)
+                fillPaint.color = 0xFFFFFFFF.toInt()
+                canvas.drawCircle(r * 0.25f, 0f, r * 0.32f, fillPaint)
+                canvas.restore()
+            }
+
+            16 -> {
+                // Sci-Fi WISP: soft luminous pearl-rose homing light mote
+                val pulse = 0.88f + 0.12f * sin(worldTime * 11f + b.age * 8f)
+                if (allowGlow) {
+                    drawGlow(canvas, glowWispPearlGrad, b.x, b.y, b.radius * 2.4f * pulse, (0.72f * bloomMult).coerceIn(0.25f, 0.90f))
+                }
+                if (allowTrails) {
+                    val tLen = min(30f, distFromOrigin.coerceAtLeast(10f))
+                    drawTrail(canvas, b.x - dirX * tLen, b.y - dirY * tLen, b.x, b.y, b.radius * 1.1f, trailEnemyRailGrad, 120)
+                }
+                fillPaint.color = 0xFFF472B6.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.88f * pulse, fillPaint)
+                fillPaint.color = 0xFFFFF1F2.toInt()
+                canvas.drawCircle(b.x, b.y, b.radius * 0.48f, fillPaint)
+                if (allowSparks && ((b.x.toInt() + b.y.toInt()) and 7) == 0) {
+                    spawnSpark(b.x, b.y, -dirX * 18f, -dirY * 18f, 0.22f, 2.2f, 0xFFF472B6.toInt())
                 }
             }
 

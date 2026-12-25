@@ -2331,6 +2331,51 @@ object VersionHistoryCatalog {
                     technicalNotes = "All 13 EnemyKind models updated; zero per-frame allocations; collision radii, stats, spawns, player artwork, HUD, and Pause menu preserved."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.23.0",
+            versionCode = 46,
+            releaseDate = "2026-12-25",
+            publicSummary = "Encounter 10 new specialized energy enemies introduced gradually as you advance through the campaign.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "10 New Sci-Fi Enemies",
+                    description = "Adds Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova enemies—each with unique overhead armor, glowing gear, and clearly telegraphed energy attacks. Stage 1 stays unchanged, with new varieties rolling out smoothly across Chapters 1 through 6."
+                )
+            ),
+            summary = "Added 10 visually distinct fictional sci-fi enemy archetypes (Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, Nova) with telegraphed attack patterns, 4x supersampled overhead sprites, zero-allocation effect rendering, bounded pools, and gradual campaign unlocks starting after Stage 2.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "10 Distinct Sci-Fi Enemy Archetypes",
+                    description = "Added 10 visually distinct fictional sci-fi enemy archetypes (Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, Nova) with telegraphed attack patterns, 4x supersampled overhead sprites, zero-allocation effect rendering, bounded pools, and gradual campaign unlocks starting after Stage 2.",
+                    affectedFeatures = listOf("enemies", "gameplay", "visuals"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/DifficultyProgression.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/game/ProgressionSystem.kt",
+                        "app/src/main/java/com/example/game/ArmoryData.kt",
+                        "app/src/main/java/com/example/ui/SciFiEnemySpriteCache.kt",
+                        "app/src/main/java/com/example/ui/SciFiEffectRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/Stage1ProjectileRenderer.kt",
+                        "app/src/main/java/com/example/ui/EnemyRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/test/java/com/example/SciFiArchetypesVerificationTest.kt",
+                        "app/src/test/java/com/example/AllEnemiesVisualUpgradeVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -1144,6 +1144,7 @@ internal object BattlefieldNativeRenderer {
             c.drawRect(pk.x - 8f, pk.y - 3f, pk.x + 8f, pk.y + 3f, fillPaint)
         }
 
+        SciFiEffectRenderer.drawFieldsAndEffects(c, engine, preset)
         // Enemies: use upgraded shared renderer across all stages with biome-matched dust
         val visualCfg = engine.currentStageVisualConfig
         if (visualCfg.useUpgradedEnemyRenderer) {

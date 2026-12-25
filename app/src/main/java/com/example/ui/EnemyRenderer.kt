@@ -174,6 +174,22 @@ internal fun DrawScope.drawDistinctEnemy(e: EnemyEntity, worldTime: Float) {
             EnemyKind.MORTAR -> drawMortarEnemy(e, baseR)
             EnemyKind.FLANKER -> drawFlankerEnemy(e, baseR)
             EnemyKind.RIFLEMAN -> drawStandardInfantry(e, baseR, EnemyRifleColor, barrelLen = 24f, barrelW = 6f, heavyPads = false)
+            EnemyKind.PULSE, EnemyKind.ORB, EnemyKind.SPARK, EnemyKind.GLYPH, EnemyKind.MIST,
+            EnemyKind.BOUNCE, EnemyKind.ARC, EnemyKind.SPLIT, EnemyKind.WISP, EnemyKind.NOVA -> {
+                val sciCol = when (e.kind) {
+                    EnemyKind.PULSE -> Color(0xFF14B8A6)
+                    EnemyKind.ORB -> Color(0xFFA855F7)
+                    EnemyKind.SPARK -> Color(0xFF06B6D4)
+                    EnemyKind.GLYPH -> Color(0xFF6366F1)
+                    EnemyKind.MIST -> Color(0xFF10B981)
+                    EnemyKind.BOUNCE -> Color(0xFF84CC16)
+                    EnemyKind.ARC -> Color(0xFF2563EB)
+                    EnemyKind.SPLIT -> Color(0xFFF59E0B)
+                    EnemyKind.WISP -> Color(0xFFF472B6)
+                    else -> Color(0xFFEC4899)
+                }
+                drawStandardInfantry(e, baseR, sciCol, barrelLen = 26f, barrelW = 7f, heavyPads = e.kind == EnemyKind.NOVA)
+            }
             EnemyKind.BOSS_L1, EnemyKind.BOSS_L2, EnemyKind.BOSS_L3 -> Unit
         }
     }

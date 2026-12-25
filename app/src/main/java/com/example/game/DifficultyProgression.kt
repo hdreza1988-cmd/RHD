@@ -31,7 +31,17 @@ object DifficultyProgression {
         EnemyKind.SNIPER,
         EnemyKind.MORTAR,
         EnemyKind.ROCKETEER,
-        EnemyKind.SHIELD_CAPTAIN
+        EnemyKind.SHIELD_CAPTAIN,
+        EnemyKind.ORB,
+        EnemyKind.PULSE,
+        EnemyKind.SPARK,
+        EnemyKind.BOUNCE,
+        EnemyKind.GLYPH,
+        EnemyKind.ARC,
+        EnemyKind.MIST,
+        EnemyKind.SPLIT,
+        EnemyKind.WISP,
+        EnemyKind.NOVA
     )
 
     /**
@@ -59,6 +69,17 @@ object DifficultyProgression {
         EnemyKind.MORTAR -> 15
         EnemyKind.ROCKETEER -> 19
         EnemyKind.SHIELD_CAPTAIN -> 30
+        // Gradual sci-fi archetype rollout (never introduced in Stage 1 or all at once)
+        EnemyKind.ORB -> 2        // Ch1 S3
+        EnemyKind.PULSE -> 5      // Ch1 S6
+        EnemyKind.SPARK -> 15     // Ch2 S1
+        EnemyKind.BOUNCE -> 20    // Ch2 S6
+        EnemyKind.GLYPH -> 30     // Ch3 S1
+        EnemyKind.ARC -> 35       // Ch3 S6
+        EnemyKind.MIST -> 45      // Ch4 S1
+        EnemyKind.SPLIT -> 50     // Ch4 S6
+        EnemyKind.WISP -> 60      // Ch5 S1
+        EnemyKind.NOVA -> 75      // Ch6 S1
         EnemyKind.BOSS_L1 -> 4
         EnemyKind.BOSS_L2 -> 9
         EnemyKind.BOSS_L3 -> 14
@@ -460,6 +481,80 @@ object DifficultyProgression {
                     else -> 1.35f
                 }
                 ((4 + chBonus + ch / 2) * (0.50f + 0.80f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.ORB -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 14) / 14f)
+                val waveFactor = if (waveNum == 1) 0.55f else 0.90f + (waveNum - 2) * 0.14f
+                ((6 + waveNum + ch / 3) * (0.55f + 0.55f * maturity) * waveFactor).roundToInt().coerceAtLeast(3)
+            }
+
+            EnemyKind.PULSE -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 14) / 14f)
+                val chBonus = if (ch == 5 || ch == 6) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.50f else 0.85f + (waveNum - 2) * 0.18f
+                ((5 + chBonus + ch / 3) * (0.50f + 0.65f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.SPARK -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 16) / 16f)
+                val chBonus = if (ch == 3 || ch == 6) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.50f else 0.85f + (waveNum - 2) * 0.18f
+                ((5 + chBonus + ch / 3) * (0.50f + 0.65f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.BOUNCE -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 16) / 16f)
+                val chBonus = if (ch == 4 || ch == 7) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.50f else 0.85f + (waveNum - 2) * 0.18f
+                ((5 + chBonus + ch / 3) * (0.50f + 0.65f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.GLYPH -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 18) / 18f)
+                val chBonus = if (ch == 6 || ch == 8) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.45f else 0.82f + (waveNum - 2) * 0.20f
+                ((4 + chBonus + ch / 3) * (0.50f + 0.70f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.ARC -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 18) / 18f)
+                val chBonus = if (ch == 5 || ch == 8) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.50f else 0.88f + (waveNum - 2) * 0.20f
+                ((5 + chBonus + ch / 3) * (0.50f + 0.68f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.MIST -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 20) / 20f)
+                val chBonus = if (ch == 5 || ch == 9) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.45f else 0.80f + (waveNum - 2) * 0.20f
+                ((4 + chBonus + ch / 3) * (0.50f + 0.68f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.SPLIT -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 20) / 20f)
+                val chBonus = if (ch == 7 || ch == 9) 3 else 0
+                val waveFactor = if (waveNum == 1) 0.45f else 0.85f + (waveNum - 2) * 0.22f
+                ((4 + chBonus + ch / 3) * (0.50f + 0.72f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.WISP -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 22) / 22f)
+                val chBonus = if (ch >= 8) 3 else 0
+                val waveFactor = if (waveNum <= 2) 0.58f else 0.90f + (waveNum - 3) * 0.28f
+                ((4 + chBonus + ch / 3) * (0.50f + 0.72f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
+            }
+
+            EnemyKind.NOVA -> {
+                val maturity = ((globalIdx - unlockGlobalIndex(kind)).coerceIn(0, 24) / 24f)
+                val chBonus = if (ch >= 8) 3 else 0
+                val waveFactor = when (waveNum) {
+                    1 -> 0.30f
+                    2 -> 0.58f
+                    3 -> 0.90f
+                    else -> 1.25f
+                }
+                ((3 + chBonus + ch / 4) * (0.48f + 0.78f * maturity) * waveFactor).roundToInt().coerceAtLeast(2)
             }
 
             EnemyKind.BOSS_L1, EnemyKind.BOSS_L2, EnemyKind.BOSS_L3 -> 0

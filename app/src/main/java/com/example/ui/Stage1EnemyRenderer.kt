@@ -210,6 +210,7 @@ internal object Stage1EnemyRenderer {
     fun clearCache() {
         Stage1EnemySpriteCache.clearCache()
         Stage1DesertTankSpriteCache.clearCache()
+        SciFiEnemySpriteCache.clearCache()
         resetVisualMotion()
     }
 
@@ -312,6 +313,16 @@ internal object Stage1EnemyRenderer {
         EnemyKind.HEAVY -> 1.74f
         EnemyKind.SHIELD_CAPTAIN -> 1.72f
         EnemyKind.DRONE -> 1.30f
+        EnemyKind.PULSE -> 1.56f
+        EnemyKind.ORB -> 1.52f
+        EnemyKind.SPARK -> 1.48f
+        EnemyKind.GLYPH -> 1.54f
+        EnemyKind.MIST -> 1.60f
+        EnemyKind.BOUNCE -> 1.50f
+        EnemyKind.ARC -> 1.50f
+        EnemyKind.SPLIT -> 1.54f
+        EnemyKind.WISP -> 1.44f
+        EnemyKind.NOVA -> 1.70f
         EnemyKind.BOSS_L1 -> 1.18f
         EnemyKind.BOSS_L2 -> 1.32f
         EnemyKind.BOSS_L3 -> 1.48f
@@ -344,7 +355,11 @@ internal object Stage1EnemyRenderer {
             return
         }
 
-        val model = bundle.models[e.kind] ?: bundle.models.getValue(EnemyKind.RIFLEMAN)
+        val model = if (e.kind.isSciFi) {
+            SciFiEnemySpriteCache.getModels()[e.kind] ?: bundle.models.getValue(EnemyKind.RIFLEMAN)
+        } else {
+            bundle.models[e.kind] ?: bundle.models.getValue(EnemyKind.RIFLEMAN)
+        }
         val speed = hypot(e.vx, e.vy)
         val moveBlend = (speed / 72f).coerceIn(0f, 1f)
         val isHit = e.hitFlash > 0.22f
@@ -466,6 +481,10 @@ internal object Stage1EnemyRenderer {
                 EnemyKind.FLANKER -> sin(worldTime * 14f + e.id * 0.9f) * (5.5f + 5.5f * moveBlend)
                 EnemyKind.SNIPER -> sin(worldTime * 5.2f + e.id * 1.1f) * (3.2f + 4.8f * moveBlend)
                 EnemyKind.MORTAR -> if (isMortarBracing) 4.0f else sin(e.walkPhase) * 2.2f * moveBlend
+                EnemyKind.PULSE, EnemyKind.NOVA -> sin(worldTime * 4.5f + e.id) * 3.0f
+                EnemyKind.GLYPH -> sin(worldTime * 3.0f + e.id) * 6.5f
+                EnemyKind.WISP -> sin(worldTime * 6.0f + e.id) * 8.0f
+                EnemyKind.ORB -> sin(worldTime * 3.8f + e.id) * 5.0f
                 else -> sin(e.walkPhase) * 2.4f * moveBlend
             } - recoilImpulse * 2.4f + turnLagDeg * 0.72f
             val swayY = if (e.kind == EnemyKind.SNIPER || e.kind == EnemyKind.FLANKER) 0f else sin(e.walkPhase) * 0.9f * moveBlend
@@ -567,6 +586,30 @@ internal object Stage1EnemyRenderer {
                 val blink = 0.5f + 0.5f * sin(worldTime * 16f + e.id)
                 val auraR = (if (tier >= 1) 34f else 28f) * (0.92f + 0.08f * blink)
                 drawRadialGrad(canvas, bomberGlowGrad, e.x, e.y, auraR, ((0.36f + 0.26f * blink) * 255).toInt())
+            }
+            EnemyKind.PULSE -> if (e.chargeTimer > 0f) {
+                val charge = (1f - e.chargeTimer / 0.72f).coerceIn(0f, 1f)
+                strokePaint.pathEffect = dashAuraEffect
+                strokePaint.color = SciFiEnemySpriteCache.Colors.PULSE_HI
+                strokePaint.alpha = (110 + charge * 135).toInt()
+                strokePaint.strokeWidth = 2.6f
+                canvas.drawCircle(e.x, e.y, 44f + (1f - charge) * 44f, strokePaint)
+                strokePaint.pathEffect = null
+                strokePaint.alpha = 255
+            }
+            EnemyKind.NOVA -> if (e.chargeTimer > 0f) {
+                val charge = (1f - e.chargeTimer / 1.55f).coerceIn(0f, 1f)
+                strokePaint.pathEffect = dashAuraEffect
+                strokePaint.color = SciFiEnemySpriteCache.Colors.NOVA_MID
+                strokePaint.alpha = (90 + charge * 155).toInt()
+                strokePaint.strokeWidth = 3.2f
+                canvas.drawCircle(e.x, e.y, 62f + (1f - charge) * 86f, strokePaint)
+                strokePaint.pathEffect = null
+                strokePaint.color = SciFiEnemySpriteCache.Colors.NOVA_HI
+                strokePaint.alpha = (charge * 185f).toInt()
+                strokePaint.strokeWidth = 2.0f
+                canvas.drawCircle(e.x, e.y, 38f + charge * 26f, strokePaint)
+                strokePaint.alpha = 255
             }
             else -> Unit
         }
@@ -860,7 +903,9 @@ internal object Stage1EnemyRenderer {
                     drawLayerFiltered(canvas, glove, 8.6f - recoil, 7.0f, 0.82f, 0f, filter)
                 }
             }
-            else -> { // RIFLEMAN
+            else -> if (e.kind.isSciFi) {
+                drawSciFiEmitterArms(canvas, e, worldTime, recoil, flashRatio, sleeveColor, glove, filter)
+            } else { // RIFLEMAN
                 drawArmIK(canvas, 2.0f, -13.0f, 16.0f - recoil, 3.8f, 10.4f, 10.6f, -1f, sleeveColor)
                 drawArmIK(canvas, 1.0f, 13.0f, 8.4f - recoil, 6.8f, 7.0f, 7.0f, 1f, sleeveColor)
                 drawDesertRifle(canvas, 26f, -recoil, isMortarCarbine = false)
@@ -873,7 +918,137 @@ internal object Stage1EnemyRenderer {
         }
     }
 
-    private fun sleeveColorFor(kind: EnemyKind): Int = when (kind) {
+    private fun drawSciFiEmitterArms(
+        canvas: Canvas,
+        e: EnemyEntity,
+        worldTime: Float,
+        recoil: Float,
+        flashRatio: Float,
+        sleeveColor: Int,
+        glove: SpriteLayer,
+        filter: PorterDuffColorFilter?
+    ) {
+        val accent = SciFiEnemySpriteCache.accentColorFor(e.kind)
+        val pulse = 0.65f + 0.35f * sin(worldTime * 8f + e.id * 1.1f)
+        val bob = sin(worldTime * 4.5f + e.id) * 0.9f
+        val hx = 14.8f - recoil * 0.65f + bob * 0.5f
+
+        drawArmIK(canvas, 1.8f, -13.0f, hx - 1.5f, -7.2f, 9.4f, 9.6f, -1f, sleeveColor)
+        drawArmIK(canvas, 1.8f, 13.0f, hx + 1.2f, 7.2f, 9.4f, 9.6f, 1f, sleeveColor)
+
+        strokePaint.color = Colors.OUTLINE
+        strokePaint.strokeWidth = 1.2f
+        when (e.kind) {
+            EnemyKind.PULSE -> {
+                // Wide twin-prong tuning fork resonator
+                fillPaint.color = Colors.DARK_STEEL
+                rect.set(hx - 4f, -8.5f, hx + 8f, -5.0f); canvas.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
+                rect.set(hx - 4f, 5.0f, hx + 8f, 8.5f); canvas.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
+                strokePaint.color = accent; strokePaint.strokeWidth = 2.0f
+                canvas.drawLine(hx + 7f, -6.5f, hx + 7f, 6.5f, strokePaint)
+                fillPaint.color = accent; fillPaint.alpha = (pulse * 220f + flashRatio * 35f).toInt().coerceAtMost(255)
+                canvas.drawCircle(hx + 8.5f, 0f, 3.2f + pulse * 1.4f, fillPaint)
+            }
+            EnemyKind.ORB -> {
+                // Forward orb-cradle staff holding glowing violet sphere
+                fillPaint.color = Colors.DARK_STEEL
+                rect.set(hx - 6f, -1.8f, hx + 11f, 1.8f); canvas.drawRoundRect(rect, 1.2f, 1.2f, fillPaint)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.ORB_MID
+                canvas.drawCircle(hx + 13.5f, 0f, 4.6f + pulse * 0.9f, fillPaint)
+                fillPaint.color = accent
+                canvas.drawCircle(hx + 14.2f, -0.8f, 2.2f, fillPaint)
+            }
+            EnemyKind.SPARK -> {
+                // Twin jagged cyan Tesla emitter prongs
+                fillPaint.color = Colors.DARK_STEEL
+                rect.set(hx - 3f, -6.4f, hx + 10.5f, -3.2f); canvas.drawRoundRect(rect, 1.1f, 1.1f, fillPaint)
+                rect.set(hx - 3f, 3.2f, hx + 10.5f, 6.4f); canvas.drawRoundRect(rect, 1.1f, 1.1f, fillPaint)
+                strokePaint.color = accent; strokePaint.strokeWidth = 1.6f
+                canvas.drawLine(hx + 9.5f, -4.5f, hx + 12.2f, 0f, strokePaint)
+                canvas.drawLine(hx + 12.2f, 0f, hx + 9.5f, 4.5f, strokePaint)
+            }
+            EnemyKind.GLYPH -> {
+                // Floating diamond rune projector wand
+                val rx = hx + 9.5f
+                canvas.save(); canvas.translate(rx, 0f); canvas.rotate(worldTime * 95f + e.id * 35f)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.GLYPH_MID
+                rect.set(-4.2f, -4.2f, 4.2f, 4.2f); canvas.drawRect(rect, fillPaint)
+                fillPaint.color = accent
+                rect.set(-2.0f, -2.0f, 2.0f, 2.0f); canvas.drawRect(rect, fillPaint)
+                canvas.restore()
+            }
+            EnemyKind.MIST -> {
+                // Wide pressurized emerald vapor diffuser nozzle
+                fillPaint.color = Colors.DARK_STEEL
+                rect.set(hx - 5f, -4.5f, hx + 10f, 4.5f); canvas.drawRoundRect(rect, 2.0f, 2.0f, fillPaint)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.MIST_MID
+                canvas.drawRect(hx + 8f, -5.8f, hx + 12.5f, 5.8f, fillPaint)
+                fillPaint.color = accent; fillPaint.alpha = 180
+                canvas.drawCircle(hx + 14.5f, 0f, 2.8f + pulse * 1.6f, fillPaint)
+            }
+            EnemyKind.BOUNCE -> {
+                // Kinetic deflector dish & charged lime sphere
+                strokePaint.color = Colors.HI_STEEL; strokePaint.strokeWidth = 2.8f
+                rect.set(hx + 2f, -8.5f, hx + 12f, 8.5f)
+                canvas.drawArc(rect, -75f, 150f, false, strokePaint)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.BOUNCE_MID
+                canvas.drawCircle(hx + 10.5f, 0f, 3.6f, fillPaint)
+                fillPaint.color = accent
+                canvas.drawCircle(hx + 11.2f, -0.8f, 1.5f, fillPaint)
+            }
+            EnemyKind.ARC -> {
+                // Curved cobalt energy glaive emitter
+                strokePaint.color = Colors.OUTLINE; strokePaint.strokeWidth = 4.6f
+                rect.set(hx - 2f, -12f, hx + 13f, 12f)
+                canvas.drawArc(rect, -62f, 124f, false, strokePaint)
+                strokePaint.color = SciFiEnemySpriteCache.Colors.ARC_MID; strokePaint.strokeWidth = 2.8f
+                canvas.drawArc(rect, -60f, 120f, false, strokePaint)
+                strokePaint.color = accent; strokePaint.strokeWidth = 1.2f
+                canvas.drawArc(rect, -55f, 110f, false, strokePaint)
+            }
+            EnemyKind.SPLIT -> {
+                // Tri-faceted amber prism splitter cannon
+                tmpPath.reset()
+                tmpPath.moveTo(hx - 3f, -6.5f)
+                tmpPath.lineTo(hx + 13f, 0f)
+                tmpPath.lineTo(hx - 3f, 6.5f)
+                tmpPath.close()
+                fillPaint.color = Colors.DARK_STEEL; canvas.drawPath(tmpPath, fillPaint)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.SPLIT_MID
+                canvas.drawCircle(hx + 4.5f, 0f, 3.2f, fillPaint)
+                fillPaint.color = accent
+                canvas.drawCircle(hx + 12f, 0f, 2.2f, fillPaint)
+            }
+            EnemyKind.WISP -> {
+                // Luminous orbiting beacon lantern
+                val ox = hx + 9.5f + cos(worldTime * 6f + e.id) * 2.2f
+                val oy = sin(worldTime * 6f + e.id) * 4.0f
+                fillPaint.color = SciFiEnemySpriteCache.Colors.WISP_MID
+                canvas.drawCircle(ox, oy, 3.8f + pulse * 0.8f, fillPaint)
+                fillPaint.color = accent
+                canvas.drawCircle(ox, oy, 1.9f, fillPaint)
+            }
+            EnemyKind.NOVA -> {
+                // Heavy flared star-core pulse cannon
+                fillPaint.color = Colors.DARK_STEEL
+                rect.set(hx - 6f, -6.2f, hx + 11.5f, 6.2f); canvas.drawRoundRect(rect, 2.4f, 2.4f, fillPaint)
+                fillPaint.color = SciFiEnemySpriteCache.Colors.NOVA_MID
+                canvas.drawRect(hx + 6.5f, -7.8f, hx + 12.5f, 7.8f, fillPaint)
+                fillPaint.color = accent; fillPaint.alpha = (pulse * 220f + flashRatio * 35f).toInt().coerceAtMost(255)
+                canvas.drawCircle(hx + 13.5f, 0f, 4.4f + pulse * 1.4f, fillPaint)
+            }
+            else -> Unit
+        }
+        fillPaint.alpha = 255
+        strokePaint.alpha = 255
+
+        drawLayerFiltered(canvas, glove, hx - 1.5f, -7.2f, 0.80f, 0f, filter)
+        drawLayerFiltered(canvas, glove, hx + 1.2f, 7.2f, 0.80f, 0f, filter)
+    }
+
+    private fun sleeveColorFor(kind: EnemyKind): Int = if (kind.isSciFi) {
+        SciFiEnemySpriteCache.sleeveColorFor(kind)
+    } else when (kind) {
         EnemyKind.RIFLEMAN -> Colors.RIFLE_BASE
         EnemyKind.FLANKER -> Colors.FLANK_BASE
         EnemyKind.HEAVY -> Colors.HEAVY_BASE

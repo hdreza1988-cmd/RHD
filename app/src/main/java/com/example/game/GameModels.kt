@@ -497,7 +497,8 @@ enum class EnemyKind(
     val preferredRange: Float,
     val bossLevel: Int = 0,
     val displayName: String = "",
-    val flies: Boolean = false
+    val flies: Boolean = false,
+    val isSciFi: Boolean = false
 ) {
     RIFLEMAN(65f, 155f, 25f, 100, 1.35f, 340f),
     FLANKER(48f, 242f, 23f, 130, 1.05f, 210f),
@@ -511,7 +512,19 @@ enum class EnemyKind(
     ROCKETEER(105f, 122f, 29f, 260, 2.95f, 460f),
     BOSS_L1(560f, 84f, 52f, 900, 1.85f, 420f, bossLevel = 1, displayName = "LV.1 IRONCLAD"),
     BOSS_L2(920f, 90f, 58f, 1500, 1.55f, 440f, bossLevel = 2, displayName = "LV.2 STORMBREAKER"),
-    BOSS_L3(1450f, 96f, 66f, 2600, 1.32f, 460f, bossLevel = 3, displayName = "LV.3 DREADNOUGHT");
+    BOSS_L3(1450f, 96f, 66f, 2600, 1.32f, 460f, bossLevel = 3, displayName = "LV.3 DREADNOUGHT"),
+
+    // 10 distinct fictional sci-fi archetypes introduced gradually across progression
+    PULSE(88f, 128f, 26f, 210, 3.25f, 250f, displayName = "PULSE CASTER", isSciFi = true),
+    ORB(82f, 118f, 25f, 195, 2.35f, 380f, displayName = "ORB WEAVER", isSciFi = true),
+    SPARK(76f, 158f, 24f, 225, 2.25f, 355f, displayName = "SPARK COIL", isSciFi = true),
+    GLYPH(92f, 110f, 26f, 245, 3.70f, 440f, displayName = "GLYPH SCRIBE", isSciFi = true),
+    MIST(98f, 122f, 27f, 235, 3.90f, 310f, displayName = "MIST ALCHEMIST", isSciFi = true),
+    BOUNCE(86f, 146f, 25f, 220, 2.40f, 370f, displayName = "BOUNCE STRIKER", isSciFi = true),
+    ARC(94f, 174f, 25f, 240, 2.15f, 270f, displayName = "ARC BLADE", isSciFi = true),
+    SPLIT(88f, 134f, 26f, 250, 2.60f, 410f, displayName = "SPLIT PRISM", isSciFi = true),
+    WISP(74f, 162f, 23f, 235, 2.70f, 390f, displayName = "WISP KEEPER", isSciFi = true),
+    NOVA(132f, 102f, 30f, 310, 4.45f, 290f, displayName = "NOVA WARDEN", isSciFi = true);
 
     val isBoss: Boolean get() = bossLevel > 0
 }
@@ -690,7 +703,8 @@ data class Bullet(
     var life: Float,
     // 0 player amber, 1 enemy red, 2 heavy shell, 3 overcharge cyan,
     // 4 sniper laser slug, 5 pyro flame, 6 drone plasma, 7 homing rocket, 8 shockwave orb,
-    // 9 incendiary orange, 10 player RPG rocket
+    // 9 incendiary orange, 10 player RPG rocket,
+    // 11 sci-fi orb, 12 spark zigzag, 13 bounce orb, 14 crescent arc, 15 split prism, 16 homing wisp
     val colorType: Int = 0,
     val radius: Float = 4f,
     val homing: Boolean = false,
@@ -709,7 +723,19 @@ data class Bullet(
     val grantsStormStack: Boolean = false,
     val originX: Float = x,
     val originY: Float = y,
-    val maxRange: Float = 0f
+    val maxRange: Float = 0f,
+    // Optional fictional sci-fi projectile behavior fields (runtime transient, zero save impact)
+    val zigzagAmp: Float = 0f,
+    val zigzagFreq: Float = 0f,
+    var zigzagPhase: Float = 0f,
+    var baseDirX: Float = 0f,
+    var baseDirY: Float = 0f,
+    var bouncesRemaining: Int = 0,
+    var splitRemaining: Int = 0,
+    var splitDelay: Float = 0f,
+    val turnRate: Float = 1.55f,
+    val arcHalfAngle: Float = 0f,
+    var age: Float = 0f
 )
 
 data class GrenadeEntity(
@@ -731,6 +757,37 @@ data class MortarStrike(
     val duration: Float,
     val radius: Float,
     val damage: Float = 34f
+)
+
+enum class SciFiFieldKind {
+    PULSE_RING,
+    GLYPH_FIELD,
+    MIST_CLOUD,
+    NOVA_PULSE
+}
+
+/**
+ * Bounded runtime-only fictional sci-fi area/ring/field hazard with clear telegraphing
+ * and fair reaction windows before dealing damage.
+ */
+data class SciFiFieldEffect(
+    val id: Int,
+    val kind: SciFiFieldKind,
+    var x: Float,
+    var y: Float,
+    var vx: Float = 0f,
+    var vy: Float = 0f,
+    val maxRadius: Float,
+    var currentRadius: Float = 0f,
+    val ringThickness: Float = 22f,
+    var telegraphTimer: Float,
+    val telegraphDuration: Float,
+    var activeTimer: Float,
+    val activeDuration: Float,
+    val damage: Float,
+    var tickTimer: Float = 0f,
+    var hitPlayer: Boolean = false,
+    val phaseOffset: Float = 0f
 )
 
 data class ExplosionEffect(

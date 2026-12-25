@@ -93,8 +93,9 @@ class AllEnemiesVisualUpgradeVerificationTest {
 
     @Test
     fun all13EnemyTypesCacheBiomeAndGameplayPreservation() {
-        // 1. Gameplay collision radii and archetype count remain untouched
-        assertEquals(13, EnemyKind.entries.size)
+        // 1. Original 13 military gameplay collision radii remain untouched + 10 sci-fi archetypes = 23 total
+        assertEquals(23, EnemyKind.entries.size)
+        assertEquals(10, EnemyKind.entries.count { it.isSciFi })
         assertEquals(25f, EnemyKind.RIFLEMAN.radius, 0.01f)
         assertEquals(23f, EnemyKind.FLANKER.radius, 0.01f)
         assertEquals(32f, EnemyKind.HEAVY.radius, 0.01f)
