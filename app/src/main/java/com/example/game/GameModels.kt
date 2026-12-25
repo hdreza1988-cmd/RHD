@@ -750,7 +750,10 @@ data class Particle(
     var life: Float,
     val maxLife: Float,
     val size: Float,
-    val kind: Int // 0 spark, 1 dust/sand, 2 smoke, 3 debris/wood, 4 blood/hit, 5 heal, 6 ember
+    val kind: Int, // 0 spark, 1 dust/sand, 2 smoke, 3 debris/wood, 4 blood/hit, 5 heal, 6 ember, 7 confetti ribbon, 8 celebration sparkle
+    var rotation: Float = 0f,
+    var spin: Float = 0f,
+    val colorVariant: Int = 0
 )
 
 data class FloatingText(
@@ -776,7 +779,10 @@ data class MinimapBlip(
     val ny: Float,
     val isBoss: Boolean = false,
     val isPickup: Boolean = false,
-    val isPriorityTarget: Boolean = false
+    val isPriorityTarget: Boolean = false,
+    val isOffscreen: Boolean = false,
+    val isHeavyTank: Boolean = false,
+    val isArtillery: Boolean = false
 )
 
 enum class GameSoundEvent {
@@ -858,6 +864,11 @@ data class HudSnapshot(
     val playerNormX: Float = 0.5f,
     val playerNormY: Float = 0.5f,
     val playerAimAngle: Float = 0f,
+    val playerBodyAngle: Float = 0f,
+    val cameraViewNormLeft: Float = 0f,
+    val cameraViewNormTop: Float = 0f,
+    val cameraViewNormRight: Float = 1f,
+    val cameraViewNormBottom: Float = 1f,
     val minimapBlips: List<MinimapBlip> = emptyList(),
     val minimapFloors: List<MinimapRect> = emptyList(),
     val minimapLanes: List<MinimapRect> = emptyList(),

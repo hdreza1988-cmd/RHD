@@ -762,6 +762,56 @@ private fun DrawScope.drawParticles(engine: GameEngine) {
                     center = Offset(p.x, p.y)
                 )
             }
+            7 -> {
+                // Celebratory tumbling confetti ribbon
+                val ribbonColor = when (p.colorVariant) {
+                    0 -> TacticalAmberBright
+                    1 -> TacticalEmerald
+                    2 -> TacticalCyan
+                    else -> Color(0xFFFFF0C2)
+                }
+                val flutterScale = (0.55f + 0.45f * abs(cos(p.rotation * (PI.toFloat() / 180f)))).coerceIn(0.45f, 1f)
+                val rw = (p.size * 1.35f).coerceAtLeast(3.5f)
+                val rh = (p.size * 0.58f * flutterScale).coerceAtLeast(2.0f)
+                rotate(degrees = p.rotation, pivot = Offset(p.x, p.y)) {
+                    drawRoundRect(
+                        color = ribbonColor.copy(alpha = (alpha * 0.94f).coerceIn(0f, 1f)),
+                        topLeft = Offset(p.x - rw * 0.5f, p.y - rh * 0.5f),
+                        size = Size(rw, rh),
+                        cornerRadius = CornerRadius(1.5f, 1.5f)
+                    )
+                }
+            }
+            8 -> {
+                // Celebratory 4-point starlight sparkle
+                val sparkleColor = when (p.colorVariant) {
+                    0 -> Color(0xFFFFF3C4)
+                    1 -> TacticalAmberBright
+                    2 -> TacticalCyan
+                    else -> TacticalEmerald
+                }
+                val rOuter = p.size * (0.75f + alpha * 0.45f)
+                val rInner = rOuter * 0.28f
+                val star = Path().apply {
+                    moveTo(p.x, p.y - rOuter)
+                    lineTo(p.x + rInner, p.y - rInner)
+                    lineTo(p.x + rOuter, p.y)
+                    lineTo(p.x + rInner, p.y + rInner)
+                    lineTo(p.x, p.y + rOuter)
+                    lineTo(p.x - rInner, p.y + rInner)
+                    lineTo(p.x - rOuter, p.y)
+                    lineTo(p.x - rInner, p.y - rInner)
+                    close()
+                }
+                rotate(degrees = p.rotation, pivot = Offset(p.x, p.y)) {
+                    drawCircle(
+                        color = sparkleColor.copy(alpha = alpha * 0.28f),
+                        radius = rOuter * 1.2f,
+                        center = Offset(p.x, p.y)
+                    )
+                    drawPath(star, sparkleColor.copy(alpha = alpha))
+                }
+            }
             else -> {
                 val color = when (p.kind) {
                     1 -> SandHighlight

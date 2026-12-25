@@ -267,4 +267,20 @@
     <string name="campaign_test_locked_status">LOCKED • TEST ACCESS</string>
     <string name="test_run_badge">TEST RUN • NO PROGRESS</string>
     <string name="hud_reloading_weapon">RELOADING %1$s</string>
+    <string name="stage1_minimap_desc">Tactical radar minimap, %1$d off-screen hostiles</string>
+    <string name="stage1_victory_subtitle">DESERT PERIMETER SECURED</string>
+    <string name="stage1_victory_score_label">SCORE</string>
+    <string name="stage1_victory_combat_label">COMBAT</string>
+    <string name="stage1_victory_survival_label">CLEAR TIME</string>
+    <string name="stage1_victory_rewards_label">REWARDS</string>
+    <string name="stage1_victory_recon_summary">RECON %1$d/%2$d SECTORS • %3$d%% MAPPED</string>
+    <string name="hud_health_desc">Health: %1$d of %2$d</string>
+    <string name="hud_shield_desc">Armor shield: %1$d of %2$d</string>
+    <string name="hud_timer_desc">Time remaining: %1$s</string>
+    <string name="hud_enemies_desc">Wave %1$d of %2$d, %3$d enemies remaining</string>
+    <string name="hud_objective_desc">Mission objective: %1$s, %2$s. Tap for details</string>
+    <string name="hud_recon_desc">Exploration: %1$d of %2$d sectors, %3$d percent mapped</string>
+    <string name="hud_score_desc">Score: %1$d</string>
+    <string name="pause_credits_label">CREDITS</string>
+    <string name="pause_recon_label">RECON</string>
 </resources>

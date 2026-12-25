@@ -2106,6 +2106,82 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.19.0",
+            versionCode = 40,
+            releaseDate = "2026-12-25",
+            publicSummary = "Added a compact corner tactical radar minimap showing off-screen enemy positions and player orientation in Chapter 1 Stage 1, along with celebratory particles and a clean victory debrief screen upon stage clear.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Tactical Radar Minimap & Victory Celebration",
+                    description = "Chapter 1 Stage 1 now features a compact radar minimap in the corner of the HUD displaying your facing direction, visible camera frame, and off-screen enemy positions, plus festive confetti/sparkle bursts and a streamlined victory overlay when clearing the stage."
+                )
+            ),
+            summary = "Added compact corner Stage1TacticalMinimap showing player orientation cone, live camera viewport frame, and off-screen enemy radar pings for Chapter 1 Stage 1, added celebratory confetti/sparkle particles in GameEngine and BattlefieldCanvas, and built clean Stage1VictoryOverlay while preserving Stages 2..150 unchanged.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Tactical Minimap & Victory Celebration",
+                    description = "Added compact corner Stage1TacticalMinimap showing player orientation cone, live camera viewport frame, and off-screen enemy radar pings for Chapter 1 Stage 1, added celebratory confetti/sparkle particles in GameEngine and BattlefieldCanvas, and built clean Stage1VictoryOverlay while preserving Stages 2..150 unchanged.",
+                    affectedFeatures = listOf("Tactical Minimap", "Victory Celebration", "Chapter 1 Stage 1 HUD"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/ui/Stage1TacticalMinimap.kt",
+                        "app/src/main/java/com/example/ui/GameHud.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldCanvas.kt",
+                        "app/src/main/java/com/example/ui/Stage1VictoryOverlay.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/main/res/values/strings.xml",
+                        "app/src/test/java/com/example/Stage1MinimapAndVictoryTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Strictly scoped to Chapter 1 Stage 1; Stages 2..150 preserve TacticalMinimap, baseline celebration bursts, and StageClearOverlay."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.20.0",
+            versionCode = 41,
+            releaseDate = "2026-12-25",
+            publicSummary = "Streamlined the Chapter 1 Stage 1 battle display with clean icons, simplified controls, and a clearer battlefield view.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Clean Stage 1 Combat HUD",
+                    description = "Stage 1 now opens up more of the desert battlefield with compact health, shield, timer, wave, and objective icons, a cleaner corner radar and pause control, translucent touch buttons, and mission details tucked neatly into the pause screen."
+                )
+            ),
+            summary = "Redesigned Chapter 1 Stage 1 HUD to a minimal icon-first layout with compact vitals/clock/wave/objective indicators, streamlined corner minimap, simplified translucent touch controls, and moved secondary stats to PauseOverlay.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Chapter 1 Stage 1 Icon-First Minimal HUD",
+                    description = "Redesigned Chapter 1 Stage 1 HUD to a minimal icon-first layout with compact vitals/clock/wave/objective indicators, streamlined corner minimap, simplified translucent touch controls, and moved secondary stats to PauseOverlay.",
+                    affectedFeatures = listOf("Stage 1 HUD", "Pause Screen"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1GameHud.kt",
+                        "app/src/main/java/com/example/ui/GameHud.kt",
+                        "app/src/main/java/com/example/ui/Stage1TacticalMinimap.kt",
+                        "app/src/main/java/com/example/ui/ControlsOverlay.kt",
+                        "app/src/main/java/com/example/ui/PauseGameOverOverlays.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

@@ -936,11 +936,15 @@ class GameEngine {
             damageVignette = max(0f, damageVignette - dt * 2.5f)
             explosionLightFlash = max(0f, explosionLightFlash - dt * 2.2f)
 
-            // Staggered golden celebratory firework bursts around the player
-            val burstTimes = floatArrayOf(0.05f, 0.42f, 0.85f, 1.28f)
+            // Staggered golden celebratory firework & confetti bursts around the player
+            val burstTimes = if (isStage1()) {
+                floatArrayOf(0.03f, 0.24f, 0.50f, 0.80f, 1.12f, 1.44f)
+            } else {
+                floatArrayOf(0.05f, 0.42f, 0.85f, 1.28f)
+            }
             while (victoryBurstIndex < burstTimes.size && victorySequenceTimer >= burstTimes[victoryBurstIndex]) {
-                val angle = victoryBurstIndex * 1.6f + 0.4f
-                val dist = if (victoryBurstIndex == 0) 0f else 68f + (victoryBurstIndex % 2) * 32f
+                val angle = victoryBurstIndex * (if (isStage1()) 1.25f else 1.6f) + 0.4f
+                val dist = if (victoryBurstIndex == 0) 0f else 68f + (victoryBurstIndex % 2) * 36f
                 spawnVictoryBurst(
                     player.x + cos(angle) * dist,
                     player.y + sin(angle) * dist,
@@ -1689,6 +1693,56 @@ class GameEngine {
     }
 
     private fun spawnVictoryBurst(x: Float, y: Float, isCenter: Boolean) {
+        if (isStage1()) {
+            val maxCap = adaptiveProfile.effectiveMaxParticles.coerceAtLeast(36)
+            val available = (maxCap - particles.size).coerceAtLeast(0)
+            val targetCount = graphicsPreset.scaledCount(if (isCenter) 34 else 18).coerceAtMost(available.coerceAtLeast(if (isCenter) 14 else 8))
+            repeat(targetCount) { i ->
+                if (particles.size >= maxCap + 24) return@repeat
+                val a = rng.nextFloat() * (2f * PI.toFloat())
+                val isConfetti = i % 3 == 0
+                val isSparkle = i % 3 == 1
+                val spd = when {
+                    isConfetti -> (if (isCenter) 80f else 55f) + rng.nextFloat() * 175f
+                    isSparkle -> (if (isCenter) 115f else 85f) + rng.nextFloat() * 215f
+                    else -> (if (isCenter) 95f else 70f) + rng.nextFloat() * 195f
+                }
+                val kind = when {
+                    isConfetti -> 7 // Stage 1 confetti streamer
+                    isSparkle -> 8 // Stage 1 diamond sparkle
+                    i % 6 == 2 -> 6 // glowing golden ember
+                    else -> 5 // emerald celebratory burst
+                }
+                particles += Particle(
+                    x = x + (rng.nextFloat() - 0.5f) * 14f,
+                    y = y + (rng.nextFloat() - 0.5f) * 14f,
+                    vx = cos(a) * spd,
+                    vy = sin(a) * spd,
+                    life = if (isConfetti) 1.05f + rng.nextFloat() * 0.65f else 0.72f + rng.nextFloat() * 0.55f,
+                    maxLife = 1.70f,
+                    size = when {
+                        isConfetti -> (if (isCenter) 7.5f else 6.0f) + rng.nextFloat() * 4.5f
+                        isSparkle -> (if (isCenter) 6.5f else 5.0f) + rng.nextFloat() * 4.0f
+                        else -> (if (isCenter) 6.0f else 4.8f) + rng.nextFloat() * 4.2f
+                    },
+                    kind = kind,
+                    rotation = rng.nextFloat() * 360f,
+                    spin = (rng.nextFloat() - 0.5f) * 520f,
+                    colorVariant = i % 4
+                )
+            }
+            explosions += ExplosionEffect(
+                x = x,
+                y = y,
+                maxRadius = if (isCenter) 142f else 90f,
+                duration = 0.62f,
+                isHeavy = false
+            )
+            explosionLightFlash = max(explosionLightFlash, if (isCenter) 0.42f else 0.22f)
+            emitSound(GameSoundEvent.PICKUP)
+            return
+        }
+
         val count = graphicsPreset.scaledCount(if (isCenter) 26 else 16)
         repeat(count) { i ->
             val a = rng.nextFloat() * (2f * PI.toFloat())
@@ -3385,10 +3439,19 @@ class GameEngine {
         val pIter = particles.iterator()
         while (pIter.hasNext()) {
             val p = pIter.next()
+            val isCelebrationFx = p.kind == 7 || p.kind == 8
             p.x += p.vx * dt
             p.y += p.vy * dt
-            p.vx *= (1f - 3.6f * dt).coerceAtLeast(0f)
-            p.vy *= (1f - 3.6f * dt).coerceAtLeast(0f)
+            if (isCelebrationFx) {
+                val flutter = sin(p.life * 11f + p.rotation * 0.05f) * 18f * dt
+                p.x += flutter
+                p.vx *= (1f - 2.1f * dt).coerceAtLeast(0f)
+                p.vy *= (1f - 2.1f * dt).coerceAtLeast(0f)
+                p.rotation += p.spin * dt
+            } else {
+                p.vx *= (1f - 3.6f * dt).coerceAtLeast(0f)
+                p.vy *= (1f - 3.6f * dt).coerceAtLeast(0f)
+            }
             p.life -= dt
             if (p.life <= 0f) pIter.remove()
         }
@@ -3543,15 +3606,29 @@ class GameEngine {
 
     fun buildHudSnapshot(): HudSnapshot {
         val acc = if (shotsFired > 0) ((shotsHit.toFloat() / shotsFired) * 100f).toInt().coerceIn(0, 100) else 100
+        val effScale = worldScale.coerceAtLeast(0.1f)
+        val halfW = (viewportWidth * 0.5f) / effScale
+        val halfH = (viewportHeight * 0.5f) / effScale
+        val effCamX = cameraX + shakeOffsetX
+        val effCamY = cameraY + shakeOffsetY
+        val viewNormL = ((effCamX - halfW) / worldWidth).coerceIn(0f, 1f)
+        val viewNormT = ((effCamY - halfH) / worldHeight).coerceIn(0f, 1f)
+        val viewNormR = ((effCamX + halfW) / worldWidth).coerceIn(0f, 1f)
+        val viewNormB = ((effCamY + halfH) / worldHeight).coerceIn(0f, 1f)
+
         val blips = ArrayList<MinimapBlip>(enemies.size + pickups.size)
         var activeBoss: EnemyEntity? = null
         for (e in enemies) {
             if (e.kind.isBoss) activeBoss = e
+            val isOffscreen = !isEnemyInsideVisibleViewport(e)
             blips += MinimapBlip(
                 nx = e.x / worldWidth,
                 ny = e.y / worldHeight,
                 isBoss = e.kind.isBoss,
-                isPriorityTarget = e.isPriorityTarget
+                isPriorityTarget = e.isPriorityTarget,
+                isOffscreen = isOffscreen,
+                isHeavyTank = e.kind == EnemyKind.HEAVY || e.kind.isBoss,
+                isArtillery = e.kind == EnemyKind.MORTAR || e.kind == EnemyKind.ROCKETEER
             )
         }
         for (p in pickups) {
@@ -3702,6 +3779,11 @@ class GameEngine {
             playerNormX = player.x / worldWidth,
             playerNormY = player.y / worldHeight,
             playerAimAngle = player.aimAngle,
+            playerBodyAngle = player.bodyAngle,
+            cameraViewNormLeft = viewNormL,
+            cameraViewNormTop = viewNormT,
+            cameraViewNormRight = viewNormR,
+            cameraViewNormBottom = viewNormB,
             minimapBlips = blips,
             minimapFloors = mapFloorZones.map {
                 MinimapRect(

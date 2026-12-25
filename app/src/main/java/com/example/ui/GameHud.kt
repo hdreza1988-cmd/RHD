@@ -49,6 +49,27 @@ fun GameHud(
     onPause: () -> Unit,
     modifier: Modifier = Modifier
 ) {
+    if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+        Stage1GameHud(
+            hud = hud,
+            onPause = onPause,
+            modifier = modifier
+        )
+        return
+    }
+    LegacyGameHud(
+        hud = hud,
+        onPause = onPause,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun LegacyGameHud(
+    hud: HudSnapshot,
+    onPause: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -728,7 +749,11 @@ fun GameHud(
                 )
             }
 
-            TacticalMinimap(hud = hud)
+            if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+                Stage1TacticalMinimap(hud = hud)
+            } else {
+                TacticalMinimap(hud = hud)
+            }
         }
     }
 }

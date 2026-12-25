@@ -63,6 +63,8 @@ fun ControlsOverlay(
         onDispose { onFiringChange(false) }
     }
 
+    val isMinimalStage1 = hud.chapterNumber == 1 && hud.stageNumber == 1
+
     Box(modifier = modifier.fillMaxSize()) {
         // Full-screen touch layers for FLOATING_JOYSTICK and NO_JOYSTICK (behind buttons)
         when (movementMode) {
@@ -70,7 +72,8 @@ fun ControlsOverlay(
                 FloatingJoystickSurface(
                     accentColor = TacticalBone,
                     knobColor = TacticalBone.copy(alpha = 0.88f),
-                    radius = 66.dp,
+                    radius = if (isMinimalStage1) 60.dp else 66.dp,
+                    minimalStyle = isMinimalStage1,
                     onVectorChanged = onMoveChange,
                     modifier = Modifier
                         .fillMaxSize()
@@ -93,7 +96,10 @@ fun ControlsOverlay(
             modifier = Modifier
                 .fillMaxSize()
                 .windowInsetsPadding(WindowInsets.displayCutout)
-                .padding(horizontal = 24.dp, vertical = 18.dp)
+                .padding(
+                    horizontal = if (isMinimalStage1) 18.dp else 24.dp,
+                    vertical = if (isMinimalStage1) 12.dp else 18.dp
+                )
         ) {
             // Fixed stationary bottom-left joystick
             if (movementMode == MovementControlMode.FIXED_JOYSTICK) {
@@ -101,11 +107,12 @@ fun ControlsOverlay(
                     label = "MOVE",
                     accentColor = TacticalBone,
                     knobColor = TacticalBone.copy(alpha = 0.85f),
-                    size = 136.dp,
+                    size = if (isMinimalStage1) 122.dp else 136.dp,
+                    minimalStyle = isMinimalStage1,
                     onVectorChanged = { x, y, _ -> onMoveChange(x, y) },
                     modifier = Modifier
                         .align(Alignment.BottomStart)
-                        .padding(start = 6.dp, bottom = 4.dp)
+                        .padding(start = 4.dp, bottom = 2.dp)
                         .testTag("move_joystick")
                 )
             }
@@ -113,10 +120,10 @@ fun ControlsOverlay(
             // Right thumb: Ergonomic tactical action cluster (+ hold-to-fire button in MANUAL mode)
             Column(
                 horizontalAlignment = Alignment.End,
-                verticalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(if (isMinimalStage1) 10.dp else 12.dp),
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
-                    .padding(end = 6.dp, bottom = 6.dp)
+                    .padding(end = 4.dp, bottom = 2.dp)
             ) {
                 if (shootingMode == ShootingControlMode.MANUAL) {
                     FireActionButton(
@@ -124,13 +131,14 @@ fun ControlsOverlay(
                         reloading = hud.isReloading,
                         reloadProgress = hud.reloadProgress,
                         reloadRemainingSeconds = hud.reloadRemainingSeconds,
+                        minimalStyle = isMinimalStage1,
                         onFiringChange = onFiringChange
                     )
                 }
 
                 Row(
                     verticalAlignment = Alignment.Bottom,
-                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                    horizontalArrangement = Arrangement.spacedBy(if (isMinimalStage1) 10.dp else 14.dp)
                 ) {
                     WeaponSwitchButton(
                         weaponName = hud.weapon.shortName,
@@ -139,16 +147,19 @@ fun ControlsOverlay(
                         isReloading = hud.isReloading,
                         reloadProgress = hud.reloadProgress,
                         reloadRemainingSeconds = hud.reloadRemainingSeconds,
+                        minimalStyle = isMinimalStage1,
                         onClick = onSwitchWeapon
                     )
 
                     DashActionButton(
                         readyRatio = hud.dashReadyRatio,
+                        minimalStyle = isMinimalStage1,
                         onClick = onDash
                     )
 
                     GrenadeActionButton(
                         count = hud.grenades,
+                        minimalStyle = isMinimalStage1,
                         onClick = onGrenade
                     )
                 }
@@ -163,6 +174,7 @@ private fun FixedVirtualJoystick(
     accentColor: Color,
     knobColor: Color,
     size: Dp,
+    minimalStyle: Boolean = false,
     onVectorChanged: (Float, Float, Boolean) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -223,7 +235,8 @@ private fun FixedVirtualJoystick(
                 knobOffset = knobOffset,
                 accentColor = accentColor,
                 knobColor = knobColor,
-                active = active
+                active = active,
+                minimalStyle = minimalStyle
             )
         }
     }
@@ -234,6 +247,7 @@ private fun FloatingJoystickSurface(
     accentColor: Color,
     knobColor: Color,
     radius: Dp,
+    minimalStyle: Boolean = false,
     onVectorChanged: (Float, Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -289,7 +303,8 @@ private fun FloatingJoystickSurface(
                     knobOffset = knobOffset,
                     accentColor = accentColor,
                     knobColor = knobColor,
-                    active = true
+                    active = true,
+                    minimalStyle = minimalStyle
                 )
             }
         }
@@ -354,35 +369,48 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawJoystickGraphic
     knobOffset: Offset,
     accentColor: Color,
     knobColor: Color,
-    active: Boolean
+    active: Boolean,
+    minimalStyle: Boolean = false
 ) {
     if (radius <= 1f) return
     drawCircle(
-        color = TacticalBg.copy(alpha = if (active) 0.56f else 0.34f),
+        color = if (minimalStyle) {
+            Color(0xFF0D1216).copy(alpha = if (active) 0.56f else 0.34f)
+        } else {
+            TacticalBg.copy(alpha = if (active) 0.56f else 0.34f)
+        },
         radius = radius,
         center = center
     )
     drawCircle(
-        color = accentColor.copy(alpha = if (active) 0.78f else 0.36f),
+        color = accentColor.copy(
+            alpha = if (minimalStyle) {
+                if (active) 0.68f else 0.28f
+            } else {
+                if (active) 0.78f else 0.36f
+            }
+        ),
         radius = radius,
         center = center,
-        style = Stroke(width = if (active) 3.5f else 2f)
+        style = Stroke(width = if (minimalStyle) (if (active) 2.5f else 1.4f) else (if (active) 3.5f else 2f))
     )
-    val tick = 10f
-    drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x, center.y - radius + 6f), Offset(center.x, center.y - radius + 6f + tick), 2f)
-    drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x, center.y + radius - 6f), Offset(center.x, center.y + radius - 6f - tick), 2f)
-    drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x - radius + 6f, center.y), Offset(center.x - radius + 6f + tick, center.y), 2f)
-    drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x + radius - 6f, center.y), Offset(center.x + radius - 6f - tick, center.y), 2f)
+    if (!minimalStyle) {
+        val tick = 10f
+        drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x, center.y - radius + 6f), Offset(center.x, center.y - radius + 6f + tick), 2f)
+        drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x, center.y + radius - 6f), Offset(center.x, center.y + radius - 6f - tick), 2f)
+        drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x - radius + 6f, center.y), Offset(center.x - radius + 6f + tick, center.y), 2f)
+        drawLine(accentColor.copy(alpha = 0.28f), Offset(center.x + radius - 6f, center.y), Offset(center.x + radius - 6f - tick, center.y), 2f)
+    }
 
     val kCenter = center + knobOffset
     drawCircle(
-        color = knobColor.copy(alpha = if (active) 0.92f else 0.48f),
-        radius = radius * 0.34f,
+        color = knobColor.copy(alpha = if (active) 0.88f else if (minimalStyle) 0.44f else 0.48f),
+        radius = radius * 0.33f,
         center = kCenter
     )
     drawCircle(
-        color = TacticalBg.copy(alpha = 0.35f),
-        radius = radius * 0.14f,
+        color = TacticalBg.copy(alpha = 0.30f),
+        radius = radius * 0.12f,
         center = kCenter
     )
 }
@@ -393,6 +421,7 @@ private fun FireActionButton(
     reloading: Boolean,
     reloadProgress: Float,
     reloadRemainingSeconds: Float,
+    minimalStyle: Boolean = false,
     onFiringChange: (Boolean) -> Unit
 ) {
     var pressed by remember { mutableStateOf(false) }
@@ -401,20 +430,21 @@ private fun FireActionButton(
         pressed -> TacticalAmberBright
         reloading -> TacticalAmber
         hasTargetLock -> TacticalCrimson
-        else -> TacticalAmber
+        else -> if (minimalStyle) TacticalBone.copy(alpha = 0.82f) else TacticalAmber
     }
 
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(82.dp)
+            .size(if (minimalStyle) 76.dp else 82.dp)
             .clip(CircleShape)
             .background(
-                if (pressed) TacticalCrimson.copy(alpha = 0.85f)
+                if (pressed) TacticalCrimson.copy(alpha = 0.80f)
+                else if (minimalStyle) Color(0x940D1216)
                 else TacticalBg.copy(alpha = 0.78f)
             )
             .border(
-                width = if (pressed) 3.dp else 2.5.dp,
+                width = if (minimalStyle) (if (pressed) 2.dp else 1.1.dp) else (if (pressed) 3.dp else 2.5.dp),
                 color = ringColor,
                 shape = CircleShape
             )
@@ -446,7 +476,7 @@ private fun FireActionButton(
                         startAngle = -90f,
                         sweepAngle = 360f * reloadProgress.coerceIn(0f, 1f),
                         useCenter = false,
-                        style = Stroke(width = 5f, cap = StrokeCap.Round)
+                        style = Stroke(width = if (minimalStyle) 3.5f else 5f, cap = StrokeCap.Round)
                     )
                 }
             }
@@ -456,17 +486,19 @@ private fun FireActionButton(
                 imageVector = Icons.Filled.GpsFixed,
                 contentDescription = null,
                 tint = if (pressed) TacticalBone else if (reloading) TacticalMuted else ringColor,
-                modifier = Modifier.size(30.dp)
+                modifier = Modifier.size(if (minimalStyle) 32.dp else 30.dp)
             )
-            Text(
-                text = if (reloading) "${"%.1f".format(reloadRemainingSeconds)}s" else "FIRE",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    color = if (pressed) TacticalBone else if (reloading) TacticalAmberBright else ringColor,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 10.sp,
-                    letterSpacing = 1.sp
+            if (!minimalStyle || reloading) {
+                Text(
+                    text = if (reloading) "${"%.1f".format(reloadRemainingSeconds)}s" else "FIRE",
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = if (pressed) TacticalBone else if (reloading) TacticalAmberBright else ringColor,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = if (minimalStyle) 9.sp else 10.sp,
+                        letterSpacing = if (minimalStyle) 0.4.sp else 1.sp
+                    )
                 )
-            )
+            }
         }
     }
 }
@@ -474,6 +506,7 @@ private fun FireActionButton(
 @Composable
 private fun DashActionButton(
     readyRatio: Float,
+    minimalStyle: Boolean = false,
     onClick: () -> Unit
 ) {
     val isReady = readyRatio >= 0.99f
@@ -481,32 +514,32 @@ private fun DashActionButton(
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-            .size(58.dp)
+            .size(if (minimalStyle) 52.dp else 58.dp)
             .clip(CircleShape)
-            .background(TacticalBg.copy(alpha = 0.68f))
+            .background(if (minimalStyle) Color(0x880D1216) else TacticalBg.copy(alpha = 0.68f))
             .clickable(onClick = onClick)
             .testTag("dash_button")
             .semantics { contentDescription = desc }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
             drawCircle(
-                color = TacticalBorder.copy(alpha = 0.6f),
-                radius = size.minDimension / 2f - 3f,
-                style = Stroke(width = 4f)
+                color = if (minimalStyle) Color(0x45E2E8F0) else TacticalBorder.copy(alpha = 0.6f),
+                radius = size.minDimension / 2f - 2.5f,
+                style = Stroke(width = if (minimalStyle) 2.2f else 4f)
             )
             drawArc(
                 color = if (isReady) TacticalCyan else TacticalCyan.copy(alpha = 0.55f),
                 startAngle = -90f,
                 sweepAngle = 360f * readyRatio,
                 useCenter = false,
-                style = Stroke(width = 5f, cap = StrokeCap.Round)
+                style = Stroke(width = if (minimalStyle) 3f else 5f, cap = StrokeCap.Round)
             )
         }
         Icon(
             imageVector = Icons.Filled.Bolt,
             contentDescription = null,
             tint = if (isReady) TacticalCyan else TacticalMuted,
-            modifier = Modifier.size(26.dp)
+            modifier = Modifier.size(if (minimalStyle) 23.dp else 26.dp)
         )
     }
 }
@@ -514,20 +547,25 @@ private fun DashActionButton(
 @Composable
 private fun GrenadeActionButton(
     count: Int,
+    minimalStyle: Boolean = false,
     onClick: () -> Unit
 ) {
     val available = count > 0
     val desc = stringResource(R.string.action_grenade)
-    Box(modifier = Modifier.size(62.dp)) {
+    Box(modifier = Modifier.size(if (minimalStyle) 54.dp else 62.dp)) {
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .fillMaxSize()
                 .clip(CircleShape)
-                .background(TacticalBg.copy(alpha = 0.72f))
+                .background(if (minimalStyle) Color(0x880D1216) else TacticalBg.copy(alpha = 0.72f))
                 .border(
-                    width = 2.dp,
-                    color = if (available) TacticalAmber else TacticalBorder,
+                    width = if (minimalStyle) 1.dp else 2.dp,
+                    color = if (available) {
+                        if (minimalStyle) TacticalAmber.copy(alpha = 0.72f) else TacticalAmber
+                    } else {
+                        if (minimalStyle) Color(0x45E2E8F0) else TacticalBorder
+                    },
                     shape = CircleShape
                 )
                 .clickable(enabled = available, onClick = onClick)
@@ -538,14 +576,14 @@ private fun GrenadeActionButton(
                 imageVector = Icons.Filled.LocalFireDepartment,
                 contentDescription = null,
                 tint = if (available) TacticalAmber else TacticalMuted,
-                modifier = Modifier.size(27.dp)
+                modifier = Modifier.size(if (minimalStyle) 24.dp else 27.dp)
             )
         }
         Box(
             contentAlignment = Alignment.Center,
             modifier = Modifier
                 .align(Alignment.TopEnd)
-                .size(22.dp)
+                .size(if (minimalStyle) 19.dp else 22.dp)
                 .clip(CircleShape)
                 .background(if (available) TacticalAmber else TacticalSurfaceElevated)
         ) {
@@ -554,7 +592,7 @@ private fun GrenadeActionButton(
                 style = MaterialTheme.typography.labelSmall.copy(
                     fontWeight = FontWeight.Bold,
                     color = if (available) TacticalBg else TacticalMuted,
-                    fontSize = 11.sp
+                    fontSize = if (minimalStyle) 10.sp else 11.sp
                 )
             )
         }
@@ -569,6 +607,7 @@ private fun WeaponSwitchButton(
     isReloading: Boolean,
     reloadProgress: Float,
     reloadRemainingSeconds: Float,
+    minimalStyle: Boolean = false,
     onClick: () -> Unit
 ) {
     val desc = stringResource(R.string.action_reload)
@@ -589,17 +628,17 @@ private fun WeaponSwitchButton(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .heightIn(min = 56.dp)
-            .widthIn(min = 96.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(TacticalBg.copy(alpha = 0.76f))
+            .heightIn(min = if (minimalStyle) 48.dp else 56.dp)
+            .widthIn(min = if (minimalStyle) 84.dp else 96.dp)
+            .clip(RoundedCornerShape(if (minimalStyle) 10.dp else 12.dp))
+            .background(if (minimalStyle) Color(0x8A0D1216) else TacticalBg.copy(alpha = 0.76f))
             .border(
-                1.5.dp,
-                if (isReloading) TacticalAmber else TacticalBorder,
-                RoundedCornerShape(12.dp)
+                width = if (minimalStyle) 0.9.dp else 1.5.dp,
+                color = if (isReloading) TacticalAmber else if (minimalStyle) Color(0x52E2E8F0) else TacticalBorder,
+                shape = RoundedCornerShape(if (minimalStyle) 10.dp else 12.dp)
             )
             .clickable(enabled = needsReload, onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 6.dp)
+            .padding(horizontal = if (minimalStyle) 9.dp else 12.dp, vertical = if (minimalStyle) 4.dp else 6.dp)
             .testTag("weapon_reload_button")
             .semantics { contentDescription = desc }
     ) {
@@ -611,14 +650,14 @@ private fun WeaponSwitchButton(
                 text = weaponName,
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = TacticalAmberBright,
-                    fontSize = 13.sp
+                    fontSize = if (minimalStyle) 11.5.sp else 13.sp
                 )
             )
             Icon(
                 imageVector = Icons.Filled.Refresh,
                 contentDescription = null,
                 tint = if (needsReload) TacticalAmberBright else TacticalMuted,
-                modifier = Modifier.size(15.dp)
+                modifier = Modifier.size(if (minimalStyle) 13.dp else 15.dp)
             )
         }
         val rPct = (reloadProgress.coerceIn(0f, 1f) * 100f).toInt().coerceIn(0, 100)
@@ -627,16 +666,16 @@ private fun WeaponSwitchButton(
             style = MaterialTheme.typography.bodyMedium.copy(
                 fontWeight = FontWeight.Bold,
                 color = if (isReloading) TacticalAmberBright else if (lowAmmo) TacticalCrimson else TacticalBone,
-                fontSize = if (isReloading) 10.5.sp else 12.sp
+                fontSize = if (isReloading) 10.sp else if (minimalStyle) 11.sp else 12.sp
             )
         )
-        Spacer(modifier = Modifier.height(3.dp))
+        Spacer(modifier = Modifier.height(if (minimalStyle) 2.dp else 3.dp))
         Box(
             modifier = Modifier
-                .width(74.dp)
-                .height(if (isReloading) 5.dp else 3.5.dp)
+                .width(if (minimalStyle) 64.dp else 74.dp)
+                .height(if (isReloading) 4.5.dp else 3.dp)
                 .clip(RoundedCornerShape(2.5.dp))
-                .background(TacticalSurface)
+                .background(if (minimalStyle) Color(0xFF192026) else TacticalSurface)
         ) {
             Box(
                 modifier = Modifier

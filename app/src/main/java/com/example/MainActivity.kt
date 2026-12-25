@@ -74,6 +74,7 @@ import com.example.ui.NowPlayingBanner
 import com.example.ui.PauseOverlay
 import com.example.ui.ProfileOverlay
 import com.example.ui.SettingsModalTab
+import com.example.ui.Stage1VictoryOverlay
 import com.example.ui.StageClearOverlay
 import com.example.ui.StoreOverlay
 import com.example.ui.SystemSettingsModal
@@ -692,14 +693,25 @@ private fun RhdApp(
                     }
 
                     if (screen == GameScreen.STAGE_CLEAR && !connectionLost) {
-                        StageClearOverlay(
-                            hud = hud,
-                            onNextStage = viewModel::deployNextStage,
-                            onOpenStore = { viewModel.openStore(GameScreen.STAGE_CLEAR) },
-                            onOpenEquipment = { viewModel.openEquipment(GameScreen.STAGE_CLEAR) },
-                            onStages = viewModel::openCampaign,
-                            onRetry = viewModel::retryCurrentStage
-                        )
+                        if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+                            Stage1VictoryOverlay(
+                                hud = hud,
+                                onNextStage = viewModel::deployNextStage,
+                                onOpenStore = { viewModel.openStore(GameScreen.STAGE_CLEAR) },
+                                onOpenEquipment = { viewModel.openEquipment(GameScreen.STAGE_CLEAR) },
+                                onStages = viewModel::openCampaign,
+                                onRetry = viewModel::retryCurrentStage
+                            )
+                        } else {
+                            StageClearOverlay(
+                                hud = hud,
+                                onNextStage = viewModel::deployNextStage,
+                                onOpenStore = { viewModel.openStore(GameScreen.STAGE_CLEAR) },
+                                onOpenEquipment = { viewModel.openEquipment(GameScreen.STAGE_CLEAR) },
+                                onStages = viewModel::openCampaign,
+                                onRetry = viewModel::retryCurrentStage
+                            )
+                        }
                     }
 
                     if (screen == GameScreen.GAME_OVER && !connectionLost) {

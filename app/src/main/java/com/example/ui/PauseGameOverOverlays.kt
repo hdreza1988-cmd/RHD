@@ -10,18 +10,21 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
+import androidx.compose.material.icons.filled.MonetizationOn
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Storefront
+import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
@@ -183,6 +186,9 @@ fun PauseOverlay(
                     }
                 }
 
+                // Compact Secondary Stats & Mission Brief (Score, Credits, Kills/Accuracy, Recon, Objective)
+                PauseSecondaryStatsStrip(hud = hud)
+
                 HorizontalDivider(color = TacticalBorder.copy(alpha = 0.55f))
 
                 if (isWideLayout) {
@@ -341,6 +347,136 @@ private fun PauseTelemetryPill(
                 style = MaterialTheme.typography.labelLarge.copy(
                     color = valueColor,
                     fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+    }
+}
+
+@Composable
+private fun PauseSecondaryStatsStrip(hud: HudSnapshot) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(5.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(Color(0x940B0F13))
+            .border(0.8.dp, TacticalBorder.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
+            .padding(horizontal = 9.dp, vertical = 6.dp)
+            .testTag("pause_secondary_stats")
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(
+                imageVector = Icons.Filled.TrackChanges,
+                contentDescription = null,
+                tint = TacticalCyan,
+                modifier = Modifier.size(12.dp)
+            )
+            Text(
+                text = "${hud.missionTitle}: ${hud.missionObjectivePrompt}",
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TacticalBone,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                modifier = Modifier.weight(1f)
+            )
+            Text(
+                text = hud.missionProgressText,
+                maxLines = 1,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TacticalCyan,
+                    fontSize = 9.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            )
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(5.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            PauseMiniStatChip(
+                icon = Icons.Filled.EmojiEvents,
+                label = stringResource(R.string.label_score),
+                value = hud.score.toString(),
+                accent = TacticalBone,
+                modifier = Modifier.weight(1f)
+            )
+            PauseMiniStatChip(
+                icon = Icons.Filled.Groups,
+                label = stringResource(R.string.label_kills),
+                value = "${hud.kills} • ${hud.accuracyPercent}%",
+                accent = TacticalEmerald,
+                modifier = Modifier.weight(1.1f)
+            )
+            PauseMiniStatChip(
+                icon = Icons.Filled.MonetizationOn,
+                label = stringResource(R.string.pause_credits_label),
+                value = "+${hud.earnedCredits}",
+                accent = TacticalAmberBright,
+                modifier = Modifier.weight(0.9f)
+            )
+            hud.stage1Exploration?.let { exp ->
+                PauseMiniStatChip(
+                    icon = Icons.Filled.Explore,
+                    label = stringResource(R.string.pause_recon_label),
+                    value = "${exp.discoveredCount}/${exp.totalSectors} (${exp.exploredPercent}%)",
+                    accent = TacticalCyan,
+                    modifier = Modifier.weight(1.2f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PauseMiniStatChip(
+    icon: ImageVector,
+    label: String,
+    value: String,
+    accent: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = modifier
+            .clip(RoundedCornerShape(6.dp))
+            .background(Color(0xA60E1318))
+            .border(0.6.dp, TacticalBorder.copy(alpha = 0.45f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 6.dp, vertical = 3.dp)
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = null,
+            tint = accent,
+            modifier = Modifier.size(11.dp)
+        )
+        Column {
+            Text(
+                text = label,
+                maxLines = 1,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = TacticalMuted,
+                    fontSize = 7.sp,
+                    letterSpacing = 0.5.sp
+                )
+            )
+            Text(
+                text = value,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    color = accent,
+                    fontSize = 9.5.sp,
                     fontWeight = FontWeight.Bold
                 )
             )
