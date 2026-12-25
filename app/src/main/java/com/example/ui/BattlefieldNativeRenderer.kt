@@ -294,7 +294,7 @@ internal object BattlefieldNativeRenderer {
         }
     }
 
-    private fun drawBiomeClutterCluster(
+    internal fun drawBiomeClutterCluster(
         c: Canvas,
         x: Float,
         y: Float,
@@ -426,7 +426,7 @@ internal object BattlefieldNativeRenderer {
         c.drawLine(ox - rx * 0.15f, oy - ry * 0.92f, ox + rx * 0.84f, oy - ry * 0.35f, strokePaint)
     }
 
-    private fun drawChapterLane(
+    internal fun drawChapterLane(
         c: Canvas,
         lane: MapLane,
         tex: BattlefieldTextures,
@@ -581,7 +581,7 @@ internal object BattlefieldNativeRenderer {
         }
     }
 
-    private fun drawChapterLandmark(
+    internal fun drawChapterLandmark(
         c: Canvas,
         lm: MapLandmark,
         tex: BattlefieldTextures,
@@ -762,7 +762,7 @@ internal object BattlefieldNativeRenderer {
         }
     }
 
-    private fun drawBarbedWireStrip(c: Canvas, x: Float, y: Float, length: Float, lineColor: Int) {
+    internal fun drawBarbedWireStrip(c: Canvas, x: Float, y: Float, length: Float, lineColor: Int) {
         strokePaint.color = lineColor
         strokePaint.strokeWidth = 2f
         c.drawLine(x, y, x + length, y, strokePaint)

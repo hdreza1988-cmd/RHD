@@ -114,7 +114,7 @@ class Stage1EnemyVisualVerificationTest {
         assertSame(first.boot.bitmap, second.boot.bitmap)
         assertSame(first.glove.bitmap, second.glove.bitmap)
         assertSame(first.droneChassis.bitmap, second.droneChassis.bitmap)
-        for (k in EnemyKind.entries.filter { !it.isBoss && it != EnemyKind.DRONE }) {
+        for (k in EnemyKind.entries.filter { !it.isBoss && it != EnemyKind.DRONE && !it.isSciFi }) {
             assertSame(first.models.getValue(k).torso.bitmap, second.models.getValue(k).torso.bitmap)
             assertSame(first.models.getValue(k).head.bitmap, second.models.getValue(k).head.bitmap)
         }

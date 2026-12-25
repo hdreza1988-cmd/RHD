@@ -2448,6 +2448,41 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.24.0",
+            versionCode = 49,
+            releaseDate = "2026-12-25",
+            publicSummary = "Upgraded the environments of all 150 campaign stages across all 10 chapters to match Chapter 1 Stage 1 visual quality with photorealistic ground textures, organic terrain blending, living foliage and atmosphere, and contextual roof canopies.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "All 150 Campaign Environments Upgraded to Stage 1 Visual Quality",
+                    description = "Brought Chapter 1 Stage 1 environment quality to the entire 150-stage campaign across all 10 environment themes: Desert Military, Alien Jungle, Industrial Complex, Arctic Research, Ruined City, Secret Laboratory, Desert Frontier, Mountain Fortress, Alien Dominion, and Alien Mothership. Features anti-repetition ground passes, weathered tactical pads and floor zones, wind-swaying foliage and terrain clutter, living atmospheric particles like snowfall, spores, dust, and embers, smooth contextual roof transparency, and feathered cloud shadows while preserving every map's original layout, topology, obstacles, collisions, and gameplay."
+                )
+            ),
+            summary = "Campaign-wide environment upgrade across all 10 biomes and 150 stages (v1.24.0, versionCode 49).",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Campaign-wide environment upgrade across all 10 biomes and 150 stages",
+                    description = "Campaign-wide environment upgrade across all 10 biomes and 150 stages (v1.24.0, versionCode 49).",
+                    affectedFeatures = listOf("Environments", "Campaign"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/UniversalBiomeEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/StageEnvironmentRenderer.kt",
+                        "app/src/main/java/com/example/ui/BattlefieldNativeRenderer.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Created UniversalBiomeEnvironmentRenderer implementing StageEnvironmentRenderer for all non-Stage-1 stages; updated StageVisualPipelineRegistry; exposed internal helper renderers in BattlefieldNativeRenderer; preserved all map layouts and collision boundaries."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

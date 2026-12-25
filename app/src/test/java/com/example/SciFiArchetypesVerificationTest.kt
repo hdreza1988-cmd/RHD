@@ -26,6 +26,8 @@ import com.example.game.SciFiFieldKind
 import com.example.game.ShootingControlMode
 import com.example.game.Stage1EnvironmentTextures
 import com.example.game.StageMapTheme
+import com.example.game.SoundEffects
+import com.example.game.GameSoundEvent
 import com.example.ui.BattlefieldNativeRenderer
 import com.example.ui.SciFiEffectRenderer
 import com.example.ui.SciFiEnemyRenderer

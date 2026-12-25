@@ -71,13 +71,13 @@ class GlobalSharedDefaultsVerificationTest {
                 assertTrue(cfg.hasOpeningVanguardComposition)
                 assertTrue(cfg.usesOpeningBalanceTuning)
                 assertTrue(Stage1DesertEnvironmentRenderer.matches(stage))
-                assertNotNull(StageVisualPipelineRegistry.rendererFor(stage))
+                assertEquals(Stage1DesertEnvironmentRenderer, StageVisualPipelineRegistry.rendererFor(stage))
             } else {
                 assertFalse("Stage $idx must not inherit Stage 1 exploration sectors", cfg.hasExplorationSectors)
                 assertFalse("Stage $idx must not inherit Stage 1 opening vanguard", cfg.hasOpeningVanguardComposition)
                 assertFalse("Stage $idx must not inherit Stage 1 balance tuning", cfg.usesOpeningBalanceTuning)
                 assertFalse("Stage $idx must not use Stage 1 desert outpost renderer", Stage1DesertEnvironmentRenderer.matches(stage))
-                assertNull("Stage $idx must use shared biome pipeline", StageVisualPipelineRegistry.rendererFor(stage))
+                assertNotNull("Stage $idx must resolve to universal upgraded biome renderer", StageVisualPipelineRegistry.rendererFor(stage))
             }
         }
     }

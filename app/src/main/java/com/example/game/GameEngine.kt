@@ -1136,11 +1136,14 @@ class GameEngine {
             ) {
                 var spawnedInGroup = 0
                 val groupTarget = min(2, allowedNow)
+                val opening = currentStageVisualConfig.usesOpeningBalanceTuning
                 while (spawnedInGroup < groupTarget && stage1SciFiEvaluationQueue.isNotEmpty()) {
                     val nextKind = stage1SciFiEvaluationQueue.removeFirst()
                     enqueueOrSpawnStage1Unit(
                         kind = nextKind,
-                        waveTier = currentWaveNumber
+                        waveTier = currentWaveNumber,
+                        hpMultiplier = if (opening) 0.35f else 1f,
+                        initialFireTimerOverride = if (opening) (3.2f + rng.nextFloat() * 1.6f) else null
                     )
                     enemiesToSpawnInWave = (enemiesToSpawnInWave - 1).coerceAtLeast(0)
                     spawnedInGroup++
@@ -2535,7 +2538,10 @@ class GameEngine {
             if ((e.kind == EnemyKind.PULSE || e.kind == EnemyKind.NOVA) && e.chargeTimer > 0f) {
                 e.chargeTimer -= dt
                 if (e.chargeTimer <= 0f) {
-                    val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                    val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                    val sciFiScale = if (openingBalance) 0.35f else 1f
+                    val sciFiCdScale = if (openingBalance) 1.55f else 1f
+                    val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier) * sciFiScale
                     if (e.kind == EnemyKind.PULSE) {
                         spawnSciFiEffect(
                             SciFiFieldEffect(
@@ -2557,7 +2563,7 @@ class GameEngine {
                         e.muzzleFlashTimer = 0.12f
                         addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 0.8f else 2.0f)
                         emitSound(GameSoundEvent.SCIFI_PULSE)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * waveCooldownScale(e.waveTier)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * waveCooldownScale(e.waveTier) * sciFiCdScale
                     } else {
                         spawnSciFiEffect(
                             SciFiFieldEffect(
@@ -2579,7 +2585,7 @@ class GameEngine {
                         e.muzzleFlashTimer = 0.16f
                         addShake(if (currentStageVisualConfig.useRestrainedActionFeedback) 1.8f else 4.2f)
                         emitSound(GameSoundEvent.SCIFI_NOVA)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.65f) * waveCooldownScale(e.waveTier)
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.65f) * waveCooldownScale(e.waveTier) * sciFiCdScale
                     }
                 }
                 continue
@@ -2756,25 +2762,31 @@ class GameEngine {
                     }
                     EnemyKind.ORB -> {
                         // Slow, large, highly readable glowing energy orb
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = 0f,
                             speed = 215f,
-                            dmg = 15f,
+                            dmg = 15f * sciFiScale,
                             colorType = 11,
                             radius = 12.5f,
                             life = 3.4f
                         )
                         emitSound(GameSoundEvent.SCIFI_ORB)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.SPARK -> {
                         // Crackling zigzag electric bolt
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = (rng.nextFloat() - 0.5f) * 0.08f,
                             speed = 335f,
-                            dmg = 12.5f,
+                            dmg = 12.5f * sciFiScale,
                             colorType = 12,
                             radius = 6.5f,
                             life = 2.4f,
@@ -2782,11 +2794,14 @@ class GameEngine {
                             zigzagFreq = 13.5f
                         )
                         emitSound(GameSoundEvent.SCIFI_SPARK)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.GLYPH -> {
                         // Delayed ground energy sigil field (1.35s radial charge telegraph)
-                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
+                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier) * sciFiScale
                         val gx = (player.x + player.vx * 0.35f + (rng.nextFloat() - 0.5f) * 40f).coerceIn(96f, worldWidth - 96f)
                         val gy = (player.y + player.vy * 0.35f + (rng.nextFloat() - 0.5f) * 40f).coerceIn(96f, worldHeight - 96f)
                         spawnSciFiEffect(
@@ -2808,11 +2823,14 @@ class GameEngine {
                         )
                         e.muzzleFlashTimer = 0.10f
                         emitSound(GameSoundEvent.SCIFI_GLYPH)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.6f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.MIST -> {
                         // Temporary drifting translucent energy cloud (gentle DoT + mild slow)
-                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier)
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
+                        val dmgScale = currentStage.enemyDmgScale * difficulty.enemyDmgScale * waveDamageScale(e.waveTier) * sciFiScale
                         val mx = (player.x + player.vx * 0.25f).coerceIn(96f, worldWidth - 96f)
                         val my = (player.y + player.vy * 0.25f).coerceIn(96f, worldHeight - 96f)
                         val driftA = atan2(my - e.y, mx - e.x)
@@ -2838,45 +2856,54 @@ class GameEngine {
                         )
                         e.muzzleFlashTimer = 0.10f
                         emitSound(GameSoundEvent.SCIFI_MIST)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.55f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.BOUNCE -> {
                         // Kinetic bouncing orb reflecting off world walls & bullet-blocking cover
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = (rng.nextFloat() - 0.5f) * 0.16f,
                             speed = 305f,
-                            dmg = 12f,
+                            dmg = 12f * sciFiScale,
                             colorType = 13,
                             radius = 8.5f,
                             life = 3.8f,
                             bouncesRemaining = 2
                         )
                         emitSound(GameSoundEvent.SCIFI_BOUNCE)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.45f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.ARC -> {
                         // Crescent-shaped wide sweeping energy wave
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = 0f,
                             speed = 315f,
-                            dmg = 14f,
+                            dmg = 14f * sciFiScale,
                             colorType = 14,
                             radius = 28f,
                             life = 1.85f,
                             arcHalfAngle = 0.72f
                         )
                         emitSound(GameSoundEvent.SCIFI_ARC)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.40f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.SPLIT -> {
                         // Branching prism bolt that splits mid-flight or on obstacle into 3 bolts
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = 0f,
                             speed = 300f,
-                            dmg = 13f,
+                            dmg = 13f * sciFiScale,
                             colorType = 15,
                             radius = 9f,
                             life = 2.4f,
@@ -2884,15 +2911,18 @@ class GameEngine {
                             splitDelay = 0.65f
                         )
                         emitSound(GameSoundEvent.SCIFI_SPLIT)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.WISP -> {
                         // Fictional luminous homing mote (low turn rate so strafing outruns it)
+                        val openingBalance = currentStageVisualConfig.usesOpeningBalanceTuning
+                        val sciFiScale = if (openingBalance) 0.35f else 1f
+                        val sciFiCdScale = if (openingBalance) 1.55f else 1f
                         fireEnemyShot(
                             e,
                             angleOffset = (rng.nextFloat() - 0.5f) * 0.55f,
                             speed = 235f,
-                            dmg = 12.5f,
+                            dmg = 12.5f * sciFiScale,
                             colorType = 16,
                             radius = 8.5f,
                             life = 3.6f,
@@ -2900,7 +2930,7 @@ class GameEngine {
                             turnRate = 1.32f
                         )
                         emitSound(GameSoundEvent.SCIFI_WISP)
-                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale
+                        e.fireTimer = (e.kind.fireCooldown + rng.nextFloat() * 0.50f) * cdScale * sciFiCdScale
                     }
                     EnemyKind.NOVA -> {
                         // Long unmistakable 1.55s charge telegraph before huge expanding Nova pulse

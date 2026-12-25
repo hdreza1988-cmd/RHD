@@ -15,6 +15,7 @@ import com.example.game.Stage1EnvironmentTextures
 import com.example.game.StageMapTheme
 import com.example.ui.BattlefieldNativeRenderer
 import com.example.ui.Stage1DesertEnvironmentRenderer
+import com.example.ui.UniversalBiomeEnvironmentRenderer
 import com.example.ui.StageVisualPipelineRegistry
 import com.example.game.Stage1BushVariant
 import org.junit.Assert.assertEquals
@@ -37,7 +38,7 @@ import kotlin.math.hypot
 class Stage1VisualIsolationTest {
 
     @Test
-    fun `custom environment renderer applies strictly to Chapter 1 Stage 1 and never Stages 2 to 150`() {
+    fun `Stage 1 uses dedicated desert outpost renderer while all other stages inherit UniversalBiomeEnvironmentRenderer`() {
         val stage1 = CampaignData.getStage(0)
         assertEquals(1, stage1.chapterNumber)
         assertEquals(1, stage1.stageNumber)
@@ -48,11 +49,12 @@ class Stage1VisualIsolationTest {
 
         for (index in 1 until CampaignData.TOTAL_STAGES) {
             val otherStage = CampaignData.getStage(index)
-            assertNull(
-                "Stage ${otherStage.chapterNumber}-${otherStage.stageNumber} (globalIndex=$index, theme=${otherStage.mapTheme}) must keep default renderer",
+            assertNotNull(
+                "Stage ${otherStage.chapterNumber}-${otherStage.stageNumber} (globalIndex=$index, theme=${otherStage.mapTheme}) must resolve to upgraded universal environment renderer",
                 StageVisualPipelineRegistry.rendererFor(otherStage)
             )
-            assertFalse(StageVisualPipelineRegistry.hasCustomRenderer(otherStage))
+            assertSame(UniversalBiomeEnvironmentRenderer, StageVisualPipelineRegistry.rendererFor(otherStage))
+            assertTrue(StageVisualPipelineRegistry.hasCustomRenderer(otherStage))
         }
     }
 

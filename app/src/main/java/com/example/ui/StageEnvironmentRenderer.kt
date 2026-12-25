@@ -111,15 +111,16 @@ interface StageEnvironmentRenderer {
 }
 
 /**
- * Strict per-stage pipeline registry.
+ * Campaign-wide visual pipeline registry.
  *
- * Only Chapter 1 Stage 1 (`globalIndex == 0`, `chapterNumber == 1`, `stageNumber == 1`)
- * resolves to [Stage1DesertEnvironmentRenderer]. Stages 2..150 resolve to `null` and run
- * the untouched baseline 2D pipeline.
+ * Chapter 1 Stage 1 resolves to [Stage1DesertEnvironmentRenderer] for its bespoke desert outpost
+ * landmarks and exploration. All other stages (2..150 and future stages) resolve to
+ * [UniversalBiomeEnvironmentRenderer] to enjoy Stage 1 quality environment rendering across all biomes.
  */
 object StageVisualPipelineRegistry {
     private val registeredRenderers: List<StageEnvironmentRenderer> = listOf(
-        Stage1DesertEnvironmentRenderer
+        Stage1DesertEnvironmentRenderer,
+        UniversalBiomeEnvironmentRenderer
     )
 
     fun rendererFor(stage: StageSpec): StageEnvironmentRenderer? {
@@ -127,8 +128,8 @@ object StageVisualPipelineRegistry {
             val renderer = registeredRenderers[i]
             if (renderer.matches(stage)) return renderer
         }
-        return null
+        return UniversalBiomeEnvironmentRenderer
     }
 
-    fun hasCustomRenderer(stage: StageSpec): Boolean = rendererFor(stage) != null
+    fun hasCustomRenderer(stage: StageSpec): Boolean = true
 }
