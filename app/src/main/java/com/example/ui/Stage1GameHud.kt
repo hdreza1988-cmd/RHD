@@ -1,30 +1,38 @@
 package com.example.ui
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.sizeIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
@@ -35,17 +43,15 @@ import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material.icons.filled.GpsFixed
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.MedicalServices
-import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material.icons.filled.TrackChanges
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,9 +62,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,7 +124,9 @@ fun Stage1GameHud(
     BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.displayCutout)
+            .windowInsetsPadding(
+                WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+            )
             .padding(horizontal = 14.dp, vertical = 10.dp)
             .testTag("stage1_minimal_hud")
     ) {
@@ -885,38 +898,94 @@ fun Stage1GameHud(
             }
         }
 
-        // TOP-RIGHT: Minimal Pause Control (48dp touch target) + Streamlined Corner Minimap
+        // TOP-RIGHT: Minimal Pause Control (48dp touch target, top-aligned cleanly beside Minimap)
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
-                    .clickable(onClick = onPause)
-                    .semantics(mergeDescendants = true) {}
-                    .testTag("hud_pause_button")
-            ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(panelBg)
-                        .border(0.9.dp, panelBorder, RoundedCornerShape(10.dp))
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Pause,
-                        contentDescription = stringResource(R.string.action_pause),
-                        tint = TacticalBone,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            Stage1MinimalPauseButton(onPause = onPause)
 
             Stage1TacticalMinimap(hud = hud)
+        }
+    }
+}
+
+@Composable
+private fun Stage1MinimalPauseButton(
+    onPause: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val pauseDesc = stringResource(R.string.action_pause)
+    val interactionSource = remember { MutableInteractionSource() }
+    val isPressed by interactionSource.collectIsPressedAsState()
+    val pressScale by animateFloatAsState(
+        targetValue = if (isPressed) 0.90f else 1f,
+        animationSpec = spring(dampingRatio = 0.7f, stiffness = 550f),
+        label = "stage1_pause_press_scale"
+    )
+    val containerBg by animateColorAsState(
+        targetValue = if (isPressed) Color(0xCC16202A) else Color(0xA80D1216),
+        animationSpec = tween(durationMillis = 90),
+        label = "stage1_pause_bg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isPressed) TacticalAmberBright.copy(alpha = 0.76f) else Color(0x5CE2E8F0),
+        animationSpec = tween(durationMillis = 90),
+        label = "stage1_pause_border"
+    )
+
+    // 48dp minimum interactive touch target; compact 36dp visual button aligned to TopEnd
+    // so its top edge matches the minimap top edge and preserves a 10dp visual gap.
+    Box(
+        contentAlignment = Alignment.TopEnd,
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = ripple(bounded = false, radius = 22.dp, color = TacticalBone),
+                role = Role.Button,
+                onClickLabel = pauseDesc,
+                onClick = onPause
+            )
+            .semantics(mergeDescendants = true) { contentDescription = pauseDesc }
+            .testTag("hud_pause_button")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .graphicsLayer {
+                    scaleX = pressScale
+                    scaleY = pressScale
+                }
+                .clip(RoundedCornerShape(9.dp))
+                .background(containerBg)
+                .border(0.9.dp, borderColor, RoundedCornerShape(9.dp))
+                .testTag("stage1_pause_visual")
+        ) {
+            // Crisp, geometrically symmetrical two-bar pause glyph readable over bright desert sand
+            Canvas(modifier = Modifier.size(16.dp)) {
+                val barW = 2.8.dp.toPx()
+                val barH = 12.5.dp.toPx()
+                val gap = 3.8.dp.toPx()
+                val totalW = barW * 2f + gap
+                val leftX = (size.width - totalW) * 0.5f
+                val topY = (size.height - barH) * 0.5f
+                val corner = CornerRadius(1.2.dp.toPx(), 1.2.dp.toPx())
+                drawRoundRect(
+                    color = TacticalBone,
+                    topLeft = Offset(leftX, topY),
+                    size = Size(barW, barH),
+                    cornerRadius = corner
+                )
+                drawRoundRect(
+                    color = TacticalBone,
+                    topLeft = Offset(leftX + barW + gap, topY),
+                    size = Size(barW, barH),
+                    cornerRadius = corner
+                )
+            }
         }
     }
 }

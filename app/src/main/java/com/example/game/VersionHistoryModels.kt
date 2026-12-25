@@ -2182,6 +2182,77 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.20.1",
+            versionCode = 42,
+            releaseDate = "2026-12-25",
+            publicSummary = "Polished the in-game pause button in Chapter 1 Stage 1 for cleaner alignment, contrast, and smoother menu opening.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Refined Stage 1 Pause Button",
+                    description = "Stage 1 now features a compact pause button aligned neatly beside the radar minimap with subtle press feedback and a smooth transition into the pause menu."
+                )
+            ),
+            summary = "Polished Chapter 1 Stage 1 pause button to a compact 36dp translucent squircle inside a 48dp touch target top-aligned beside the minimap with custom vertical pause bars, press spring animation, and smooth pause overlay transition.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Minimal Pause Button Polish",
+                    description = "Polished Chapter 1 Stage 1 pause button to a compact 36dp translucent squircle inside a 48dp touch target top-aligned beside the minimap with custom vertical pause bars, press spring animation, and smooth pause overlay transition.",
+                    affectedFeatures = listOf("Stage 1 HUD", "Pause Screen"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1GameHud.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "1.20.2",
+            versionCode = 43,
+            releaseDate = "2026-12-25",
+            publicSummary = "Simplified the opening stage pause screen with an icon-first layout, collapsible mission details, and a separate settings view.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Cleaner Stage 1 Pause Menu",
+                    description = "Refined the Chapter 1 Stage 1 pause screen with a prominent Resume action, compact icon controls, collapsible mission statistics, and an organized settings screen with back navigation."
+                )
+            ),
+            summary = "Redesigned Chapter 1 Stage 1 Pause Menu to be clean, minimal, and icon-first with prominent Resume, uniform Restart/Stages/Menu/Settings icon actions, collapsible Mission Details drawer, and separate Settings view with Back navigation while keeping Stages 2-150 unchanged.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Stage 1 Minimal Pause Menu",
+                    description = "Redesigned Chapter 1 Stage 1 Pause Menu to be clean, minimal, and icon-first with prominent Resume, uniform Restart/Stages/Menu/Settings icon actions, collapsible Mission Details drawer, and separate Settings view with Back navigation while keeping Stages 2-150 unchanged.",
+                    affectedFeatures = listOf("Stage 1 Pause Menu", "Icon-First Settings View"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1PauseOverlay.kt",
+                        "app/src/main/java/com/example/ui/PauseGameOverOverlays.kt",
+                        "app/src/main/java/com/example/ui/SystemSettingsModal.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/main/res/values/strings.xml",
+                        "app/src/test/java/com/example/Stage1PauseMenuVerificationTest.kt",
+                        "app/src/test/java/com/example/Stage1HudRedesignVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

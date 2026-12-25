@@ -397,6 +397,26 @@ class Stage1HudRedesignVerificationTest {
         composeRule.onNodeWithTag("hud_objective_detail_popup").assertIsDisplayed()
         composeRule.onNodeWithText("Neutralize 26 desert hostiles across the perimeter.").assertIsDisplayed()
 
+        // Zero "PAUSE" text anywhere; accessible Pause button with 48dp target + compact top-aligned 36dp visual beside minimap
+        assertEquals(0, composeRule.onAllNodesWithText("PAUSE", ignoreCase = true).fetchSemanticsNodes().size)
+        composeRule.onNodeWithContentDescription("Pause game").assertIsDisplayed()
+        val pauseVisualBounds = composeRule.onNodeWithTag("stage1_pause_visual", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val minimapBounds = composeRule.onNodeWithTag("stage1_tactical_minimap")
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue(
+            "Compact pause visual (${pauseVisualBounds.width}) should stay <= 38px at 1x density",
+            pauseVisualBounds.width <= 38f && pauseVisualBounds.height <= 38f
+        )
+        assertTrue(
+            "Pause visual top (${pauseVisualBounds.top}) must align precisely with minimap top (${minimapBounds.top})",
+            kotlin.math.abs(pauseVisualBounds.top - minimapBounds.top) <= 1.5f
+        )
+        assertTrue(
+            "Comfortable gap between pause visual (${pauseVisualBounds.right}) and minimap (${minimapBounds.left})",
+            minimapBounds.left - pauseVisualBounds.right >= 8f
+        )
+
         // Touch targets and controls remain functional
         composeRule.onNodeWithTag("hud_pause_button")
             .assertIsDisplayed()
@@ -539,6 +559,15 @@ class Stage1HudRedesignVerificationTest {
             }
         }
         composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+
+        assertEquals(0, composeRule.onAllNodesWithTag("pause_secondary_stats").fetchSemanticsNodes().size)
+        composeRule.onNodeWithTag("pause_mission_details_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(300L)
         composeRule.waitForIdle()
 
         composeRule.onNodeWithTag("pause_secondary_stats").assertIsDisplayed()

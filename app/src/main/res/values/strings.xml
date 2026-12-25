@@ -283,4 +283,21 @@
     <string name="hud_score_desc">Score: %1$d</string>
     <string name="pause_credits_label">CREDITS</string>
     <string name="pause_recon_label">RECON</string>
+    <string name="pause_title_minimal">PAUSED</string>
+    <string name="pause_action_restart_short">Restart</string>
+    <string name="pause_action_stages_short">Stages</string>
+    <string name="pause_action_menu_short">Menu</string>
+    <string name="pause_action_settings_short">Settings</string>
+    <string name="pause_restart_desc">Restart stage</string>
+    <string name="pause_stages_desc">Stage select</string>
+    <string name="pause_menu_desc">Return to main menu</string>
+    <string name="pause_settings_desc">Open settings</string>
+    <string name="pause_mission_details">Mission Details</string>
+    <string name="pause_mission_details_toggle_desc">Toggle mission details</string>
+    <string name="pause_settings_title">SETTINGS</string>
+    <string name="pause_settings_back_desc">Back to pause menu</string>
+    <string name="pause_settings_tab_graphics">Graphics</string>
+    <string name="pause_settings_tab_audio">Audio</string>
+    <string name="pause_settings_tab_music">Music</string>
+    <string name="pause_settings_tab_controls">Controls</string>
 </resources>

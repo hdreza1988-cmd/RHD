@@ -9,6 +9,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -672,7 +677,48 @@ private fun RhdApp(
                         )
                     }
 
-                    if (screen == GameScreen.PAUSED && !connectionLost) {
+                    val isStage1 = hud.chapterNumber == 1 && hud.stageNumber == 1
+                    if (isStage1) {
+                        AnimatedVisibility(
+                            visible = screen == GameScreen.PAUSED && !connectionLost,
+                            enter = fadeIn(tween(170)) + scaleIn(initialScale = 0.96f, animationSpec = tween(170)),
+                            exit = fadeOut(tween(140))
+                        ) {
+                            PauseOverlay(
+                                hud = hud,
+                                graphicsPreset = graphicsPreset,
+                                audioSettings = audioSettings,
+                                activeMusicTitle = activeMusicTrack?.title ?: "Aphelion",
+                                movementMode = movementMode,
+                                shootingMode = shootingMode,
+                                onSelectGraphicsPreset = viewModel::selectGraphicsPreset,
+                                onSelectMovementMode = viewModel::selectMovementMode,
+                                onSelectShootingMode = viewModel::selectShootingMode,
+                                onOpenMusicSettings = { activeSettingsTab = SettingsModalTab.MUSIC },
+                                onOpenAudioMixer = { activeSettingsTab = SettingsModalTab.AUDIO },
+                                onResume = viewModel::resume,
+                                onRestart = viewModel::retryCurrentStage,
+                                onStages = viewModel::openCampaign,
+                                onMenu = viewModel::returnToMenu,
+                                adaptivePerformanceEnabled = adaptivePerformanceEnabled,
+                                performanceSnapshot = performanceSnapshot,
+                                musicSettings = musicSettings,
+                                activeMusicTrack = activeMusicTrack,
+                                previewingTrackId = previewingTrackId,
+                                onToggleAdaptivePerformance = viewModel::toggleAdaptivePerformance,
+                                onSelectMusicMode = viewModel::selectMusicPlaybackMode,
+                                onSelectMusicTrack = viewModel::selectMusicTrack,
+                                onSkipNextRandomMusic = viewModel::skipToNextRandomMusicTrack,
+                                onToggleMusicPreview = { track -> musicPlayer.startPreview(track) },
+                                onStopMusicPreview = { musicPlayer.stopPreview() },
+                                onSetMasterVolume = viewModel::setMasterVolume,
+                                onSetMusicVolume = viewModel::setMusicVolume,
+                                onSetChannelVolume = viewModel::setSoundChannelVolume,
+                                onResetAudioDefaults = viewModel::resetAudioDefaults,
+                                onPreviewSound = viewModel::previewSound
+                            )
+                        }
+                    } else if (screen == GameScreen.PAUSED && !connectionLost) {
                         PauseOverlay(
                             hud = hud,
                             graphicsPreset = graphicsPreset,

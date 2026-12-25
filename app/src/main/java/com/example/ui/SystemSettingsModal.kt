@@ -519,7 +519,7 @@ private fun SettingsTabChip(
 }
 
 @Composable
-private fun GraphicsTabContent(
+internal fun GraphicsTabContent(
     selectedPreset: GraphicsPreset,
     isWide: Boolean,
     adaptivePerformanceEnabled: Boolean,
@@ -811,7 +811,7 @@ private fun GraphicsSpecChip(
 }
 
 @Composable
-private fun AudioTabContent(
+internal fun AudioTabContent(
     audioSettings: AudioSettings,
     activeTrackTitle: String,
     isWide: Boolean,
@@ -1355,7 +1355,7 @@ private fun TacticalVolumeSlider(
 }
 
 @Composable
-private fun ControlsTabContent(
+internal fun ControlsTabContent(
     movementMode: MovementControlMode,
     shootingMode: ShootingControlMode,
     onSelectMovementMode: (MovementControlMode) -> Unit,

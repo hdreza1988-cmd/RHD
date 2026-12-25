@@ -42,9 +42,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.game.AudioSettings
+import com.example.game.GameSoundEvent
 import com.example.game.GraphicsPreset
 import com.example.game.HudSnapshot
 import com.example.game.MovementControlMode
+import com.example.game.MusicPlaybackMode
+import com.example.game.MusicSettings
+import com.example.game.MusicTrackId
+import com.example.game.MusicTrackSpec
+import com.example.game.PerformanceSnapshot
 import com.example.game.ShootingControlMode
 import com.example.ui.theme.*
 import kotlin.math.roundToInt
@@ -58,6 +64,95 @@ private fun formatOverlayClock(seconds: Int): String {
 
 @Composable
 fun PauseOverlay(
+    hud: HudSnapshot,
+    graphicsPreset: GraphicsPreset = GraphicsPreset.HIGH,
+    audioSettings: AudioSettings = AudioSettings(),
+    activeMusicTitle: String = "Aphelion",
+    movementMode: MovementControlMode,
+    shootingMode: ShootingControlMode,
+    onSelectGraphicsPreset: (GraphicsPreset) -> Unit = {},
+    onSelectMovementMode: (MovementControlMode) -> Unit,
+    onSelectShootingMode: (ShootingControlMode) -> Unit,
+    onOpenMusicSettings: () -> Unit = {},
+    onOpenAudioMixer: () -> Unit = {},
+    onResume: () -> Unit,
+    onRestart: () -> Unit,
+    onStages: () -> Unit,
+    onMenu: () -> Unit,
+    modifier: Modifier = Modifier,
+    adaptivePerformanceEnabled: Boolean = true,
+    performanceSnapshot: PerformanceSnapshot? = null,
+    musicSettings: MusicSettings = MusicSettings(),
+    activeMusicTrack: MusicTrackSpec? = null,
+    previewingTrackId: MusicTrackId? = null,
+    onToggleAdaptivePerformance: (Boolean) -> Unit = {},
+    onSelectMusicMode: (MusicPlaybackMode) -> Unit = {},
+    onSelectMusicTrack: (MusicTrackId) -> Unit = {},
+    onSkipNextRandomMusic: () -> Unit = {},
+    onToggleMusicPreview: (MusicTrackSpec) -> Unit = {},
+    onStopMusicPreview: () -> Unit = {},
+    onSetMasterVolume: (Float) -> Unit = {},
+    onSetMusicVolume: (Float) -> Unit = {},
+    onSetChannelVolume: (GameSoundEvent, Float) -> Unit = { _, _ -> },
+    onResetAudioDefaults: () -> Unit = {},
+    onPreviewSound: (GameSoundEvent) -> Unit = {}
+) {
+    if (hud.chapterNumber == 1 && hud.stageNumber == 1) {
+        Stage1PauseOverlay(
+            hud = hud,
+            graphicsPreset = graphicsPreset,
+            adaptivePerformanceEnabled = adaptivePerformanceEnabled,
+            performanceSnapshot = performanceSnapshot,
+            musicSettings = musicSettings,
+            activeMusicTrack = activeMusicTrack,
+            previewingTrackId = previewingTrackId,
+            audioSettings = audioSettings,
+            movementMode = movementMode,
+            shootingMode = shootingMode,
+            onSelectGraphicsPreset = onSelectGraphicsPreset,
+            onToggleAdaptivePerformance = onToggleAdaptivePerformance,
+            onSelectMusicMode = onSelectMusicMode,
+            onSelectMusicTrack = onSelectMusicTrack,
+            onSkipNextRandomMusic = onSkipNextRandomMusic,
+            onToggleMusicPreview = onToggleMusicPreview,
+            onStopMusicPreview = onStopMusicPreview,
+            onSetMasterVolume = onSetMasterVolume,
+            onSetMusicVolume = onSetMusicVolume,
+            onSetChannelVolume = onSetChannelVolume,
+            onResetAudioDefaults = onResetAudioDefaults,
+            onPreviewSound = onPreviewSound,
+            onSelectMovementMode = onSelectMovementMode,
+            onSelectShootingMode = onSelectShootingMode,
+            onResume = onResume,
+            onRestart = onRestart,
+            onStages = onStages,
+            onMenu = onMenu,
+            modifier = modifier
+        )
+    } else {
+        LegacyPauseOverlay(
+            hud = hud,
+            graphicsPreset = graphicsPreset,
+            audioSettings = audioSettings,
+            activeMusicTitle = activeMusicTitle,
+            movementMode = movementMode,
+            shootingMode = shootingMode,
+            onSelectGraphicsPreset = onSelectGraphicsPreset,
+            onSelectMovementMode = onSelectMovementMode,
+            onSelectShootingMode = onSelectShootingMode,
+            onOpenMusicSettings = onOpenMusicSettings,
+            onOpenAudioMixer = onOpenAudioMixer,
+            onResume = onResume,
+            onRestart = onRestart,
+            onStages = onStages,
+            onMenu = onMenu,
+            modifier = modifier
+        )
+    }
+}
+
+@Composable
+fun LegacyPauseOverlay(
     hud: HudSnapshot,
     graphicsPreset: GraphicsPreset = GraphicsPreset.HIGH,
     audioSettings: AudioSettings = AudioSettings(),
