@@ -2296,6 +2296,41 @@ object VersionHistoryCatalog {
                     technicalNotes = "Automated version update via scripts/update_version.py."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.22.0",
+            versionCode = 45,
+            releaseDate = "2026-12-25",
+            publicSummary = "Every enemy type across all 10 chapters now matches the upgraded hero's visual detail.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Upgraded Enemy Artwork",
+                    description = "Redesigned every enemy soldier, specialist, drone, and tank boss with richer overhead silhouettes, detailed gear and armor textures, smoother turning and arm posture, and subtle biome-matched weathering across all 150 stages."
+                )
+            ),
+            summary = "Redesigned all 13 enemy types (9 infantry/specialists, quad-rotor drone, and 3 tank bosses) with 4x supersampled ripstop fabric weave and brushed ballistic metal textures, layered collars/pauldrons, outward IK elbow posture, smooth turning lag, biome-harmonized weathering tints across chapters 1-10, and safe bitmap recycling.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Upgrade all enemy character artwork across all stages",
+                    description = "Redesigned all 13 enemy types (9 infantry/specialists, quad-rotor drone, and 3 tank bosses) with 4x supersampled ripstop fabric weave and brushed ballistic metal textures, layered collars/pauldrons, outward IK elbow posture, smooth turning lag, biome-harmonized weathering tints across chapters 1-10, and safe bitmap recycling.",
+                    affectedFeatures = listOf("visuals", "enemies", "animation"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1EnemySpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1DesertTankSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1EnemyRenderer.kt",
+                        "app/src/test/java/com/example/AllEnemiesVisualUpgradeVerificationTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "All 13 EnemyKind models updated; zero per-frame allocations; collision radii, stats, spawns, player artwork, HUD, and Pause menu preserved."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 
