@@ -15,6 +15,7 @@ object DifficultyProgression {
     const val STAGE_DURATION_SECONDS = 480f
     const val WAVES_PER_STAGE = 4
     const val MAX_ACTIVE_ENEMIES_HARD_CAP = 38
+    const val DEFAULT_STAGES_PER_CHAPTER_CURVE = 15
 
     data class SquadDropRule(
         val chance: Float,
@@ -137,7 +138,7 @@ object DifficultyProgression {
      */
     fun totalEnemiesForStage(
         globalIndex: Int,
-        chapterIndex: Int = globalIndex / CampaignData.STAGES_PER_CHAPTER,
+        chapterIndex: Int = globalIndex / DEFAULT_STAGES_PER_CHAPTER_CURVE,
         bossLevel: Int = 0
     ): Int {
         val idx = globalIndex.coerceAtLeast(0)
@@ -168,7 +169,7 @@ object DifficultyProgression {
      */
     fun waveEnemyCountsForStage(
         globalIndex: Int,
-        chapterIndex: Int = globalIndex / CampaignData.STAGES_PER_CHAPTER,
+        chapterIndex: Int = globalIndex / DEFAULT_STAGES_PER_CHAPTER_CURVE,
         bossLevel: Int = 0
     ): IntArray {
         if (globalIndex <= 0) {
@@ -191,8 +192,12 @@ object DifficultyProgression {
         return intArrayOf(w1, w2, w3, w4)
     }
 
-    fun waveEnemyCountsForStage(stage: StageSpec): IntArray =
-        waveEnemyCountsForStage(stage.globalIndex, stage.chapterIndex, stage.bossLevel)
+    fun waveEnemyCountsForStage(stage: StageSpec): IntArray {
+        if (!stage.autoSpawnEnemies || stage.isEmptySandboxMap || stage.missionType == MissionType.SANDBOX) {
+            return IntArray(WAVES_PER_STAGE) { 0 }
+        }
+        return waveEnemyCountsForStage(stage.globalIndex, stage.chapterIndex, stage.bossLevel)
+    }
 
     /**
      * Smooth, strictly monotonic HP multiplier across global stage index (no chapter-boundary dips).

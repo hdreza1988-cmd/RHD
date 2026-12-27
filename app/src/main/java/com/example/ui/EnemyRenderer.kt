@@ -29,7 +29,7 @@ import kotlin.math.sin
 
 internal fun DrawScope.drawSpawnFlares(engine: GameEngine) {
     val useRestrained = engine.currentStageVisualConfig.useRestrainedActionFeedback
-    val isDesertStage1 = Stage1DesertEnvironmentRenderer.matches(engine.currentStage)
+    val isDesertStage1 = com.example.game.StageVisualDefaults.usesStage1DesertEnvironment(engine.currentStage)
     val accentColor = if (isDesertStage1) Color(0xFFD99B4E) else engine.currentStage.mapTheme.accentHint
     val coreHighlight = if (isDesertStage1) Color(0xFFEBD09E) else Color.White.copy(alpha = 0.85f)
     for (fl in engine.spawnFlares) {

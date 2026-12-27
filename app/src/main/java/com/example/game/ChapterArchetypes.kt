@@ -138,7 +138,7 @@ internal object ChapterArchetypes {
     )
 
     fun floorKindFor(theme: StageMapTheme): RoomFloorKind = when (theme) {
-        StageMapTheme.DESERT_MILITARY -> RoomFloorKind.CONCRETE_BUNKER
+        StageMapTheme.SANDBOX_NEUTRAL, StageMapTheme.DESERT_MILITARY -> RoomFloorKind.CONCRETE_BUNKER
         StageMapTheme.ALIEN_JUNGLE -> RoomFloorKind.MOSS_CANOPY
         StageMapTheme.INDUSTRIAL_COMPLEX -> RoomFloorKind.STEEL_GRATING
         StageMapTheme.ARCTIC_RESEARCH -> RoomFloorKind.FROZEN_ICE
@@ -473,6 +473,7 @@ internal object ChapterArchetypes {
 
         // Mission-aware architectural additions (real gameplay shaping!)
         when (stage.missionType) {
+            MissionType.SANDBOX -> Unit
             MissionType.HOLDOUT -> {
                 // Reinforced defensive perimeter flanks near player staging for holdout defense
                 val sx = bp.playerSpawnX

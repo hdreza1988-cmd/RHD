@@ -239,7 +239,7 @@ fun ChapterSliderCard(
     modifier: Modifier = Modifier
 ) {
     val allCleared = unlocked && clearedCount == chapter.stages.size
-    val bossIndices = listOf(4, 9, 14)
+    val bossIndices = chapter.stages.mapIndexedNotNull { idx, st -> if (st.isBossStage) idx else null }
     val progressFraction = clearedCount.toFloat() / chapter.stages.size.toFloat()
 
     val borderColor by animateColorAsState(

@@ -172,14 +172,14 @@ object LocalSaveMigration {
 
     fun validatePayload(payload: LocalSavePayload): Result<Unit> = runCatching {
         require(payload.userId.isNotBlank()) { "userId must not be blank" }
-        require(payload.campaign.unlockedGlobalStage in 0 until CampaignData.TOTAL_STAGES) {
-            "unlockedGlobalStage out of range: ${payload.campaign.unlockedGlobalStage}"
+        require(payload.campaign.unlockedGlobalStage >= 0) {
+            "unlockedGlobalStage cannot be negative: ${payload.campaign.unlockedGlobalStage}"
         }
-        require(payload.campaign.lastSelectedChapter in 0 until CampaignData.CHAPTER_COUNT) {
-            "lastSelectedChapter out of range: ${payload.campaign.lastSelectedChapter}"
+        require(payload.campaign.lastSelectedChapter >= 0) {
+            "lastSelectedChapter cannot be negative: ${payload.campaign.lastSelectedChapter}"
         }
         for ((stageIdx, stars) in payload.campaign.stageStars) {
-            require(stageIdx in 0 until CampaignData.TOTAL_STAGES) { "Invalid stage index: $stageIdx" }
+            require(stageIdx >= 0) { "Invalid negative stage index: $stageIdx" }
             require(stars in 0..3) { "Invalid star rating for stage $stageIdx: $stars" }
         }
         require(payload.progression.credits in 0..ProgressionSystem.MAX_CREDITS) {

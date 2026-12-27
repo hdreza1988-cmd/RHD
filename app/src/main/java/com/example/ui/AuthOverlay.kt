@@ -177,14 +177,10 @@ fun AuthOverlay(
                                     fontSize = 11.sp
                                 )
                             )
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    color = TacticalBone,
-                                    fontSize = 52.sp,
-                                    lineHeight = 50.sp,
-                                    letterSpacing = 6.sp
-                                )
+                            Rhd2DBrandWordmark(
+                                size = Rhd2DBrandSize.AUTH,
+                                wordmarkTestTag = "auth_title_rhd",
+                                badgeTestTag = "auth_title_2d_badge"
                             )
                         }
                     }

@@ -250,6 +250,44 @@ fun Stage1GameHud(
                         .background(panelBorder)
                 )
 
+                val isSandboxHud = hud.missionType == MissionType.SANDBOX || hud.totalWaves == 0
+                if (isSandboxHud) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        modifier = Modifier.testTag("hud_sandbox_badge")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = TacticalCyan,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                            Text(
+                                text = "CH ${hud.chapterNumber} • S${hud.stageNumber}",
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    color = TacticalBone,
+                                    fontSize = 10.5.sp,
+                                    lineHeight = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            )
+                            Text(
+                                text = "SANDBOX",
+                                maxLines = 1,
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    color = TacticalCyan,
+                                    fontSize = 8.sp,
+                                    lineHeight = 9.sp,
+                                    letterSpacing = 0.6.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            )
+                        }
+                    }
+                } else {
                 // Integrated small clock indicator
                 Column(
                     horizontalAlignment = Alignment.CenterHorizontally,
@@ -363,10 +401,12 @@ fun Stage1GameHud(
                         }
                     }
                 }
+                }
             }
 
             // Row 2: Compact Icon-First Objective + Exploration + Score Strip
             val missionAccent = when (hud.missionType) {
+                MissionType.SANDBOX -> TacticalCyan
                 MissionType.ELIMINATION -> TacticalCyan
                 MissionType.HOLDOUT -> Color(0xFFF97316)
                 MissionType.PRIORITY_TARGET -> TacticalAmberBright
@@ -374,6 +414,7 @@ fun Stage1GameHud(
                 MissionType.BOSS_HUNT -> TacticalCrimson
             }
             val missionIcon = when (hud.missionType) {
+                MissionType.SANDBOX -> Icons.Filled.Explore
                 MissionType.ELIMINATION -> Icons.Filled.TrackChanges
                 MissionType.HOLDOUT -> Icons.Filled.Shield
                 MissionType.PRIORITY_TARGET -> Icons.Filled.GpsFixed
@@ -381,6 +422,7 @@ fun Stage1GameHud(
                 MissionType.BOSS_HUNT -> Icons.Filled.Warning
             }
             val compactObjValue = when (hud.missionType) {
+                MissionType.SANDBOX -> hud.sandboxExploration?.let { "${it.discoveredCount}/${it.totalCount}" } ?: "LAB"
                 MissionType.ELIMINATION -> "${hud.stageDefeatedEnemies}/${hud.stageTotalEnemies}"
                 MissionType.HOLDOUT -> "${hud.currentWaveNumber}/${hud.totalWaves}"
                 MissionType.PRIORITY_TARGET -> "${hud.hvtKilledCount}/${hud.hvtTargetCount}"
@@ -500,6 +542,41 @@ fun Stage1GameHud(
                                 )
                             }
                         }
+                    }
+                }
+
+                // Compact Sandbox Lab current area chip (only when actively exploring sandbox world)
+                hud.sandboxExploration?.let { sb ->
+                    val allFound = sb.discoveredCount >= sb.totalCount
+                    val sbAccent = if (allFound) TacticalEmerald else TacticalCyan
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(panelBg)
+                            .border(0.8.dp, sbAccent.copy(alpha = 0.50f), RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                            .testTag("hud_sandbox_discovery_count")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Explore,
+                            contentDescription = null,
+                            tint = sbAccent,
+                            modifier = Modifier.size(11.5.dp)
+                        )
+                        Text(
+                            text = sb.currentAreaName,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = TacticalBone,
+                                fontSize = 9.sp,
+                                lineHeight = 10.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 0.4.sp
+                            )
+                        )
                     }
                 }
 
@@ -895,6 +972,59 @@ fun Stage1GameHud(
                         letterSpacing = 0.9.sp
                     )
                 )
+            }
+        }
+
+        val sbToast = hud.sandboxExploration
+        if (sbToast?.toastTitle != null && sbToast.toastAlpha > 0.02f && bossName == null) {
+            val toastColor = Color(sbToast.toastAccentArgb)
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(1.dp),
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .padding(top = bannerTopOffset)
+                    .alpha(sbToast.toastAlpha)
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(Color(0xDE0D1216))
+                    .border(1.dp, toastColor.copy(alpha = 0.80f), RoundedCornerShape(10.dp))
+                    .padding(horizontal = 14.dp, vertical = 5.dp)
+                    .testTag("hud_sandbox_discovery_toast")
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Explore,
+                        contentDescription = null,
+                        tint = toastColor,
+                        modifier = Modifier.size(12.dp)
+                    )
+                    Text(
+                        text = sbToast.toastTitle,
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelMedium.copy(
+                            color = TacticalBone,
+                            fontWeight = FontWeight.ExtraBold,
+                            fontSize = 11.sp,
+                            letterSpacing = 1.1.sp
+                        )
+                    )
+                }
+                val subtitle = sbToast.toastSubtitle
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        maxLines = 1,
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            color = toastColor,
+                            fontWeight = FontWeight.SemiBold,
+                            fontSize = 8.5.sp,
+                            letterSpacing = 0.6.sp
+                        )
+                    )
+                }
             }
         }
 

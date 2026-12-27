@@ -135,11 +135,15 @@ fun CampaignSelectOverlay(
 
     val sandboxStageOverride = resolveSandboxStageOverride(isLocalTestMode = isLocalTestMode)
     val hasPlayAccess = isAuthenticated || sandboxStageOverride
-    val clampedSelectedChapter = selectedChapterIndex.coerceIn(0, CampaignData.CHAPTER_COUNT - 1)
+    val clampedSelectedChapter = CampaignData.sanitizeSavedChapterIndex(selectedChapterIndex)
     val activeChapter = CampaignData.getChapter(clampedSelectedChapter)
-    val totalStars = stageStars.values.sum()
-    val maxTotalStars = CampaignData.TOTAL_STAGES * 3
-    val totalCleared = stageStars.count { it.value > 0 }
+    val totalStars = stageStars.entries.sumOf { (idx, stars) ->
+        if (idx in 0 until CampaignData.TOTAL_STAGES && stars > 0) stars.coerceAtMost(3) else 0
+    }
+    val maxTotalStars = (CampaignData.TOTAL_STAGES * 3).coerceAtLeast(3)
+    val totalCleared = stageStars.count { (idx, stars) ->
+        idx in 0 until CampaignData.TOTAL_STAGES && stars > 0
+    }
 
     // Hoisted pagerState preserves the focused chapter across Chapter <-> Stage round-trips
     val pagerState = rememberPagerState(
@@ -757,8 +761,8 @@ private fun ChapterTheaterBanner(
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                listOf(4 to 1, 9 to 2, 14 to 3).forEach { (idx, lvl) ->
-                    val bossStage = chapter.stages[idx]
+                chapter.stages.filter { it.isBossStage }.forEach { bossStage ->
+                    val lvl = bossStage.bossLevel
                     val cleared = chapterUnlocked && (stageStars[bossStage.globalIndex] ?: 0) > 0
                     val c = if (!chapterUnlocked) {
                         MonoDim
@@ -890,6 +894,7 @@ private fun MissionBriefingDock(
         ) { st ->
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 val missionColor = when (st.missionType) {
+                    MissionType.SANDBOX -> TacticalCyan
                     MissionType.ELIMINATION -> TacticalCyan
                     MissionType.HOLDOUT -> Color(0xFFF97316)
                     MissionType.PRIORITY_TARGET -> TacticalAmberBright
@@ -1035,34 +1040,40 @@ private fun MissionBriefingDock(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    when (st.missionType) {
-                        MissionType.PRIORITY_TARGET -> {
-                            IntelChip(icon = Icons.Filled.Adjust, text = "${st.hvtTargetCount} HVTs")
+                    if (st.missionType == MissionType.SANDBOX || st.isEmptySandboxMap) {
+                        IntelChip(icon = Icons.Filled.Shield, text = "EMPTY ARENA")
+                        IntelChip(icon = Icons.Filled.Groups, text = "NO AUTO-ENEMIES")
+                    } else {
+                        when (st.missionType) {
+                            MissionType.SANDBOX -> Unit
+                            MissionType.PRIORITY_TARGET -> {
+                                IntelChip(icon = Icons.Filled.Adjust, text = "${st.hvtTargetCount} HVTs")
+                            }
+                            MissionType.HOLDOUT -> {
+                                IntelChip(icon = Icons.Filled.Shield, text = "PERIMETER HOLD")
+                            }
+                            MissionType.SURVIVAL -> {
+                                IntelChip(icon = Icons.Filled.Timer, text = "HOLD EXTRACTION")
+                            }
+                            MissionType.BOSS_HUNT -> {
+                                IntelChip(icon = Icons.Filled.Warning, text = "LV.${st.bossLevel} TITAN")
+                            }
+                            MissionType.ELIMINATION -> {
+                                IntelChip(icon = Icons.Filled.Groups, text = "${st.totalEnemies} FOES")
+                            }
                         }
-                        MissionType.HOLDOUT -> {
-                            IntelChip(icon = Icons.Filled.Shield, text = "PERIMETER HOLD")
-                        }
-                        MissionType.SURVIVAL -> {
-                            IntelChip(icon = Icons.Filled.Timer, text = "HOLD EXTRACTION")
-                        }
-                        MissionType.BOSS_HUNT -> {
-                            IntelChip(icon = Icons.Filled.Warning, text = "LV.${st.bossLevel} TITAN")
-                        }
-                        MissionType.ELIMINATION -> {
-                            IntelChip(icon = Icons.Filled.Groups, text = "${st.totalEnemies} FOES")
-                        }
-                    }
-                    IntelChip(icon = Icons.Filled.Waves, text = stringResource(R.string.campaign_waves_intel))
-                    IntelChip(icon = Icons.Filled.Schedule, text = "08:00 TIME")
-                    Text(
-                        text = "+${st.rewardScore} PTS",
-                        maxLines = 1,
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            color = if (isUnlocked) TacticalEmerald else MonoMid,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 9.5.sp
+                        IntelChip(icon = Icons.Filled.Waves, text = stringResource(R.string.campaign_waves_intel))
+                        IntelChip(icon = Icons.Filled.Schedule, text = "08:00 TIME")
+                        Text(
+                            text = "+${st.rewardScore} PTS",
+                            maxLines = 1,
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                color = if (isUnlocked) TacticalEmerald else MonoMid,
+                                fontWeight = FontWeight.Bold,
+                                fontSize = 9.5.sp
+                            )
                         )
-                    )
+                    }
                 }
             }
         }

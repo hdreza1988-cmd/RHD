@@ -300,6 +300,7 @@ private fun Stage1PauseMainCard(
                         letterSpacing = 2.0.sp
                     )
                 )
+                Rhd2DHeaderBadge(testTag = "pause_brand_badge")
                 if (hud.isSandboxTestRun) {
                     Box(
                         modifier = Modifier

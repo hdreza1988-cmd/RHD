@@ -70,6 +70,7 @@ internal object Stage1EnemyRenderer {
     private val biomeVariantFilters: Array<Array<PorterDuffColorFilter?>> = Array(StageMapTheme.entries.size) { tIdx ->
         val theme = StageMapTheme.entries[tIdx]
         val baseTint = when (theme) {
+            StageMapTheme.SANDBOX_NEUTRAL -> 0x00000000
             StageMapTheme.DESERT_MILITARY -> 0x00000000
             StageMapTheme.DESERT_FRONTIER -> 0x1CC87E4E
             StageMapTheme.ALIEN_JUNGLE -> 0x1A2E5E42
@@ -118,6 +119,7 @@ internal object Stage1EnemyRenderer {
     )
 
     private fun dustColorFor(theme: StageMapTheme, variant: Int): Int = when (theme) {
+        StageMapTheme.SANDBOX_NEUTRAL -> 0xFF8C97A4.toInt()
         StageMapTheme.DESERT_MILITARY -> variantDustColors[variant]
         StageMapTheme.DESERT_FRONTIER -> 0xFFB8835B.toInt()
         StageMapTheme.ALIEN_JUNGLE -> 0xFF4A6B52.toInt()

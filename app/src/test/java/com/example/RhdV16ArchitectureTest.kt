@@ -202,30 +202,56 @@ class RhdV16ArchitectureTest {
         )
         try {
             val stage0 = CampaignData.getStage(0)
+            // Temporarily register a second stage in chapter 1 and additional stages to exercise bounded caching.
+            val stage1 = CampaignData.appendStage(chapterIndex = 0) { chIdx, stageNum, _ ->
+                CampaignData.createSequentialStage(
+                    chapterIndex = chIdx,
+                    stageNumber = stageNum,
+                    isEmptySandboxMap = true,
+                    autoSpawnEnemies = false,
+                    autoCompleteWhenCleared = false
+                )
+            }
+            val extraStages = (1..4).map { idx ->
+                val ch = CampaignData.registerChapter(title = "Temp Chapter ${idx + 1}")
+                CampaignData.appendStage(chapterIndex = ch.index) { chIdx, stageNum, _ ->
+                    CampaignData.createSequentialStage(
+                        chapterIndex = chIdx,
+                        stageNumber = stageNum,
+                        isEmptySandboxMap = true,
+                        autoSpawnEnemies = false,
+                        autoCompleteWhenCleared = false
+                    )
+                }
+            }
+
             // Single-flight deduplication: 4 concurrent requests build stage 0 only once
             val results = (0 until 4).map { async(Dispatchers.Default) { manager.acquireStage(stage0) } }.awaitAll()
             assertEquals(1, buildCount.get())
-            assertTrue(results.all { it.obstacles.isNotEmpty() })
+            assertTrue(results.all { it.obstacles.isEmpty() })
 
-            // Controlled next-stage preload loads at most stage 1 in same chapter (never all 150)
+            // Controlled next-stage preload loads at most stage 1 in same chapter
             manager.preloadNextStageIfInSameChapter(stage0)
             delay(180L)
             assertTrue(manager.snapshot().cachedMapCount <= 2)
+            assertTrue(buildCount.get() <= 2)
+            assertEquals(1, stage1.globalIndex)
 
             // Acquiring multiple chapters respects bounded capacity
-            for (ch in 1..5) {
-                manager.acquireStage(CampaignData.getStage(ch * 15))
+            extraStages.forEach { st ->
+                manager.acquireStage(st)
             }
             assertTrue(manager.snapshot().cachedMapCount <= 3)
 
             // Trim memory & shutdown release cleanly
             manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL)
             assertTrue(manager.snapshot().cachedMapCount <= 1)
-            manager.releaseStage(5 * 15)
+            manager.releaseStage(extraStages.last().globalIndex)
             manager.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
             assertEquals(0, manager.snapshot().cachedMapCount)
         } finally {
             manager.shutdown()
+            CampaignData.resetToDefaultSandbox()
         }
     }
 
@@ -413,11 +439,11 @@ class RhdV16ArchitectureTest {
 
     @Test
     fun `campaign integrity and monotonic version metadata are preserved`() {
-        assertEquals(10, CampaignData.CHAPTER_COUNT)
-        assertEquals(150, CampaignData.TOTAL_STAGES)
+        assertEquals(1, CampaignData.CHAPTER_COUNT)
+        assertEquals(1, CampaignData.TOTAL_STAGES)
         assertTrue(Regex("""^\d+\.\d+\.\d+$""").matches(BuildConfig.VERSION_NAME))
         assertTrue(BuildConfig.VERSION_CODE >= 24)
-        assertNotNull(CampaignData.getStage(149))
-        assertEquals(30, CampaignData.allStages.count { it.isBossStage })
+        assertEquals(0, CampaignData.getStage(149).globalIndex)
+        assertTrue(CampaignData.getStage(0).isEmptySandboxMap)
     }
 }

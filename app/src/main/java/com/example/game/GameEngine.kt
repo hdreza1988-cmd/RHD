@@ -119,6 +119,24 @@ class GameEngine {
     // Chapter 1 — Stage 1 reconnaissance & fog-of-war state (strictly null on Stages 2..150)
     var stage1Exploration: Stage1ExplorationState? = null
         private set
+
+    // Session-only Sandbox Lab exploration world & optional POI discovery state
+    var sandboxWorldConfig: SandboxWorldConfig = SandboxWorldConfig()
+        private set
+    var sandboxExploration: SandboxExplorationState? = null
+        private set
+
+    fun configureSandboxWorldSize(
+        width: Float,
+        height: Float,
+        seed: Long = sandboxWorldConfig.seed
+    ) {
+        sandboxWorldConfig = sandboxWorldConfig.copy(
+            worldWidth = width.coerceAtLeast(1200f),
+            worldHeight = height.coerceAtLeast(900f),
+            seed = seed
+        )
+    }
     private var seededStage1DiscoveredSectors: Set<String> = emptySet()
 
     fun seedStage1DiscoveredSectors(sectorIds: Set<String>) {
@@ -552,7 +570,18 @@ class GameEngine {
         worldHeight = MapBuilder.WORLD_HEIGHT
         applyEffectiveWorldScale()
 
-        activeMap = MapBuilder.buildMap(stage)
+        val pendingMapVisualCfg = StageVisualDefaults.resolve(stage)
+        activeMap = if (pendingMapVisualCfg.isEmptySandboxMap || stage.isEmptySandboxMap) {
+            MapBuilder.buildEmptySandboxMap(
+                stage = stage,
+                worldW = sandboxWorldConfig.worldWidth,
+                worldH = sandboxWorldConfig.worldHeight
+            )
+        } else {
+            MapBuilder.buildMap(stage)
+        }
+        worldWidth = activeMap.worldWidth
+        worldHeight = activeMap.worldHeight
         groundPatches = activeMap.groundPatches
         concretePads = activeMap.pads
         barbedWireStrips = activeMap.barbedWireStrips
@@ -565,7 +594,12 @@ class GameEngine {
         obstacles.addAll(activeMap.obstacles)
         scorchDecals.clear()
         smokePlumes.clear()
-        initAmbientDust()
+        val pendingVisualCfg = StageVisualDefaults.resolve(stage)
+        if (pendingVisualCfg.isEmptySandboxMap) {
+            ambientDust.clear()
+        } else {
+            initAmbientDust()
+        }
         shellCasings.clear()
         enemies.clear()
         bullets.clear()
@@ -647,6 +681,17 @@ class GameEngine {
         } else {
             null
         }
+        sandboxExploration = if (currentStageVisualConfig.isEmptySandboxMap || stage.isEmptySandboxMap) {
+            SandboxExplorationState(
+                SandboxWorldData.getOrBuild(
+                    worldWidth = worldWidth,
+                    worldHeight = worldHeight,
+                    seed = sandboxWorldConfig.seed
+                )
+            )
+        } else {
+            null
+        }
         lockedEnemyId = null
         lockedEnemyDistance = 9999f
         explosionLightFlash = 0f
@@ -686,20 +731,26 @@ class GameEngine {
         hitStopTimer = 0f
         frameTick = 0L
 
-        // Stage-dependent 4-wave enemy budget (starts at 48 / 12 per wave on Stage 1)
-        waveEnemyCounts = DifficultyProgression.waveEnemyCountsForStage(stage)
-        waveSpawnedCounts = IntArray(4)
+        val isSandboxNoSpawn = !currentStageVisualConfig.autoSpawnEnemies ||
+            stage.isEmptySandboxMap ||
+            stage.missionType == MissionType.SANDBOX
+        waveEnemyCounts = if (isSandboxNoSpawn) {
+            IntArray(DifficultyProgression.WAVES_PER_STAGE) { 0 }
+        } else {
+            DifficultyProgression.waveEnemyCountsForStage(stage)
+        }
+        waveSpawnedCounts = IntArray(DifficultyProgression.WAVES_PER_STAGE)
 
         stageElapsedSeconds = 0f
         currentWaveNumber = 0
-        pendingBossesInStage = stage.bossCount
+        pendingBossesInStage = if (isSandboxNoSpawn) 0 else stage.bossCount
         bossPendingInCurrentWave = false
-        val isOpeningVanguard = currentStageVisualConfig.hasOpeningVanguardComposition
+        val isOpeningVanguard = !isSandboxNoSpawn && currentStageVisualConfig.hasOpeningVanguardComposition
         stage1VanguardTankPending = isOpeningVanguard
         stage1VanguardMortarPending = isOpeningVanguard
         stage1SciFiEvaluationQueue.clear()
         if (isOpeningVanguard) {
-            // Stage 1 Wave 1 visual evaluation lineup (12 total = Tank + Mortar + all 10 distinct sci-fi models)
+            // Wave 1 visual evaluation lineup (12 total = Tank + Mortar + all 10 distinct sci-fi models)
             stage1SciFiEvaluationQueue.addAll(
                 listOf(
                     EnemyKind.PULSE, EnemyKind.ORB,
@@ -714,15 +765,19 @@ class GameEngine {
         stage1PendingDeadlockTimer = 0f
         enemiesToSpawnInWave = 0
         waveBreakTimer = 0f
+        waveBannerText = null
+        waveBannerTimer = 0f
 
         // Mission archetype tracking reset
         hvtKills = 0
-        hvtTargetCount = stage.hvtTargetCount
-        waveHvtQuotas = DifficultyProgression.waveHvtQuotas(stage.hvtTargetCount)
+        hvtTargetCount = if (isSandboxNoSpawn) 0 else stage.hvtTargetCount
+        waveHvtQuotas = DifficultyProgression.waveHvtQuotas(hvtTargetCount)
         pendingHvtsInWave = 0
 
-        // Wave 1 begins at the 0:00 mark with first enemy attack entry strictly at 1.0s
-        launchWave(1, initialSpawnDelay = 1.0f)
+        if (!isSandboxNoSpawn) {
+            // Wave 1 begins at the 0:00 mark with first enemy attack entry strictly at 1.0s
+            launchWave(1, initialSpawnDelay = 1.0f)
+        }
     }
 
     private fun waveHpScale(waveNum: Int): Float =
@@ -990,8 +1045,9 @@ class GameEngine {
 
         stageElapsedSeconds += dt
 
-        // Strict 8-minute survival timer: stay alive until 0:00 to win the stage!
-        if (stageElapsedSeconds >= stageDurationSeconds) {
+        val autoCompleteEnabled = currentStageVisualConfig.autoCompleteWhenCleared &&
+            currentStage.missionType != MissionType.SANDBOX
+        if (autoCompleteEnabled && stageElapsedSeconds >= stageDurationSeconds) {
             stageElapsedSeconds = stageDurationSeconds
             if (currentStage.missionType == MissionType.PRIORITY_TARGET && hvtKills < hvtTargetCount) {
                 failureReason = "HVTs ESCAPED"
@@ -1050,6 +1106,12 @@ class GameEngine {
     }
 
     private fun updateWaveDirector(dt: Float) {
+        if (!currentStageVisualConfig.autoSpawnEnemies ||
+            currentStage.isEmptySandboxMap ||
+            currentStage.missionType == MissionType.SANDBOX
+        ) {
+            return
+        }
         // Escalate waves strictly at 2:00, 4:00, and 6:00 marks
         if (currentWaveNumber < 4) {
             val nextWaveTrigger = waveTriggerTimes[currentWaveNumber]
@@ -1233,7 +1295,8 @@ class GameEngine {
         }
 
         // Clear stage immediately once all 4 waves (and boss if present) have entered and been defeated
-        if (currentWaveNumber == 4 &&
+        if (currentStageVisualConfig.autoCompleteWhenCleared &&
+            currentWaveNumber == 4 &&
             !bossPendingInCurrentWave &&
             enemiesToSpawnInWave <= 0 &&
             stage1PendingSpawns.isEmpty() &&
@@ -1245,6 +1308,7 @@ class GameEngine {
                         completeCurrentStage()
                     }
                 }
+                MissionType.SANDBOX -> Unit
                 else -> {
                     completeCurrentStage()
                 }
@@ -2036,6 +2100,14 @@ class GameEngine {
             if (moveSpeed > 50f) {
                 val targetAngle = atan2(player.vy, player.vx)
                 player.aimAngle = lerpAngle(player.aimAngle, targetAngle, (dt * 10f).coerceAtMost(1f))
+            }
+        }
+
+        // Session-only Sandbox Lab discovery check (any order, zero save mutations)
+        sandboxExploration?.let { exp ->
+            val found = exp.update(player.x, player.y, dt)
+            if (found.isNotEmpty()) {
+                emitSound(GameSoundEvent.PICKUP)
             }
         }
 
@@ -4109,25 +4181,46 @@ class GameEngine {
                 isPickup = true
             )
         }
+        val isSandboxMode = currentStage.missionType == MissionType.SANDBOX ||
+            !currentStageVisualConfig.autoSpawnEnemies ||
+            currentStage.isEmptySandboxMap
         val activeEnemyCount = enemies.size
         val pendingQueueCount = stage1PendingSpawns.size
-        val timeRemaining = (stageDurationSeconds - stageElapsedSeconds).coerceAtLeast(0f)
-        val waitingForNext = currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && pendingQueueCount == 0 && enemies.isEmpty()
-        val nextWaveIn = if (currentWaveNumber < 4) {
+        val timeRemaining = if (isSandboxMode) 0f else (stageDurationSeconds - stageElapsedSeconds).coerceAtLeast(0f)
+        val waitingForNext = !isSandboxMode && currentWaveNumber < 4 && enemiesToSpawnInWave <= 0 && pendingQueueCount == 0 && enemies.isEmpty()
+        val nextWaveIn = if (!isSandboxMode && currentWaveNumber < 4) {
             (waveTriggerTimes[currentWaveNumber] - stageElapsedSeconds).coerceAtLeast(0f)
         } else 0f
         var futureWavesRemaining = 0
-        for (wIdx in currentWaveNumber.coerceAtLeast(0) until 4) {
-            futureWavesRemaining += waveEnemyCounts[wIdx]
+        if (!isSandboxMode) {
+            for (wIdx in currentWaveNumber.coerceAtLeast(0) until 4) {
+                futureWavesRemaining += waveEnemyCounts[wIdx]
+            }
         }
-        val waveEnemiesLeft = (activeEnemyCount + enemiesToSpawnInWave + pendingQueueCount).coerceAtLeast(0)
-        val stageEnemiesLeft = (waveEnemiesLeft + futureWavesRemaining).coerceAtLeast(0)
-        val totalStageQuota = waveEnemyCounts.sum()
-        val currentWaveCap = waveEnemyCounts[(currentWaveNumber - 1).coerceIn(0, 3)]
+        val waveEnemiesLeft = if (isSandboxMode) activeEnemyCount else (activeEnemyCount + enemiesToSpawnInWave + pendingQueueCount).coerceAtLeast(0)
+        val stageEnemiesLeft = if (isSandboxMode) activeEnemyCount else (waveEnemiesLeft + futureWavesRemaining).coerceAtLeast(0)
+        val totalStageQuota = if (isSandboxMode) 0 else waveEnemyCounts.sum()
+        val currentWaveCap = if (isSandboxMode) 0 else waveEnemyCounts[(currentWaveNumber - 1).coerceIn(0, 3)]
 
         val mType = currentStage.missionType
         val mTitle = mType.title
         val (mPrompt, mProgText, mProgRatio) = when (mType) {
+            MissionType.SANDBOX -> {
+                val sb = sandboxExploration
+                if (sb != null) {
+                    Triple(
+                        "Explore five distinct regions across the open frontier",
+                        "${sb.activeAreaName} • ${sb.discoveredCount}/${sb.totalCount} DISCOVERED",
+                        (sb.discoveredCount.toFloat() / sb.totalCount.coerceAtLeast(1)).coerceIn(0f, 1f)
+                    )
+                } else {
+                    Triple(
+                        "Open test arena — free movement & playtesting",
+                        "SANDBOX • NO AUTO-ENEMIES",
+                        0f
+                    )
+                }
+            }
             MissionType.ELIMINATION -> {
                 val def = kills.coerceAtMost(totalStageQuota)
                 Triple(
@@ -4227,16 +4320,16 @@ class GameEngine {
             activeBossLevel = activeBoss?.kind?.bossLevel ?: 0,
             activeBossHpRatio = activeBoss?.let { (it.hp / it.maxHp).coerceIn(0f, 1f) } ?: 0f,
             stageTotalEnemies = totalStageQuota,
-            stageDefeatedEnemies = kills.coerceAtMost(totalStageQuota),
-            currentWaveNumber = currentWaveNumber,
-            totalWaves = 4,
-            waveEnemiesEntered = waveSpawnedCount(currentWaveNumber),
+            stageDefeatedEnemies = if (isSandboxMode) kills else kills.coerceAtMost(totalStageQuota),
+            currentWaveNumber = if (isSandboxMode) 0 else currentWaveNumber,
+            totalWaves = if (isSandboxMode) 0 else 4,
+            waveEnemiesEntered = if (isSandboxMode) 0 else waveSpawnedCount(currentWaveNumber),
             waveEnemyCap = currentWaveCap,
             waveEnemiesRemaining = waveEnemiesLeft,
             stageEnemiesRemaining = stageEnemiesLeft,
-            stageElapsedSeconds = stageElapsedSeconds.coerceIn(0f, stageDurationSeconds),
+            stageElapsedSeconds = if (isSandboxMode) stageElapsedSeconds.coerceAtLeast(0f) else stageElapsedSeconds.coerceIn(0f, stageDurationSeconds),
             stageTimeRemainingSeconds = timeRemaining,
-            stageDurationSeconds = stageDurationSeconds,
+            stageDurationSeconds = if (isSandboxMode) 0f else stageDurationSeconds,
             waitingForNextWave = waitingForNext,
             nextWaveInSeconds = nextWaveIn,
             failureReason = failureReason,
@@ -4305,6 +4398,7 @@ class GameEngine {
             hvtTargetCount = hvtTargetCount,
             hvtRemainingCount = (hvtTargetCount - hvtKills).coerceAtLeast(0),
             stage1Exploration = stage1Exploration?.toHudSnapshot(worldWidth, worldHeight),
+            sandboxExploration = sandboxExploration?.toHudSnapshot(),
             frameTick = frameTick
         )
     }

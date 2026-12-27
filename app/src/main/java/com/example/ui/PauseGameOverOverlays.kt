@@ -362,6 +362,7 @@ private fun PauseHeaderTitle(
                 letterSpacing = 1.6.sp
             )
         )
+        Rhd2DHeaderBadge(testTag = "legacy_pause_brand_badge")
         Box(
             modifier = Modifier
                 .clip(RoundedCornerShape(5.dp))

@@ -280,15 +280,10 @@ fun TitleOverlay(
                             verticalAlignment = Alignment.Bottom,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text(
-                                text = stringResource(R.string.app_name),
-                                style = MaterialTheme.typography.displayLarge.copy(
-                                    color = TacticalBone,
-                                    fontSize = 38.sp,
-                                    lineHeight = 36.sp,
-                                    letterSpacing = 6.sp
-                                ),
-                                modifier = Modifier.testTag("home_title_rhd")
+                            Rhd2DBrandWordmark(
+                                size = Rhd2DBrandSize.MENU,
+                                wordmarkTestTag = "home_title_rhd",
+                                badgeTestTag = "home_title_2d_badge"
                             )
                             if (stageMapLabel.isNotBlank()) {
                                 Row(

@@ -280,6 +280,13 @@ object BattlefieldTextureCache {
     private var cached: BattlefieldTextures? = null
 
     fun groundSpecFor(theme: StageMapTheme): BattlefieldTextureSpec = when (theme) {
+        StageMapTheme.SANDBOX_NEUTRAL -> BattlefieldTextureSpec(
+            key = "ground_sandbox_neutral",
+            resId = R.drawable.img_desert_ground_1797702981874,
+            worldTileSize = 512f,
+            fallbackArgb = 0xFF343B44.toInt(),
+            tintMultiplyArgb = 0xFF8C97A4.toInt()
+        )
         StageMapTheme.DESERT_MILITARY -> BattlefieldTextureSpec(
             key = "ground_desert_military",
             resId = R.drawable.img_desert_ground_1797702981874,

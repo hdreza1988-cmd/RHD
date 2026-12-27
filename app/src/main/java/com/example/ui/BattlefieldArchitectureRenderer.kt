@@ -116,6 +116,7 @@ internal object BattlefieldArchitectureNative {
     }
 
     fun accentArgbForTheme(theme: StageMapTheme): Int = when (theme) {
+        StageMapTheme.SANDBOX_NEUTRAL -> 0xFF64B5F6.toInt()
         StageMapTheme.DESERT_MILITARY -> 0xFFD99A3B.toInt()
         StageMapTheme.ALIEN_JUNGLE -> 0xFF34D399.toInt()
         StageMapTheme.INDUSTRIAL_COMPLEX -> 0xFFEA580C.toInt()
@@ -129,7 +130,7 @@ internal object BattlefieldArchitectureNative {
     }
 
     fun obstacleStyleForTheme(theme: StageMapTheme): ObstacleStyle = when (theme) {
-        StageMapTheme.DESERT_MILITARY -> ObstacleStyle.MILITARY
+        StageMapTheme.SANDBOX_NEUTRAL, StageMapTheme.DESERT_MILITARY -> ObstacleStyle.MILITARY
         StageMapTheme.ALIEN_JUNGLE -> ObstacleStyle.JUNGLE_ORGANIC
         StageMapTheme.INDUSTRIAL_COMPLEX -> ObstacleStyle.INDUSTRIAL
         StageMapTheme.ARCTIC_RESEARCH -> ObstacleStyle.ARCTIC_CRYO

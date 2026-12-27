@@ -621,7 +621,7 @@ class PlayerProfileRepository(
             createdGearDrops += safeItemDrops
             existingItems += safeItemDrops
         } else if (cleanDrops.isNotEmpty()) {
-            val favored = ProgressionSystem.favoredSetForChapter(safeStageIdx / CampaignData.STAGES_PER_CHAPTER)
+            val favored = ProgressionSystem.favoredSetForChapter(CampaignData.getStage(safeStageIdx).chapterIndex)
             val nowMs = System.currentTimeMillis()
             for ((k, cnt) in cleanDrops) {
                 val parsed = GearCatalog.parseItemKey(k) ?: continue
@@ -1023,7 +1023,7 @@ class PlayerProfileRepository(
             )
             val ledgerPayload = hashMapOf<String, Any>(
                 "userId" to userId,
-                "stageGlobalIndex" to chapterIndex * CampaignData.STAGES_PER_CHAPTER,
+                "stageGlobalIndex" to (CampaignData.getChapter(chapterIndex).stages.firstOrNull()?.globalIndex ?: 0),
                 "creditDelta" to (nextCredits - current.credits).coerceAtLeast(0),
                 "xpDelta" to xpOutcome.xpAwarded,
                 "gemDelta" to (nextGems - current.gems).coerceAtLeast(0),

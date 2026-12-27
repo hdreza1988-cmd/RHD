@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">RHD</string>
+    <string name="app_name">RHD 2D</string>
     <string name="default_web_client_id">9876543210-rhdclient.apps.googleusercontent.com</string>
     <string name="title_subtitle">TACTICAL ACTION WARFARE</string>
     <string name="action_deploy">DEPLOY</string>
@@ -21,8 +21,8 @@
     <string name="label_kills">KILLS</string>
     <string name="label_accuracy">ACC</string>
     <string name="label_combo">MAX COMBO</string>
-    <string name="hero_art_desc">RHD desert battlefield key art</string>
-    <string name="emblem_desc">RHD tactical emblem</string>
+    <string name="hero_art_desc">RHD 2D desert battlefield key art</string>
+    <string name="emblem_desc">RHD 2D tactical emblem</string>
     <string name="loading_checking_connection">Checking internet connection…</string>
     <string name="loading_textures">Loading battlefield textures…</string>
     <string name="loading_audio">Initializing combat audio…</string>
@@ -30,7 +30,7 @@
     <string name="loading_world">Preparing battlefield…</string>
     <string name="loading_ready">Systems online</string>
     <string name="error_connection_failed">CONNECTION FAILED</string>
-    <string name="error_connection_message">RHD requires an active internet connection to play online. Check your Wi-Fi or mobile data and try again.</string>
+    <string name="error_connection_message">RHD 2D requires an active internet connection to play online. Check your Wi-Fi or mobile data and try again.</string>
     <string name="error_connection_lost_message">Internet connection was lost. Reconnect to continue playing online.</string>
     <string name="action_retry">RETRY</string>
     <string name="action_campaign">CAMPAIGN</string>
@@ -43,7 +43,7 @@
     <string name="label_boss">BOSS</string>
     <string name="label_hp_left">HP LEFT</string>
     <string name="action_back">Back</string>
-    <string name="campaign_subtitle">10 CHAPTERS • 150 COMBAT STAGES</string>
+    <string name="campaign_subtitle">CHAPTER 1 • STAGE 1 SANDBOX</string>
     <string name="campaign_locked">LOCKED</string>
     <string name="campaign_cleared">CLEARED</string>
     <string name="campaign_active">ACTIVE</string>
@@ -55,7 +55,7 @@
     <string name="campaign_boss_l2">L2 BOSS</string>
     <string name="campaign_boss_l3">L3 BOSS</string>
     <string name="campaign_map_bg_desc">Tactical operations theater backdrop</string>
-    <string name="campaign_select_chapter_subtitle">SELECT OPERATION • 10 CHAPTERS</string>
+    <string name="campaign_select_chapter_subtitle">SELECT OPERATION • CHAPTER 1</string>
     <string name="campaign_status_available">AVAILABLE</string>
     <string name="campaign_status_completed">COMPLETED</string>
     <string name="campaign_tap_to_enter">TAP TO ENTER</string>
@@ -90,7 +90,7 @@
     <string name="armory_loadout">LIVE LOADOUT</string>
     <string name="armory_insufficient">LOW CR</string>
     <string name="auth_title">OPERATOR AUTHENTICATION</string>
-    <string name="auth_description">Sign in with Google to protect your credits, 15-weapon armory, and 150-stage campaign in tamper-proof cloud storage.</string>
+    <string name="auth_description">Sign in with Google to protect your credits, armory, settings, and campaign progress in cloud storage.</string>
     <string name="auth_security_badge">CLOUD ANTI-TAMPER PROFILE • VERIFIED LEDGER</string>
     <string name="auth_sign_in_google">SIGN IN WITH GOOGLE</string>
     <string name="auth_signing_in">VERIFYING ACCOUNT…</string>
@@ -125,7 +125,7 @@
     <string name="home_no_record_yet">NO MISSIONS LOGGED YET</string>
     <string name="home_deploy_gate_title">SIGN IN TO PLAY</string>
     <string name="home_deploy_gate_sub">ACCOUNT REQUIRED</string>
-    <string name="home_campaign_count">10 CH • 150 STG</string>
+    <string name="home_campaign_count">CH 1 • STAGE 1</string>
     <string name="pause_cat_mission">MISSION</string>
     <string name="pause_cat_armory">ARMORY &amp; SUPPLY</string>
     <string name="pause_cat_settings">SETTINGS</string>
@@ -175,9 +175,9 @@
     <string name="music_credits_title">BUNDLED MUSIC CREDITS</string>
     <string name="music_license_dialog_title">LICENSE &amp; ATTRIBUTION</string>
     <string name="version_history_header">VERSION HISTORY</string>
-    <string name="version_history_subtitle">What\'s new in RHD • %1$d releases (latest %2$s)</string>
+    <string name="version_history_subtitle">What\'s new in RHD 2D • %1$d releases (latest %2$s)</string>
     <string name="version_history_readonly_badge">READ-ONLY</string>
-    <string name="version_history_footer">%1$s • Release notes (read-only)</string>
+    <string name="version_history_footer">%1$s • RHD 2D release notes (read-only)</string>
     <string name="version_history_close">CLOSE</string>
     <string name="version_history_open_desc">Open version history for %1$s</string>
     <string name="version_current_badge">CURRENT</string>
@@ -300,4 +300,7 @@
     <string name="pause_settings_tab_audio">Audio</string>
     <string name="pause_settings_tab_music">Music</string>
     <string name="pause_settings_tab_controls">Controls</string>
+    <string name="brand_wordmark_base">RHD</string>
+    <string name="brand_edition_2d">2D</string>
+    <string name="about_edition_note">Top-down 2D edition • RHD 3D is planned as a separate future project</string>
 </resources>

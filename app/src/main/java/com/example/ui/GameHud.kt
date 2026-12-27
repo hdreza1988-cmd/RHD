@@ -284,6 +284,7 @@ internal fun LegacyGameHud(
 
             // Mission Objective Telemetry Card
             val missionAccent = when (hud.missionType) {
+                MissionType.SANDBOX -> TacticalCyan
                 MissionType.ELIMINATION -> TacticalCyan
                 MissionType.HOLDOUT -> Color(0xFFF97316)
                 MissionType.PRIORITY_TARGET -> TacticalAmberBright

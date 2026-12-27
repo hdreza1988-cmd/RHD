@@ -3,13 +3,11 @@ package com.example.game
 /**
  * Shared visual & behavioral presentation configuration for every campaign stage.
  *
- * All improvements originally validated in Chapter 1 — Stage 1 are promoted to [DEFAULT]
- * so every existing stage (1..150) and every future stage created via [StageSpec] inherits
- * them automatically without requiring Stage 1-only checks.
+ * All validated improvements are promoted to [DEFAULT] so Chapter 1 — Stage 1 and every
+ * future stage inherit them automatically without requiring hardcoded stage-index checks.
  *
- * Stage-specific content (e.g., Stage 1's desert outpost landmark environment, recon
- * exploration sectors, opening vanguard composition, or balance overrides) is opted into
- * explicitly via [StageVisualDefaults.registerOverride] instead of hardcoding `globalIndex == 0`.
+ * Stage-specific behavior (such as Stage 1's empty sandbox lab mode, optional exploration
+ * sectors, or biome overrides) is opted into explicitly via [StageVisualDefaults.registerOverride].
  */
 data class StageVisualConfig(
     val cameraZoomMultiplier: Float = DEFAULT_CAMERA_ZOOM,
@@ -27,12 +25,16 @@ data class StageVisualConfig(
     val hasExplorationSectors: Boolean = false,
     val hasOpeningVanguardComposition: Boolean = false,
     val usesOpeningBalanceTuning: Boolean = false,
+    val isEmptySandboxMap: Boolean = false,
+    val autoSpawnEnemies: Boolean = true,
+    val autoCompleteWhenCleared: Boolean = true,
     val environmentOverrideKey: String? = null
 ) {
     companion object {
         const val DEFAULT_CAMERA_ZOOM = 1.15f
         const val DEFAULT_PLAYER_VISUAL_SCALE = 1.30f
         const val DEFAULT_OFFSCREEN_SAFETY_MARGIN = 80f
+        const val SANDBOX_EMPTY_KEY = "SANDBOX_EMPTY_LAB"
         const val STAGE1_DESERT_ENVIRONMENT_KEY = "CH1_STAGE_1_DESERT_OUTPOST"
     }
 }
@@ -40,7 +42,7 @@ data class StageVisualConfig(
 /**
  * Single source of truth resolving [StageVisualConfig] for any [StageSpec].
  *
- * Newly created stages automatically receive [DEFAULT] with no registration needed.
+ * Newly added stages automatically receive [DEFAULT] with no registration needed.
  * Individual stages can supply optional overrides keyed by `"chapter:stage"`.
  */
 object StageVisualDefaults {
@@ -48,10 +50,13 @@ object StageVisualDefaults {
 
     private val stageOverrides: MutableMap<String, StageVisualConfig> = mutableMapOf(
         stageKey(chapterNumber = 1, stageNumber = 1) to DEFAULT.copy(
-            hasExplorationSectors = true,
-            hasOpeningVanguardComposition = true,
-            usesOpeningBalanceTuning = true,
-            environmentOverrideKey = StageVisualConfig.STAGE1_DESERT_ENVIRONMENT_KEY
+            hasExplorationSectors = false,
+            hasOpeningVanguardComposition = false,
+            usesOpeningBalanceTuning = false,
+            isEmptySandboxMap = true,
+            autoSpawnEnemies = false,
+            autoCompleteWhenCleared = false,
+            environmentOverrideKey = StageVisualConfig.SANDBOX_EMPTY_KEY
         )
     )
 
@@ -66,10 +71,26 @@ object StageVisualDefaults {
 
     /**
      * Resolves the effective [StageVisualConfig] for [stage].
-     * Always returns [DEFAULT] when no explicit override is registered.
+     * Respects explicit [StageSpec] sandbox flags even when no manual override is registered.
      */
-    fun resolve(stage: StageSpec): StageVisualConfig =
-        resolve(stage.chapterNumber, stage.stageNumber)
+    fun resolve(stage: StageSpec): StageVisualConfig {
+        val registered = stageOverrides[stageKey(stage.chapterNumber, stage.stageNumber)]
+        if (registered != null) return registered
+        if (stage.isEmptySandboxMap || !stage.autoSpawnEnemies || !stage.autoCompleteWhenCleared) {
+            return DEFAULT.copy(
+                isEmptySandboxMap = stage.isEmptySandboxMap,
+                autoSpawnEnemies = stage.autoSpawnEnemies,
+                autoCompleteWhenCleared = stage.autoCompleteWhenCleared,
+                hasExplorationSectors = stage.hasExplorationSectors,
+                environmentOverrideKey = if (stage.isEmptySandboxMap) {
+                    StageVisualConfig.SANDBOX_EMPTY_KEY
+                } else {
+                    null
+                }
+            )
+        }
+        return DEFAULT
+    }
 
     /** Registers or updates an optional override for a specific chapter/stage pair. */
     fun registerOverride(chapterNumber: Int, stageNumber: Int, config: StageVisualConfig) {
@@ -85,10 +106,16 @@ object StageVisualDefaults {
     fun overrideKeys(): Set<String> = stageOverrides.keys.toSet()
 
     /**
-     * True when [stage] uses the dedicated Chapter 1 — Stage 1 desert outpost environment
-     * override (landmarks, oasis, recon beacons, wind-rippled sand scene layout).
+     * True when [stage] uses the clean empty top-down sandbox arena renderer.
+     */
+    fun usesSandboxEmptyEnvironment(stage: StageSpec): Boolean =
+        stage.isEmptySandboxMap ||
+            resolve(stage).let { it.isEmptySandboxMap || it.environmentOverrideKey == StageVisualConfig.SANDBOX_EMPTY_KEY }
+
+    /**
+     * True when a stage explicitly opts into the legacy desert outpost environment override.
      */
     fun usesStage1DesertEnvironment(stage: StageSpec): Boolean =
-        stage.globalIndex == 0 &&
+        !usesSandboxEmptyEnvironment(stage) &&
             resolve(stage).environmentOverrideKey == StageVisualConfig.STAGE1_DESERT_ENVIRONMENT_KEY
 }

@@ -41,7 +41,9 @@ data class GeneratedBattlefieldMap(
     val obstacles: MutableList<Obstacle>,
     val groundPatches: List<GroundPatch>,
     val landmarks: List<MapLandmark>,
-    val enemySpawnPoints: List<Pair<Float, Float>>
+    val enemySpawnPoints: List<Pair<Float, Float>>,
+    val worldWidth: Float = MapBuilder.WORLD_WIDTH,
+    val worldHeight: Float = MapBuilder.WORLD_HEIGHT
 )
 
 object MapBuilder {
@@ -68,6 +70,9 @@ object MapBuilder {
         stage: StageSpec,
         avoidFingerprints: Collection<MapFingerprint> = emptyList()
     ): GeneratedBattlefieldMap {
+        if (StageVisualDefaults.usesSandboxEmptyEnvironment(stage)) {
+            return buildEmptySandboxMap(stage)
+        }
         val base = buildMapVariant(stage, variantIndex = 0)
         if (avoidFingerprints.isEmpty()) return base
         var best = base
@@ -84,6 +89,61 @@ object MapBuilder {
             if (maxSim < SIMILARITY_THRESHOLD) break
         }
         return best
+    }
+
+    /**
+     * Builds a completely empty, neutral top-down 2D test arena for sandbox playtesting.
+     * Contains clear dimensions, a centered player spawn point, zero obstacles, zero props,
+     * zero landmarks, zero exploration sectors, and zero automatic enemy spawn points.
+     */
+    fun buildEmptySandboxMap(
+        stage: StageSpec,
+        worldW: Float = CampaignData.DEFAULT_SANDBOX_WORLD_WIDTH,
+        worldH: Float = CampaignData.DEFAULT_SANDBOX_WORLD_HEIGHT
+    ): GeneratedBattlefieldMap {
+        val safeW = worldW.coerceAtLeast(1200f)
+        val safeH = worldH.coerceAtLeast(900f)
+        val spawnX = safeW * 0.5f
+        val spawnY = safeH * 0.5f
+        val emptyFingerprint = MapFingerprint.compute(
+            archetypeId = "sandbox_empty",
+            worldW = safeW,
+            worldH = safeH,
+            spawnX = spawnX,
+            spawnY = spawnY,
+            bossX = spawnX,
+            bossY = spawnY,
+            lanes = emptyList(),
+            floors = emptyList(),
+            obstacles = emptyList(),
+            props = emptyList()
+        )
+        return GeneratedBattlefieldMap(
+            mapTheme = stage.mapTheme,
+            mapSeed = stage.mapSeed,
+            stageGlobalIndex = stage.globalIndex,
+            chapterIndex = stage.chapterIndex,
+            style = ObstacleStyle.MILITARY,
+            archetypeId = "sandbox_empty",
+            archetypeName = "Exploration Sandbox World",
+            layoutFingerprint = emptyFingerprint,
+            playerSpawnX = spawnX,
+            playerSpawnY = spawnY,
+            bossArenaCenterX = spawnX,
+            bossArenaCenterY = spawnY,
+            bossArenaRadius = 0f,
+            lanes = emptyList(),
+            pads = emptyList(),
+            floorZones = emptyList(),
+            envProps = emptyList(),
+            barbedWireStrips = emptyList(),
+            obstacles = mutableListOf(),
+            groundPatches = emptyList(),
+            landmarks = emptyList(),
+            enemySpawnPoints = emptyList(),
+            worldWidth = safeW,
+            worldHeight = safeH
+        )
     }
 
     private fun buildMapVariant(stage: StageSpec, variantIndex: Int): GeneratedBattlefieldMap {

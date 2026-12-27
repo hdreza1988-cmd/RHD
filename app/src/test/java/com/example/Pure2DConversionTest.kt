@@ -43,24 +43,19 @@ class Pure2DConversionTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun `version matches baseline or later and all 150 stages start on pure 2D engine`() {
+    fun `version matches baseline or later and active stages start on pure 2D engine`() {
         assertTrue(Regex("""^\d+\.\d+\.\d+$""").matches(BuildConfig.VERSION_NAME))
         assertTrue(BuildConfig.VERSION_CODE >= 24)
-        assertEquals(150, CampaignData.TOTAL_STAGES)
+        assertEquals(1, CampaignData.TOTAL_STAGES)
 
         val engine = GameEngine()
         for (i in 0 until CampaignData.TOTAL_STAGES) {
             val stage = CampaignData.getStage(i)
             engine.startStage(stage, Difficulty.VETERAN)
             assertEquals(i, engine.currentStage.globalIndex)
-            if (i == 0) {
-                val exploration = engine.stage1Exploration
-                assertNotNull("Stage 1 must preserve fog-of-war and Recon Beacons", exploration)
-                assertEquals(5, exploration!!.sectors.size)
-                assertTrue(exploration.fogGrid.revealedCount > 0)
-            } else {
-                assertNull("Stage ${i + 1} must not instantiate Stage 1 exploration state", engine.stage1Exploration)
-            }
+            assertNull("Empty sandbox stage must not instantiate exploration sectors", engine.stage1Exploration)
+            assertTrue(engine.obstacles.isEmpty())
+            assertEquals(0, engine.enemies.size)
         }
     }
 
@@ -156,14 +151,13 @@ class Pure2DConversionTest {
     }
 
     @Test
-    fun `Stage 1 fog-of-war and Recon Beacons render cleanly in 2D Canvas`() {
+    fun `Stage 1 empty sandbox renders cleanly in 2D Canvas`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val engine = GameEngine()
         engine.viewportWidth = 1280f
         engine.viewportHeight = 720f
         engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
-        val exploration = engine.stage1Exploration!!
-        val firstSector = exploration.sectors.first()
+        assertNull(engine.stage1Exploration)
 
         val textures = BattlefieldTextureCache.getOrLoad(context)
         val bmp = Bitmap.createBitmap(1280, 720, Bitmap.Config.ARGB_8888)
@@ -175,13 +169,12 @@ class Pure2DConversionTest {
             engine = engine,
             textures = textures,
             graphicsPreset = GraphicsPreset.MEDIUM,
-            overrideCamX = firstSector.x,
-            overrideCamY = firstSector.y
+            overrideCamX = engine.activeMap.playerSpawnX,
+            overrideCamY = engine.activeMap.playerSpawnY
         )
 
-        // Confirm frame actually rendered non-empty pixels around the beacon
         val centerPixel = bmp.getPixel(640, 360)
-        assertTrue("Expected rendered beacon pixel at center of frame", centerPixel != 0)
+        assertTrue("Expected rendered neutral sandbox pixel at center of frame", centerPixel != 0)
         bmp.recycle()
     }
 
@@ -307,43 +300,16 @@ class Pure2DConversionTest {
     }
 
     @Test
-    fun `Stage 1 fog-of-war reveals and Recon Beacons grant discovery rewards and completion bonus`() {
+    fun `Stage 1 empty sandbox has no fog-of-war or Recon Beacons`() {
         val engine = GameEngine()
         engine.viewportWidth = 1280f
         engine.viewportHeight = 720f
         engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
 
-        val exploration = engine.stage1Exploration!!
-        val initialRevealed = exploration.fogGrid.revealedCount
-        var expectedCredits = 0
-        var expectedXp = 0
-
-        for ((index, sector) in exploration.sectors.withIndex()) {
-            val pickupsBefore = engine.pickups.size
-            val scoreBefore = engine.score
-            engine.player.x = sector.x
-            engine.player.y = sector.y
-            engine.step(1f / 60f)
-
-            assertTrue("Sector ${sector.spec.id} must be marked discovered", sector.spec.id in exploration.runDiscoveredIds)
-            assertTrue("Sector ${sector.spec.id} must be persisted", sector.spec.id in exploration.persistedDiscoveredIds)
-            assertTrue("Score must increase on beacon discovery", engine.score >= scoreBefore + 250)
-            assertTrue("Discovery must spawn a tactical pickup", engine.pickups.size > pickupsBefore)
-            assertEquals(sector.spec.pickupKind, engine.pickups.last().kind)
-
-            expectedCredits += sector.spec.rewardCredits
-            expectedXp += sector.spec.rewardXp
-            if (index == exploration.sectors.lastIndex) {
-                expectedCredits += 50
-                expectedXp += 60
-                assertTrue("All-sectors bonus must be claimed", exploration.fullReconBonusClaimed)
-            }
-        }
-
-        assertTrue("Fog-of-war revealed count must grow after exploring all sectors", exploration.fogGrid.revealedCount > initialRevealed)
-        assertEquals(expectedCredits, engine.earnedCredits)
-        assertEquals(expectedXp, engine.earnedXp)
-        assertEquals(5, engine.currentStage1PersistedDiscoveredSectors().size)
+        assertNull(engine.stage1Exploration)
+        assertEquals(0, engine.enemies.size)
+        assertEquals(0, engine.earnedCredits)
+        assertEquals(0, engine.earnedXp)
     }
 
     @Test

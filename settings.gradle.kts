@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "RHD"
+rootProject.name = "RHD 2D"
 
 include(":app")

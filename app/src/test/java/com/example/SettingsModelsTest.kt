@@ -296,6 +296,15 @@ class SettingsModelsTest {
         engine.applyGraphicsPreset(GraphicsPreset.ULTRA)
         engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
         assertEquals(GraphicsPreset.ULTRA, engine.graphicsPreset)
+        assertEquals(0, engine.ambientDust.size)
+
+        val combatStage = CampaignData.createSequentialStage(
+            chapterIndex = 0,
+            stageNumber = 2,
+            mapTheme = com.example.game.StageMapTheme.DESERT_MILITARY,
+            isEmptySandboxMap = false
+        )
+        engine.startStage(combatStage, Difficulty.VETERAN)
         assertEquals(GraphicsPreset.ULTRA.ambientDustCount, engine.ambientDust.size)
 
         engine.applyGraphicsPreset(GraphicsPreset.LOW)

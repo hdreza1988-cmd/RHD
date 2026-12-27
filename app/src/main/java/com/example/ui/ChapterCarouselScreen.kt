@@ -456,7 +456,7 @@ private fun HolographicChapterCard(
 
     val borderAlpha = lerp(0.28f, if (unlocked) 0.92f else 0.56f, focusFraction)
     val cornerColor = if (unlocked) accentTint else MonoBright.copy(alpha = 0.65f)
-    val bossIndices = listOf(4, 9, 14)
+    val bossIndices = chapter.stages.mapIndexedNotNull { idx, st -> if (st.isBossStage) idx else null }
 
     Box(
         modifier = modifier

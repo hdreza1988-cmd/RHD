@@ -115,7 +115,13 @@ class GameCrashRegressionTest {
     @Test
     fun `full 8 minute timed wave simulation clears cleanly`() {
         val engine = GameEngine()
-        engine.startStage(CampaignData.getStage(14), Difficulty.ELITE)
+        val combatStage = CampaignData.createSequentialStage(
+            chapterIndex = 0,
+            stageNumber = 2,
+            mapTheme = com.example.game.StageMapTheme.DESERT_MILITARY,
+            isEmptySandboxMap = false
+        )
+        engine.startStage(combatStage, Difficulty.ELITE)
         engine.viewportWidth = 1280f
         engine.viewportHeight = 720f
         engine.shootingMode = ShootingControlMode.AUTO

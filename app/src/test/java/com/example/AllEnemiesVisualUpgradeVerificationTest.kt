@@ -278,6 +278,7 @@ class AllEnemiesVisualUpgradeVerificationTest {
             val oy = row * 260f
             val bgPaint = Paint().apply {
                 color = when (stage.mapTheme) {
+                    StageMapTheme.SANDBOX_NEUTRAL -> Color.rgb(52, 59, 68)
                     StageMapTheme.DESERT_MILITARY -> Color.rgb(188, 158, 114)
                     StageMapTheme.DESERT_FRONTIER -> Color.rgb(174, 118, 82)
                     StageMapTheme.ALIEN_JUNGLE -> Color.rgb(48, 88, 60)

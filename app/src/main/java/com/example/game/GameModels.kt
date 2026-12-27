@@ -962,6 +962,7 @@ data class HudSnapshot(
     val hvtTargetCount: Int = 0,
     val hvtRemainingCount: Int = 0,
     val stage1Exploration: Stage1ExplorationHud? = null,
+    val sandboxExploration: SandboxExplorationHud? = null,
     val isSandboxTestRun: Boolean = false,
     val frameTick: Long = 0L
 )

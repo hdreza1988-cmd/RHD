@@ -172,66 +172,78 @@ class LocalSandboxDevelopmentTest {
 
     @Test
     fun `06 - equipment changes, upgrades, 3-to-1 combining, and chapter milestones update sandbox profile accurately`() {
-        var profile = LocalSandboxProfileStore.createStarterProfile().copy(
-            credits = 2000,
-            gems = 200,
-            totalLifetimeXp = 5000L,
-            stageStars = (0 until CampaignData.STAGES_PER_CHAPTER).associateWith { 3 },
-            unlockedGlobalStage = CampaignData.STAGES_PER_CHAPTER
-        )
-
-        repeat(3) {
-            profile = LocalSandboxProfileStore.applySetSupplyCrate(
-                current = profile,
-                setId = GearSetId.VANGUARD,
-                slot = GearSlot.GLOVES,
-                rarity = GearRarity.COMMON,
-                gemCost = ProgressionSystem.SET_SUPPLY_CRATE_GEM_COST
-            ).getOrThrow()
+        val combatStage = CampaignData.appendStage(chapterIndex = 0) { chIdx, stNum, _ ->
+            CampaignData.createSequentialStage(
+                chapterIndex = chIdx,
+                stageNumber = stNum,
+                mapTheme = com.example.game.StageMapTheme.DESERT_MILITARY,
+                isEmptySandboxMap = false
+            )
         }
-        assertEquals(3, profile.gearItems.size)
-        val firstGloveId = profile.gearItems.first().id
+        try {
+            var profile = LocalSandboxProfileStore.createStarterProfile().copy(
+                credits = 2000,
+                gems = 200,
+                totalLifetimeXp = 5000L,
+                stageStars = mapOf(combatStage.globalIndex to 3),
+                unlockedGlobalStage = combatStage.globalIndex
+            )
 
-        val creditsBeforeUpgrade = profile.credits
-        val gemsBeforeUpgrade = profile.gems
-        profile = LocalSandboxProfileStore.applyGearUpgrade(profile, firstGloveId).getOrThrow()
-        assertEquals(2, profile.gearItems.first { it.id == firstGloveId }.level)
-        assertTrue(profile.credits < creditsBeforeUpgrade || profile.gems < gemsBeforeUpgrade)
+            repeat(3) {
+                profile = LocalSandboxProfileStore.applySetSupplyCrate(
+                    current = profile,
+                    setId = GearSetId.VANGUARD,
+                    slot = GearSlot.GLOVES,
+                    rarity = GearRarity.COMMON,
+                    gemCost = ProgressionSystem.SET_SUPPLY_CRATE_GEM_COST
+                ).getOrThrow()
+            }
+            assertEquals(3, profile.gearItems.size)
+            val firstGloveId = profile.gearItems.first().id
 
-        profile = LocalSandboxProfileStore.applyEquipOrConsume(
-            current = profile,
-            equippedWeapon = WeaponType.PISTOL,
-            equippedGear = mapOf(GearSlot.GLOVES to GearRarity.COMMON),
-            equippedGearIds = mapOf(GearSlot.GLOVES to firstGloveId),
-            reserveMedPacks = 0,
-            nanoArmorBoosts = 0,
-            overchargeCells = 0
-        ).getOrThrow()
-        assertEquals(firstGloveId, profile.equippedGearIds[GearSlot.GLOVES])
+            val creditsBeforeUpgrade = profile.credits
+            val gemsBeforeUpgrade = profile.gems
+            profile = LocalSandboxProfileStore.applyGearUpgrade(profile, firstGloveId).getOrThrow()
+            assertEquals(2, profile.gearItems.first { it.id == firstGloveId }.level)
+            assertTrue(profile.credits < creditsBeforeUpgrade || profile.gems < gemsBeforeUpgrade)
 
-        profile = LocalSandboxProfileStore.applyGearCombine(
-            current = profile,
-            slot = GearSlot.GLOVES,
-            sourceRarity = GearRarity.COMMON
-        ).getOrThrow()
-        assertEquals(1, profile.gearItems.size)
-        assertEquals(GearRarity.UNCOMMON, profile.gearItems.single().rarity)
-        assertEquals(GearSetId.VANGUARD, profile.gearItems.single().setId)
+            profile = LocalSandboxProfileStore.applyEquipOrConsume(
+                current = profile,
+                equippedWeapon = WeaponType.PISTOL,
+                equippedGear = mapOf(GearSlot.GLOVES to GearRarity.COMMON),
+                equippedGearIds = mapOf(GearSlot.GLOVES to firstGloveId),
+                reserveMedPacks = 0,
+                nanoArmorBoosts = 0,
+                overchargeCells = 0
+            ).getOrThrow()
+            assertEquals(firstGloveId, profile.equippedGearIds[GearSlot.GLOVES])
 
-        val creditsBeforeMilestone = profile.credits
-        val gemsBeforeMilestone = profile.gems
-        val xpBeforeMilestone = profile.totalLifetimeXp
-        profile = LocalSandboxProfileStore.applyChapterMilestone(profile, 0).getOrThrow()
-        assertTrue(0 in profile.claimedChapterMilestones)
-        assertTrue(profile.credits > creditsBeforeMilestone)
-        assertTrue(profile.gems > gemsBeforeMilestone)
-        assertTrue(profile.totalLifetimeXp > xpBeforeMilestone)
+            profile = LocalSandboxProfileStore.applyGearCombine(
+                current = profile,
+                slot = GearSlot.GLOVES,
+                sourceRarity = GearRarity.COMMON
+            ).getOrThrow()
+            assertEquals(1, profile.gearItems.size)
+            assertEquals(GearRarity.UNCOMMON, profile.gearItems.single().rarity)
+            assertEquals(GearSetId.VANGUARD, profile.gearItems.single().setId)
 
-        assertTrue(LocalSandboxProfileStore.applyChapterMilestone(profile, 0).isFailure)
+            val creditsBeforeMilestone = profile.credits
+            val gemsBeforeMilestone = profile.gems
+            val xpBeforeMilestone = profile.totalLifetimeXp
+            profile = LocalSandboxProfileStore.applyChapterMilestone(profile, 0).getOrThrow()
+            assertTrue(0 in profile.claimedChapterMilestones)
+            assertTrue(profile.credits > creditsBeforeMilestone)
+            assertTrue(profile.gems > gemsBeforeMilestone)
+            assertTrue(profile.totalLifetimeXp > xpBeforeMilestone)
 
-        val realAccountProfile = UserPlayerProfile(userId = "real_firebase_uid", playerId = "RHD-123456")
-        assertTrue(LocalSandboxProfileStore.applyChapterMilestone(realAccountProfile, 0).isFailure)
-        assertTrue(LocalSandboxProfileStore.applyGearCombine(realAccountProfile, GearSlot.GLOVES, GearRarity.COMMON).isFailure)
+            assertTrue(LocalSandboxProfileStore.applyChapterMilestone(profile, 0).isFailure)
+
+            val realAccountProfile = UserPlayerProfile(userId = "real_firebase_uid", playerId = "RHD-123456")
+            assertTrue(LocalSandboxProfileStore.applyChapterMilestone(realAccountProfile, 0).isFailure)
+            assertTrue(LocalSandboxProfileStore.applyGearCombine(realAccountProfile, GearSlot.GLOVES, GearRarity.COMMON).isFailure)
+        } finally {
+            CampaignData.resetToDefaultSandbox()
+        }
     }
 
     @Test
@@ -259,10 +271,10 @@ class LocalSandboxDevelopmentTest {
         assertEquals(starter.gems + 12, updated.gems)
         assertEquals(300L, updated.totalLifetimeXp)
         assertTrue(updated.toArmoryState().playerLevel >= 2)
-        assertEquals(1, updated.unlockedGlobalStage)
+        assertEquals(0, updated.unlockedGlobalStage)
         assertEquals(3, updated.stageStars[0])
         assertEquals(4500, updated.bestScore)
-        assertEquals(4, updated.bestWave)
+        assertEquals(CampaignData.TOTAL_STAGES, updated.bestWave)
         assertEquals(120L, updated.totalPlaytimeSeconds)
         assertEquals(1, updated.totalWins)
         assertEquals(0, updated.totalLosses)

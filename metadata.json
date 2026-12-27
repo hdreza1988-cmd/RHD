@@ -1,6 +1,6 @@
 {
-  "name": "RHD",
-  "description": "Top-down tactical action-war mobile game running in immersive landscape mode with a player-following camera.",
+  "name": "RHD 2D",
+  "description": "Top-down 2D tactical action-war mobile game running in immersive landscape mode with a player-following camera. RHD 3D is planned as a separate future project.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

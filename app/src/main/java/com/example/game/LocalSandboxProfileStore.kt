@@ -126,7 +126,7 @@ object LocalSandboxProfileStore {
         if (safeItemDrops.isNotEmpty()) {
             existingItems += safeItemDrops
         } else if (cleanDrops.isNotEmpty()) {
-            val favored = ProgressionSystem.favoredSetForChapter(safeStageIdx / CampaignData.STAGES_PER_CHAPTER)
+            val favored = ProgressionSystem.favoredSetForChapter(CampaignData.getStage(safeStageIdx).chapterIndex)
             for ((k, cnt) in cleanDrops) {
                 val parsed = GearCatalog.parseItemKey(k) ?: continue
                 repeat(cnt) {

@@ -519,7 +519,8 @@ class GameViewModel(
         _totalPlaytimeSeconds.value = mergedProfile.totalPlaytimeSeconds + pendingPlaytimeSecondsBuffer.toLong().coerceAtLeast(0L)
         _totalWins.value = mergedProfile.totalWins
         _totalLosses.value = mergedProfile.totalLosses
-        _unlockedGlobalStage.value = mergedProfile.unlockedGlobalStage
+        val clampedUnlocked = CampaignData.sanitizeSavedStageIndex(mergedProfile.unlockedGlobalStage)
+        _unlockedGlobalStage.value = clampedUnlocked
         _stageStars.value = mergedProfile.stageStars
         val armoryState = mergedProfile.toArmoryState()
         _armory.value = armoryState
@@ -532,16 +533,19 @@ class GameViewModel(
         if (profile.settings != null && pendingSettingsSyncs.get() == 0) {
             applySettingsState(profile.settings)
         }
-        val displayUnlockedIndex = profile.unlockedGlobalStage
+        val displayUnlockedIndex = CampaignData.sanitizeSavedStageIndex(profile.unlockedGlobalStage)
         val keepOverrideSelection = !selectFrontierStage &&
             isSandboxStageOverrideEnabled() &&
-            _selectedStage.value.globalIndex > profile.unlockedGlobalStage
-        if (selectFrontierStage || (!keepOverrideSelection && _selectedStage.value.globalIndex > profile.unlockedGlobalStage)) {
+            _selectedStage.value.globalIndex in 0 until CampaignData.TOTAL_STAGES &&
+            _selectedStage.value.globalIndex > displayUnlockedIndex
+        if (selectFrontierStage || (!keepOverrideSelection && _selectedStage.value.globalIndex > displayUnlockedIndex) || _selectedStage.value.globalIndex !in 0 until CampaignData.TOTAL_STAGES) {
             val frontier = CampaignData.getStage(displayUnlockedIndex)
             _selectedStage.value = frontier
-            _selectedChapterIndex.value = profile.settings?.lastSelectedChapter
-                ?.takeIf { selectFrontierStage }
-                ?: frontier.chapterIndex
+            _selectedChapterIndex.value = CampaignData.sanitizeSavedChapterIndex(
+                profile.settings?.lastSelectedChapter
+                    ?.takeIf { selectFrontierStage }
+                    ?: frontier.chapterIndex
+            )
         }
         if (_screen.value == GameScreen.PAUSED || _screen.value == GameScreen.PLAYING) {
             _hud.value = buildCurrentHudSnapshot()

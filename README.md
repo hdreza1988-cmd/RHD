@@ -1,11 +1,22 @@
-<div align="center">
+# RHD 2D
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+**RHD 2D** is the pure top-down 2D tactical action-warfare edition of RHD for Android, built with Kotlin, Jetpack Compose, and a 90-degree overhead Canvas rendering pipeline.
 
-  <h1>Built with AI Studio</h2>
+## Edition Roadmap
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+- **RHD 2D (this repository):** Pure top-down 2D edition featuring a 10-chapter, 150-stage campaign, 15 weapons, 4 equipment sets with 3-to-1 rarity forging, unlimited inventory, 10 distinct sci-fi enemy archetypes, Tactical Codex, 4 graphics presets, adaptive performance, 13-channel audio mixer, and 7-track soundtrack.
+- **RHD 3D (separate future project):** Planned as a standalone future project. No 3D rendering engines or dependencies are included in RHD 2D.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+## Compatibility
 
-</div>
+Renaming from **RHD** to **RHD 2D** preserves full player and technical compatibility:
+
+- Android `applicationId`: `com.aistudio.rhdwar.kqxmvp` (unchanged)
+- Player ID format: `RHD-XXXXXXXX` (unchanged)
+- Cloud accounts, saved progress, campaign unlocks, armory, and inventory (unchanged)
+- Historical changelog records in `VERSIONING.md` and `VersionHistoryModels.kt` (preserved)
+
+## Documentation
+
+- [Versioning Policy & Changelog](VERSIONING.md)
+- [Store Listing Template](docs/STORE_LISTING_TEMPLATE.md)

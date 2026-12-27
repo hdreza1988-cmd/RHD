@@ -25,7 +25,7 @@ internal object ChapterMapGenerators {
     private const val H = MapBuilder.WORLD_HEIGHT
 
     fun styleFor(theme: StageMapTheme): ObstacleStyle = when (theme) {
-        StageMapTheme.DESERT_MILITARY -> ObstacleStyle.MILITARY
+        StageMapTheme.SANDBOX_NEUTRAL, StageMapTheme.DESERT_MILITARY -> ObstacleStyle.MILITARY
         StageMapTheme.ALIEN_JUNGLE -> ObstacleStyle.JUNGLE_ORGANIC
         StageMapTheme.INDUSTRIAL_COMPLEX -> ObstacleStyle.INDUSTRIAL
         StageMapTheme.ARCTIC_RESEARCH -> ObstacleStyle.ARCTIC_CRYO
@@ -38,7 +38,7 @@ internal object ChapterMapGenerators {
     }
 
     fun laneKindFor(theme: StageMapTheme): MapLaneKind = when (theme) {
-        StageMapTheme.DESERT_MILITARY -> MapLaneKind.ASPHALT_ROAD
+        StageMapTheme.SANDBOX_NEUTRAL, StageMapTheme.DESERT_MILITARY -> MapLaneKind.ASPHALT_ROAD
         StageMapTheme.ALIEN_JUNGLE -> MapLaneKind.ROOT_PATH
         StageMapTheme.INDUSTRIAL_COMPLEX -> MapLaneKind.RAIL_TRACK
         StageMapTheme.ARCTIC_RESEARCH -> MapLaneKind.ICE_FISSURE
@@ -51,7 +51,7 @@ internal object ChapterMapGenerators {
     }
 
     fun landmarkKindFor(theme: StageMapTheme): MapLandmarkKind = when (theme) {
-        StageMapTheme.DESERT_MILITARY -> MapLandmarkKind.HELIPAD
+        StageMapTheme.SANDBOX_NEUTRAL, StageMapTheme.DESERT_MILITARY -> MapLandmarkKind.HELIPAD
         StageMapTheme.ALIEN_JUNGLE -> MapLandmarkKind.BIO_NEXUS
         StageMapTheme.INDUSTRIAL_COMPLEX -> MapLandmarkKind.FOUNDRY_FURNACE
         StageMapTheme.ARCTIC_RESEARCH -> MapLandmarkKind.CRYO_RING
@@ -76,6 +76,20 @@ internal object ChapterMapGenerators {
 
         // Each chapter builds genuinely different lane topology, spawn position, pad placement, and boss arena
         return when (theme) {
+            StageMapTheme.SANDBOX_NEUTRAL -> ChapterLayoutBlueprint(
+                style = style,
+                laneKind = laneKind,
+                landmarkKind = landmarkKind,
+                playerSpawnX = CampaignData.DEFAULT_SANDBOX_WORLD_WIDTH * 0.5f,
+                playerSpawnY = CampaignData.DEFAULT_SANDBOX_WORLD_HEIGHT * 0.5f,
+                bossArenaX = CampaignData.DEFAULT_SANDBOX_WORLD_WIDTH * 0.5f,
+                bossArenaY = CampaignData.DEFAULT_SANDBOX_WORLD_HEIGHT * 0.5f,
+                bossArenaRadius = 0f,
+                lanes = emptyList(),
+                pads = emptyList(),
+                landmarks = emptyList(),
+                enemyCandidates = emptyList()
+            )
             StageMapTheme.DESERT_MILITARY -> {
                 // Classic outpost compound: Stage 1 opens cleanly at central helipad staging hub; other stages shift crossroads
                 val hY = if (stage.stageNumber == 1) 1420f else (1380f + (sub - 2) * 110f + jy()).coerceIn(960f, 1920f)

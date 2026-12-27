@@ -135,14 +135,10 @@ fun LoadingOverlay(
 
                         Spacer(modifier = Modifier.height(10.dp))
 
-                        Text(
-                            text = stringResource(R.string.app_name),
-                            style = MaterialTheme.typography.displayLarge.copy(
-                                color = TacticalBone,
-                                fontSize = 58.sp,
-                                lineHeight = 58.sp,
-                                letterSpacing = 8.sp
-                            )
+                        Rhd2DBrandWordmark(
+                            size = Rhd2DBrandSize.HERO,
+                            wordmarkTestTag = "loading_title_rhd",
+                            badgeTestTag = "loading_title_2d_badge"
                         )
 
                         Spacer(modifier = Modifier.height(4.dp))

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Reusable automatic semantic version & changelog manager for RHD.
+Reusable automatic semantic version & changelog manager for RHD 2D.
 
 Single source of truth: version.properties
 Also updates:
@@ -324,7 +324,7 @@ def append_version_history_model(
                     changedFiles = listOf(
                         {files_kt}
                     ),
-                    dependencies = listOf("Uses existing RHD pure 2D engine and single-source version.properties pipeline."),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
                     technicalNotes = "{kotlin_escape(technical_notes)}"
                 )
             )
@@ -542,7 +542,7 @@ def run_git_pre_commit(root: Path, bump_type: str, title: str) -> int:
 
 
 def main(argv: Optional[List[str]] = None) -> int:
-    parser = argparse.ArgumentParser(description="Automatic semantic version & changelog updater for RHD.")
+    parser = argparse.ArgumentParser(description="Automatic semantic version & changelog updater for RHD 2D.")
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parent.parent, help="Project root directory")
     parser.add_argument("--bump", choices=["patch", "minor", "major"], default="patch", help="Semantic bump type (default: patch)")
     parser.add_argument("--title", default="Gameplay & Visual Polish", help="Short developer/changelog title")

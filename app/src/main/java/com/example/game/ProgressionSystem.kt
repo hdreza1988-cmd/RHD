@@ -304,7 +304,10 @@ object ProgressionSystem {
     fun isChapterCompleted(chapterIndex: Int, stageStars: Map<Int, Int>): Boolean {
         if (chapterIndex !in 0 until CampaignData.CHAPTER_COUNT) return false
         val chapter = CampaignData.getChapter(chapterIndex)
-        return chapter.stages.all { (stageStars[it.globalIndex] ?: 0) >= 1 }
+        if (chapter.stages.isEmpty()) return false
+        val combatStages = chapter.stages.filter { !it.isEmptySandboxMap }
+        if (combatStages.isEmpty()) return false
+        return combatStages.all { (stageStars[it.globalIndex] ?: 0) >= 1 }
     }
 
     fun unclaimedCompletedChapters(

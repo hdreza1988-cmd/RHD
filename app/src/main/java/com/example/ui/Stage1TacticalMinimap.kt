@@ -71,6 +71,7 @@ fun Stage1TacticalMinimap(
     hud: HudSnapshot,
     modifier: Modifier = Modifier
 ) {
+    val sbExp = hud.sandboxExploration
     val offscreenEnemies = hud.minimapBlips.count { !it.isPickup && it.isOffscreen }
     val pulseTransition = rememberInfiniteTransition(label = "stage1_minimap_pulse")
     val radarPulse = pulseTransition.animateFloat(
@@ -82,11 +83,15 @@ fun Stage1TacticalMinimap(
         ),
         label = "offscreen_ping_pulse"
     )
-    val a11yLabel = stringResource(R.string.stage1_minimap_desc, offscreenEnemies)
+    val a11yLabel = if (sbExp != null) {
+        "World map showing ${sbExp.discoveredCount} of ${sbExp.totalCount} discovered locations"
+    } else {
+        stringResource(R.string.stage1_minimap_desc, offscreenEnemies)
+    }
 
     Box(
         modifier = modifier
-            .width(126.dp)
+            .width(if (sbExp != null) 140.dp else 126.dp)
             .height(90.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(Color(0xAD0D1216))
@@ -94,20 +99,20 @@ fun Stage1TacticalMinimap(
             .semantics { contentDescription = a11yLabel }
             .testTag("stage1_tactical_minimap")
     ) {
-        // 7:5 Desert Battlefield Radar Canvas
+        // Aspect-matched Battlefield / Exploration World Radar Canvas
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(3.dp)
                 .clip(RoundedCornerShape(7.dp))
-                .background(Color(0xFF191612))
+                .background(if (sbExp != null) Color(0xFF1E242B) else Color(0xFF191612))
         ) {
             val w = size.width
             val h = size.height
             if (w <= 1f || h <= 1f) return@Canvas
 
-                // Subtle desert radar grid
-                val gridCol = Color(0x28D4BA92)
+                // Subtle radar grid
+                val gridCol = if (sbExp != null) Color(0x20CBD5E1) else Color(0x28D4BA92)
                 for (i in 1..3) {
                     val gx = w * (i / 4f)
                     drawLine(gridCol, Offset(gx, 0f), Offset(gx, h), strokeWidth = 1f)
@@ -115,6 +120,35 @@ fun Stage1TacticalMinimap(
                 for (j in 1..2) {
                     val gy = h * (j / 3f)
                     drawLine(gridCol, Offset(0f, gy), Offset(w, gy), strokeWidth = 1f)
+                }
+
+                // Expanded Sandbox Lab region tints & leading routes
+                if (sbExp != null) {
+                    for (z in sbExp.zones) {
+                        val zw = z.nrx * 2f * w
+                        val zh = z.nry * 2f * h
+                        drawOval(
+                            color = Color(z.tintArgb),
+                            topLeft = Offset(z.nx * w - zw * 0.5f, z.ny * h - zh * 0.5f),
+                            size = Size(zw, zh)
+                        )
+                    }
+                    for (p in sbExp.paths) {
+                        drawLine(
+                            color = Color(0x70E2E8F0),
+                            start = Offset(p.nx1 * w, p.ny1 * h),
+                            end = Offset(p.nx2 * w, p.ny2 * h),
+                            strokeWidth = 1.6f,
+                            cap = StrokeCap.Round
+                        )
+                    }
+                    // Clear inner world boundary line
+                    drawRect(
+                        color = Color(0x9064B5F6),
+                        topLeft = Offset(0.5f, 0.5f),
+                        size = Size((w - 1f).coerceAtLeast(1f), (h - 1f).coerceAtLeast(1f)),
+                        style = Stroke(width = 1.2f)
+                    )
                 }
 
                 // Compound floor zones
@@ -163,7 +197,7 @@ fun Stage1TacticalMinimap(
                     }
                 }
 
-                // Recon Sector diamonds
+                // Recon Sector diamonds (legacy combat stage)
                 if (exp != null) {
                     for (s in exp.sectors) {
                         val sx = (s.nx * w).coerceIn(5f, w - 5f)
@@ -180,6 +214,36 @@ fun Stage1TacticalMinimap(
                             drawPath(diamond, TacticalEmerald.copy(alpha = 0.9f))
                         } else {
                             drawPath(diamond, TacticalCyan.copy(alpha = 0.85f), style = Stroke(1.3f))
+                        }
+                    }
+                }
+
+                // Expanded Sandbox Lab POI diamonds (pulsing hint while undiscovered; emerald when found)
+                if (sbExp != null) {
+                    val pulse = radarPulse.value
+                    for (p in sbExp.pois) {
+                        val sx = (p.nx * w).coerceIn(5f, w - 5f)
+                        val sy = (p.ny * h).coerceIn(5f, h - 5f)
+                        val accent = Color(p.accentArgb)
+                        val r = if (p.discovered) 3.4f else 3.8f
+                        if (!p.discovered) {
+                            drawCircle(
+                                color = accent.copy(alpha = 0.25f * pulse),
+                                radius = 7.2f,
+                                center = Offset(sx, sy)
+                            )
+                        }
+                        val diamond = Path().apply {
+                            moveTo(sx, sy - r)
+                            lineTo(sx + r, sy)
+                            lineTo(sx, sy + r)
+                            lineTo(sx - r, sy)
+                            close()
+                        }
+                        if (p.discovered) {
+                            drawPath(diamond, TacticalEmerald.copy(alpha = 0.95f))
+                        } else {
+                            drawPath(diamond, accent.copy(alpha = 0.92f), style = Stroke(1.4f))
                         }
                     }
                 }
@@ -380,8 +444,28 @@ fun Stage1TacticalMinimap(
                 .padding(horizontal = 6.dp, vertical = 4.dp)
         )
 
-        // Compact overlaid off-screen enemy indicator
-        val badgeColor = if (offscreenEnemies > 0) TacticalCrimson else TacticalEmerald
+        // Compact overlaid badge: discovery count in Sandbox Lab, off-screen enemy count in combat
+        val badgeColor = if (sbExp != null) {
+            if (sbExp.discoveredCount >= sbExp.totalCount) TacticalEmerald else TacticalCyan
+        } else if (offscreenEnemies > 0) {
+            TacticalCrimson
+        } else {
+            TacticalEmerald
+        }
+        val badgeText = if (sbExp != null) {
+            "${sbExp.discoveredCount}/${sbExp.totalCount}"
+        } else if (offscreenEnemies > 0) {
+            "OFF $offscreenEnemies"
+        } else {
+            "CLR"
+        }
+        val badgeTextColor = if (sbExp != null) {
+            badgeColor
+        } else if (offscreenEnemies > 0) {
+            Color(0xFFFF9A9A)
+        } else {
+            TacticalEmerald
+        }
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(3.dp),
@@ -393,7 +477,7 @@ fun Stage1TacticalMinimap(
                 .border(0.7.dp, badgeColor.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
                 .padding(horizontal = 4.dp, vertical = 1.dp)
                 .semantics(mergeDescendants = true) {}
-                .testTag("stage1_minimap_offscreen_count")
+                .testTag(if (sbExp != null) "sandbox_minimap_discovery_badge" else "stage1_minimap_offscreen_count")
         ) {
             Box(
                 modifier = Modifier
@@ -402,11 +486,11 @@ fun Stage1TacticalMinimap(
                     .background(badgeColor)
             )
             Text(
-                text = if (offscreenEnemies > 0) "OFF $offscreenEnemies" else "CLR",
+                text = badgeText,
                 maxLines = 1,
                 softWrap = false,
                 style = MaterialTheme.typography.labelSmall.copy(
-                    color = if (offscreenEnemies > 0) Color(0xFFFF9A9A) else TacticalEmerald,
+                    color = badgeTextColor,
                     fontSize = 7.sp,
                     lineHeight = 8.sp,
                     fontWeight = FontWeight.Bold,

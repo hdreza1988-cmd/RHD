@@ -16,6 +16,17 @@ enum class StageMapTheme(
     val laneEdgeArgb: Int,
     val padSurfaceArgb: Int
 ) {
+    SANDBOX_NEUTRAL(
+        displayName = "SANDBOX LAB",
+        backgroundRes = R.drawable.img_map_industrial_depot_1797720043175,
+        groundTint = Color(0x0E0E1318),
+        accentHint = Color(0xFF64B5F6),
+        baseGroundArgb = 0xFF3A414A.toInt(),
+        borderArgb = 0xFF1A2128.toInt(),
+        lanePrimaryArgb = 0xFF323942.toInt(),
+        laneEdgeArgb = 0xFF4B5663.toInt(),
+        padSurfaceArgb = 0xFF424B56.toInt()
+    ),
     DESERT_MILITARY(
         displayName = "DESERT OUTPOST",
         backgroundRes = R.drawable.img_map_desert_canyon_1797720029375,
@@ -130,8 +141,8 @@ enum class StageMapTheme(
 
 @Immutable
 data class ChapterSpec(
-    val index: Int, // 0..9
-    val number: Int, // 1..10
+    val index: Int,
+    val number: Int,
     val code: String,
     val title: String,
     val theaterBrief: String,
@@ -155,6 +166,12 @@ enum class MissionType(
     val objectiveDescription: String,
     val tacticalTag: String
 ) {
+    SANDBOX(
+        title = "SANDBOX LAB",
+        shortLabel = "SANDBOX",
+        objectiveDescription = "Open playtest arena for movement, camera, controls, and combat tuning.",
+        tacticalTag = "LAB"
+    ),
     ELIMINATION(
         title = "SECTOR SWEEP",
         shortLabel = "SWEEP",
@@ -189,13 +206,13 @@ enum class MissionType(
 
 @Immutable
 data class StageSpec(
-    val globalIndex: Int, // 0..149
-    val chapterIndex: Int, // 0..9
-    val chapterNumber: Int, // 1..10
-    val stageNumber: Int, // 1..15
+    val globalIndex: Int,
+    val chapterIndex: Int,
+    val chapterNumber: Int,
+    val stageNumber: Int,
     val totalEnemies: Int,
     val bossCount: Int,
-    val bossLevel: Int = 0, // 0 none, 1 at stage 5, 2 at stage 10, 3 at stage 15
+    val bossLevel: Int = 0,
     val enemyHpScale: Float,
     val enemyDmgScale: Float,
     val spawnInterval: Float,
@@ -215,126 +232,266 @@ data class StageSpec(
     val storyBriefing: String = "",
     val missionObjective: String = "",
     val bossName: String = "",
-    val bossEncounterBrief: String = ""
+    val bossEncounterBrief: String = "",
+    val isEmptySandboxMap: Boolean = false,
+    val autoSpawnEnemies: Boolean = true,
+    val autoCompleteWhenCleared: Boolean = true,
+    val hasExplorationSectors: Boolean = false,
+    val waveCount: Int = DifficultyProgression.WAVES_PER_STAGE
 ) {
     val isBossStage: Boolean get() = bossLevel > 0
-    val isChapterFinale: Boolean get() = stageNumber == CampaignData.STAGES_PER_CHAPTER
-    fun waveEnemyCounts(): IntArray =
-        DifficultyProgression.waveEnemyCountsForStage(globalIndex, chapterIndex, bossLevel)
+    val isChapterFinale: Boolean
+        get() = !isEmptySandboxMap &&
+            CampaignData.getChapter(chapterIndex).stages.lastOrNull()?.globalIndex == globalIndex
+
+    fun waveEnemyCounts(): IntArray {
+        if (!autoSpawnEnemies || totalEnemies <= 0 || waveCount <= 0) {
+            return IntArray(DifficultyProgression.WAVES_PER_STAGE) { 0 }
+        }
+        return DifficultyProgression.waveEnemyCountsForStage(globalIndex, chapterIndex, bossLevel)
+    }
 }
 
+/**
+ * Expandable campaign registry initialized as a clean single-stage development foundation:
+ * Chapter 1 — Stage 1 ("Sandbox Lab").
+ *
+ * Future chapters and stages can be appended sequentially via [appendStage] or [registerChapter]
+ * with zero hardcoded 10-chapter or 150-stage limits. New stages inherit
+ * [StageVisualDefaults.DEFAULT] automatically unless overridden explicitly.
+ */
 object CampaignData {
-    const val CHAPTER_COUNT = 10
-    const val STAGES_PER_CHAPTER = 15
-    const val TOTAL_STAGES = CHAPTER_COUNT * STAGES_PER_CHAPTER // 150
     const val WAVES_PER_STAGE = DifficultyProgression.WAVES_PER_STAGE
     const val MAX_ACTIVE_ENEMIES_CAP = DifficultyProgression.MAX_ACTIVE_ENEMIES_HARD_CAP
+    const val DEFAULT_SANDBOX_WORLD_WIDTH = SandboxWorldConfig.DEFAULT_WIDTH
+    const val DEFAULT_SANDBOX_WORLD_HEIGHT = SandboxWorldConfig.DEFAULT_HEIGHT
 
-    private data class ChapterPalette(
-        val accent: Color,
-        val topTint: Color,
-        val bottomTint: Color,
-        val sunColor: Color,
-        val theme: StageMapTheme
-    )
+    private val mutableChapters: MutableList<ChapterSpec> = mutableListOf(buildDefaultChapter1())
 
-    private val palettes = listOf(
-        ChapterPalette(Color(0xFFF59E0B), Color(0x1FF59E0B), Color(0x1814202B), Color(0x1EFFE0A3), StageMapTheme.DESERT_MILITARY),
-        ChapterPalette(Color(0xFF34D399), Color(0x28065F46), Color(0x2C052E16), Color(0x206EE7B7), StageMapTheme.ALIEN_JUNGLE),
-        ChapterPalette(Color(0xFFEA580C), Color(0x267C2D12), Color(0x281E1A18), Color(0x1FFDBA74), StageMapTheme.INDUSTRIAL_COMPLEX),
-        ChapterPalette(Color(0xFF38BDF8), Color(0x280C4A6E), Color(0x240F172A), Color(0x20E0F2FE), StageMapTheme.ARCTIC_RESEARCH),
-        ChapterPalette(Color(0xFFD6D3D1), Color(0x2844403C), Color(0x2C1C1917), Color(0x1AF5F5F4), StageMapTheme.RUINED_CITY),
-        ChapterPalette(Color(0xFF22D3EE), Color(0x2C083344), Color(0x2E0B141D), Color(0x1E67E8F9), StageMapTheme.SECRET_LABORATORY),
-        ChapterPalette(Color(0xFFFB923C), Color(0x2A9A3412), Color(0x282E180D), Color(0x22FED7AA), StageMapTheme.DESERT_FRONTIER),
-        ChapterPalette(Color(0xFF93C5FD), Color(0x301E293B), Color(0x320F172A), Color(0x1ACBD5E1), StageMapTheme.MOUNTAIN_FORTRESS),
-        ChapterPalette(Color(0xFFA78BFA), Color(0x324C1D95), Color(0x340E0B1D), Color(0x1EC4B5FD), StageMapTheme.ALIEN_DOMINION),
-        ChapterPalette(Color(0xFFFB7185), Color(0x34881337), Color(0x3809060E), Color(0x20FDA4AF), StageMapTheme.ALIEN_MOTHERSHIP)
-    )
+    @Volatile
+    private var cachedChapters: List<ChapterSpec> = mutableChapters.toList()
 
-    val chapters: List<ChapterSpec> = List(CHAPTER_COUNT) { chIdx ->
-        val p = palettes[chIdx]
-        val story = CampaignStoryCatalog.chapters[chIdx]
-        val chNum = chIdx + 1
-        val theme = p.theme
-        val stages = List(STAGES_PER_CHAPTER) { stIdx ->
-            val stNum = stIdx + 1
-            val globalIdx = chIdx * STAGES_PER_CHAPTER + stIdx
-            val bossLevel = when (stNum) {
-                5 -> 1
-                10 -> 2
-                15 -> 3
-                else -> 0
-            }
-            val bossCount = if (bossLevel > 0) 1 else 0
-            val bossName = if (bossLevel > 0) story.bossNames[bossLevel - 1] else ""
-            val bossBrief = if (bossLevel > 0) story.bossEncounterBriefs[bossLevel - 1] else ""
-            val totalEnemies = DifficultyProgression.totalEnemiesForStage(globalIdx, chIdx, bossLevel)
-            val hpScale = DifficultyProgression.stageHpScale(globalIdx)
-            val dmgScale = DifficultyProgression.stageDmgScale(globalIdx)
-            val spawnInterval = DifficultyProgression.stageSpawnInterval(globalIdx)
-            val maxActive = DifficultyProgression.stageMaxActiveEnemies(globalIdx)
+    @Volatile
+    private var cachedAllStages: List<StageSpec> = cachedChapters.flatMap { it.stages }
 
-            StageSpec(
-                globalIndex = globalIdx,
-                chapterIndex = chIdx,
-                chapterNumber = chNum,
-                stageNumber = stNum,
-                totalEnemies = totalEnemies,
-                bossCount = bossCount,
-                bossLevel = bossLevel,
-                enemyHpScale = hpScale,
-                enemyDmgScale = dmgScale,
-                spawnInterval = spawnInterval,
-                maxActiveEnemies = maxActive,
-                allowHeavy = DifficultyProgression.allowHeavyForStage(chNum, stNum),
-                allowMortar = DifficultyProgression.allowMortarForStage(chNum, stNum),
-                flankerWeight = (0.14f + chIdx * 0.02f).coerceAtMost(0.32f),
-                rewardScore = 500 + chIdx * 250 + stNum * 60 + bossLevel * 450,
-                mapTheme = theme,
-                mapBackgroundRes = theme.backgroundRes,
-                mapSeed = 10007L + globalIdx * 7919L,
-                mapCode = "M-${chNum.toString().padStart(2, '0')}${stNum.toString().padStart(2, '0')}",
-                missionType = DifficultyProgression.resolveMissionType(stNum),
-                hvtTargetCount = DifficultyProgression.resolveHvtTargetCount(stNum),
-                stageName = story.stageNames[stIdx],
-                location = story.locations[stIdx],
-                storyBriefing = story.stageBriefings[stIdx],
-                missionObjective = story.stageObjectives[stIdx],
-                bossName = bossName,
-                bossEncounterBrief = bossBrief
-            )
-        }
-        ChapterSpec(
-            index = chIdx,
-            number = chNum,
-            code = "CH-${chNum.toString().padStart(2, '0')}",
-            title = story.title,
-            theaterBrief = story.theaterBrief,
-            environmentSummary = story.environmentSummary,
-            storyArc = story.storyArc,
-            endingTransmission = story.endingTransmission,
-            nextChapterHint = story.nextChapterHint,
-            bossNames = story.bossNames,
-            accentColor = p.accent,
-            atmosphereTop = p.topTint,
-            atmosphereBottom = p.bottomTint,
-            sunShaftColor = p.sunColor,
-            primaryMapTheme = theme,
-            mapBackgroundRes = theme.backgroundRes,
-            stages = stages
+    val chapters: List<ChapterSpec> get() = cachedChapters
+    val allStages: List<StageSpec> get() = cachedAllStages
+
+    val CHAPTER_COUNT: Int get() = cachedChapters.size
+    val TOTAL_STAGES: Int get() = cachedAllStages.size
+    val STAGES_PER_CHAPTER: Int get() = cachedChapters.firstOrNull()?.stages?.size ?: 1
+
+    private fun refreshCaches() {
+        cachedChapters = mutableChapters.toList()
+        cachedAllStages = cachedChapters.flatMap { it.stages }
+    }
+
+    private fun buildDefaultChapter1(): ChapterSpec {
+        val stage1 = StageSpec(
+            globalIndex = 0,
+            chapterIndex = 0,
+            chapterNumber = 1,
+            stageNumber = 1,
+            totalEnemies = 0,
+            bossCount = 0,
+            bossLevel = 0,
+            enemyHpScale = 1f,
+            enemyDmgScale = 1f,
+            spawnInterval = 1f,
+            maxActiveEnemies = 0,
+            allowHeavy = false,
+            allowMortar = false,
+            flankerWeight = 0f,
+            rewardScore = 0,
+            mapTheme = StageMapTheme.SANDBOX_NEUTRAL,
+            mapBackgroundRes = StageMapTheme.SANDBOX_NEUTRAL.backgroundRes,
+            mapSeed = SandboxWorldConfig.DEFAULT_SEED,
+            mapCode = "LAB-01",
+            missionType = MissionType.SANDBOX,
+            hvtTargetCount = 0,
+            stageName = "Sandbox Lab",
+            location = "Frontier Exploration Basin",
+            storyBriefing = "Large open 2D sandbox spanning five distinct regions and optional points of interest.",
+            missionObjective = "Explore freely at your own pace — no enemies auto-spawn and no forced completion.",
+            bossName = "",
+            bossEncounterBrief = "",
+            isEmptySandboxMap = true,
+            autoSpawnEnemies = false,
+            autoCompleteWhenCleared = false,
+            hasExplorationSectors = false,
+            waveCount = 0
+        )
+        return ChapterSpec(
+            index = 0,
+            number = 1,
+            code = "CH-01",
+            title = "Chapter 1",
+            theaterBrief = "Single-stage exploration sandbox foundation.",
+            environmentSummary = "Open 8400x5400 frontier with five distinct regions and optional discoveries.",
+            storyArc = "Iterative gameplay design, movement, and exploration playtesting sandbox.",
+            endingTransmission = "",
+            nextChapterHint = "",
+            bossNames = emptyList(),
+            accentColor = Color(0xFF64B5F6),
+            atmosphereTop = Color(0x1438BDF8),
+            atmosphereBottom = Color(0x10111827),
+            sunShaftColor = Color(0x0EE2E8F0),
+            primaryMapTheme = StageMapTheme.SANDBOX_NEUTRAL,
+            mapBackgroundRes = StageMapTheme.SANDBOX_NEUTRAL.backgroundRes,
+            stages = listOf(stage1)
         )
     }
 
-    val allStages: List<StageSpec> = chapters.flatMap { it.stages }
+    /**
+     * Safely resolves any stage index (including obsolete indices from older multi-chapter saves)
+     * into the currently active campaign bounds.
+     */
+    fun sanitizeSavedStageIndex(rawIndex: Int): Int =
+        rawIndex.coerceIn(0, (cachedAllStages.size - 1).coerceAtLeast(0))
+
+    /**
+     * Safely resolves any chapter index (including obsolete indices from older multi-chapter saves)
+     * into the currently active campaign bounds.
+     */
+    fun sanitizeSavedChapterIndex(rawIndex: Int): Int =
+        rawIndex.coerceIn(0, (cachedChapters.size - 1).coerceAtLeast(0))
 
     fun getStage(globalIndex: Int): StageSpec =
-        allStages[globalIndex.coerceIn(0, TOTAL_STAGES - 1)]
+        cachedAllStages[sanitizeSavedStageIndex(globalIndex)]
 
     fun getChapter(chapterIndex: Int): ChapterSpec =
-        chapters[chapterIndex.coerceIn(0, CHAPTER_COUNT - 1)]
+        cachedChapters[sanitizeSavedChapterIndex(chapterIndex)]
 
     fun nextStage(current: StageSpec): StageSpec? {
         val next = current.globalIndex + 1
-        return if (next < TOTAL_STAGES) allStages[next] else null
+        return cachedAllStages.getOrNull(next)
+    }
+
+    /**
+     * Creates a sequential [StageSpec] inheriting standard progression defaults.
+     * Optional parameters allow configuring sandbox arenas, custom themes, or combat stages.
+     */
+    fun createSequentialStage(
+        chapterIndex: Int,
+        stageNumber: Int,
+        stageName: String = "Stage $stageNumber",
+        location: String = "Sector $stageNumber",
+        mapTheme: StageMapTheme = getChapter(chapterIndex).primaryMapTheme,
+        missionType: MissionType = MissionType.ELIMINATION,
+        isEmptySandboxMap: Boolean = false,
+        autoSpawnEnemies: Boolean = !isEmptySandboxMap,
+        autoCompleteWhenCleared: Boolean = !isEmptySandboxMap,
+        hasExplorationSectors: Boolean = false,
+        bossLevel: Int = 0,
+        storyBriefing: String = "",
+        missionObjective: String = missionType.objectiveDescription
+    ): StageSpec {
+        val globalIdx = cachedAllStages.size
+        val chNum = chapterIndex + 1
+        val totalEnemies = if (autoSpawnEnemies) {
+            DifficultyProgression.totalEnemiesForStage(globalIdx, chapterIndex, bossLevel)
+        } else {
+            0
+        }
+        return StageSpec(
+            globalIndex = globalIdx,
+            chapterIndex = chapterIndex,
+            chapterNumber = chNum,
+            stageNumber = stageNumber,
+            totalEnemies = totalEnemies,
+            bossCount = if (bossLevel > 0 && autoSpawnEnemies) 1 else 0,
+            bossLevel = if (autoSpawnEnemies) bossLevel else 0,
+            enemyHpScale = DifficultyProgression.stageHpScale(globalIdx),
+            enemyDmgScale = DifficultyProgression.stageDmgScale(globalIdx),
+            spawnInterval = DifficultyProgression.stageSpawnInterval(globalIdx),
+            maxActiveEnemies = if (autoSpawnEnemies) DifficultyProgression.stageMaxActiveEnemies(globalIdx) else 0,
+            allowHeavy = autoSpawnEnemies && DifficultyProgression.allowHeavyForStage(chNum, stageNumber),
+            allowMortar = autoSpawnEnemies && DifficultyProgression.allowMortarForStage(chNum, stageNumber),
+            flankerWeight = if (autoSpawnEnemies) (0.14f + chapterIndex * 0.02f).coerceAtMost(0.32f) else 0f,
+            rewardScore = if (autoSpawnEnemies) 500 + chapterIndex * 250 + stageNumber * 60 + bossLevel * 450 else 0,
+            mapTheme = mapTheme,
+            mapBackgroundRes = mapTheme.backgroundRes,
+            mapSeed = 10007L + globalIdx * 7919L,
+            mapCode = "M-${chNum.toString().padStart(2, '0')}${stageNumber.toString().padStart(2, '0')}",
+            missionType = missionType,
+            hvtTargetCount = if (autoSpawnEnemies) DifficultyProgression.resolveHvtTargetCount(stageNumber) else 0,
+            stageName = stageName,
+            location = location,
+            storyBriefing = storyBriefing,
+            missionObjective = missionObjective,
+            isEmptySandboxMap = isEmptySandboxMap,
+            autoSpawnEnemies = autoSpawnEnemies,
+            autoCompleteWhenCleared = autoCompleteWhenCleared,
+            hasExplorationSectors = hasExplorationSectors,
+            waveCount = if (autoSpawnEnemies) WAVES_PER_STAGE else 0
+        )
+    }
+
+    /**
+     * Appends a new stage sequentially to an existing chapter.
+     * Existing stages (including Chapter 1 — Stage 1) remain completely independent and untouched.
+     */
+    @Synchronized
+    fun appendStage(
+        chapterIndex: Int = mutableChapters.lastIndex,
+        configure: (chapterIndex: Int, stageNumber: Int, globalIndex: Int) -> StageSpec
+    ): StageSpec {
+        val targetIdx = chapterIndex.coerceIn(0, mutableChapters.lastIndex)
+        val chapter = mutableChapters[targetIdx]
+        val nextStageNumber = (chapter.stages.maxOfOrNull { it.stageNumber } ?: 0) + 1
+        val nextGlobalIdx = cachedAllStages.size
+        val built = configure(targetIdx, nextStageNumber, nextGlobalIdx).copy(
+            globalIndex = nextGlobalIdx,
+            chapterIndex = targetIdx,
+            chapterNumber = chapter.number,
+            stageNumber = nextStageNumber
+        )
+        mutableChapters[targetIdx] = chapter.copy(stages = chapter.stages + built)
+        refreshCaches()
+        return built
+    }
+
+    /**
+     * Registers a new chapter appended after all existing chapters.
+     */
+    @Synchronized
+    fun registerChapter(
+        title: String,
+        theaterBrief: String = "",
+        primaryMapTheme: StageMapTheme = StageMapTheme.SANDBOX_NEUTRAL,
+        accentColor: Color = Color(0xFF64B5F6)
+    ): ChapterSpec {
+        val nextIdx = mutableChapters.size
+        val chNum = nextIdx + 1
+        val chapter = ChapterSpec(
+            index = nextIdx,
+            number = chNum,
+            code = "CH-${chNum.toString().padStart(2, '0')}",
+            title = title,
+            theaterBrief = theaterBrief,
+            environmentSummary = primaryMapTheme.displayName,
+            storyArc = theaterBrief,
+            endingTransmission = "",
+            nextChapterHint = "",
+            bossNames = emptyList(),
+            accentColor = accentColor,
+            atmosphereTop = accentColor.copy(alpha = 0.12f),
+            atmosphereBottom = Color(0x10111827),
+            sunShaftColor = Color(0x10E2E8F0),
+            primaryMapTheme = primaryMapTheme,
+            mapBackgroundRes = primaryMapTheme.backgroundRes,
+            stages = emptyList()
+        )
+        mutableChapters.add(chapter)
+        refreshCaches()
+        return chapter
+    }
+
+    /** Restores the default single-stage foundation (primarily for deterministic unit tests). */
+    @Synchronized
+    fun resetToDefaultSandbox() {
+        mutableChapters.clear()
+        mutableChapters.add(buildDefaultChapter1())
+        refreshCaches()
     }
 }

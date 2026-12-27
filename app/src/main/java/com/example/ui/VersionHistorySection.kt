@@ -181,6 +181,7 @@ fun VersionHistoryModal(
                                     letterSpacing = 1.2.sp
                                 )
                             )
+                            Rhd2DHeaderBadge(testTag = "version_history_brand_badge")
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(5.dp))
@@ -248,6 +249,35 @@ fun VersionHistoryModal(
             }
 
             HorizontalDivider(color = TacticalBorder.copy(alpha = 0.6f))
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(TacticalSurface.copy(alpha = 0.45f))
+                    .padding(horizontal = 14.dp, vertical = 6.dp)
+                    .testTag("version_history_edition_note")
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(6.dp)
+                        .clip(CircleShape)
+                        .background(TacticalAmberBright)
+                )
+                Text(
+                    text = stringResource(R.string.about_edition_note),
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.labelSmall.copy(
+                        color = TacticalMuted,
+                        fontSize = 9.5.sp,
+                        letterSpacing = 0.3.sp
+                    )
+                )
+            }
+
+            HorizontalDivider(color = TacticalBorder.copy(alpha = 0.45f))
 
             // Scrollable chronological list (newest version first)
             LazyColumn(

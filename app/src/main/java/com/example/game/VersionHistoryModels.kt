@@ -2483,6 +2483,113 @@ object VersionHistoryCatalog {
                     technicalNotes = "Created UniversalBiomeEnvironmentRenderer implementing StageEnvironmentRenderer for all non-Stage-1 stages; updated StageVisualPipelineRegistry; exposed internal helper renderers in BattlefieldNativeRenderer; preserved all map layouts and collision boundaries."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "1.25.0",
+            versionCode = 50,
+            releaseDate = "2026-12-27",
+            publicSummary = "The game is now titled RHD 2D with a refreshed wordmark and 2D edition badge.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Rebranded to RHD 2D",
+                    description = "Updated the title and launcher label to RHD 2D with a polished 2D edition badge on the main menu, loading screen, sign-in screen, pause menu, and release notes. Your account, saves, progress, and items remain completely unchanged. RHD 3D is noted as a separate future project."
+                )
+            ),
+            summary = "Rebranded the game from RHD to RHD 2D across launcher label, main menu, loading screen, sign-in screen, pause headers, version history modal, documentation, and store listing template while preserving applicationId, saves, accounts, and historical records.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Rename game to RHD 2D with tactical wordmark and edition roadmap",
+                    description = "Rebranded the game from RHD to RHD 2D across launcher label, main menu, loading screen, sign-in screen, pause headers, version history modal, documentation, and store listing template while preserving applicationId, saves, accounts, and historical records.",
+                    affectedFeatures = listOf("Branding & UI", "Edition Roadmap"),
+                    changedFiles = listOf(
+                        "metadata.json",
+                        "settings.gradle.kts",
+                        "app/src/main/res/values/strings.xml",
+                        "app/src/main/java/com/example/ui/BrandLogo.kt",
+                        "app/src/main/java/com/example/ui/TitleOverlay.kt",
+                        "app/src/main/java/com/example/ui/LoadingOverlay.kt",
+                        "app/src/main/java/com/example/ui/AuthOverlay.kt",
+                        "app/src/main/java/com/example/ui/VersionHistorySection.kt",
+                        "app/src/main/java/com/example/ui/Stage1PauseOverlay.kt",
+                        "app/src/main/java/com/example/ui/PauseGameOverOverlays.kt",
+                        "VERSIONING.md",
+                        "README.md",
+                        "docs/STORE_LISTING_TEMPLATE.md",
+                        "scripts/update_version.py",
+                        "app/src/test/java/com/example/Rhd2DBrandingTest.kt",
+                        "version.properties",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Renamed player-facing app title to RHD 2D; kept applicationId com.aistudio.rhdwar.kqxmvp, PlayerIdGenerator format, Firestore rules, and all historical version entries unchanged."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.0.0",
+            versionCode = 51,
+            releaseDate = "2026-12-27",
+            publicSummary = "Simplified the campaign into a clean Chapter 1, Stage 1 sandbox arena for focused playtesting and future updates.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.CONTENT_CHANGES,
+                    title = "Single-Stage Sandbox Foundation",
+                    description = "The active campaign now features one open, obstacle-free training sandbox with no auto-spawned enemies or auto-completion. Existing player gear, currencies, settings, and saves remain intact, and the campaign system is ready to grow one stage at a time."
+                )
+            ),
+            summary = "Replaced the 10-chapter, 150-stage campaign with an expandable single-stage Chapter 1 Stage 1 neutral sandbox arena while preserving core 2D systems, equipment, audio, settings, RHD 2D branding, and backward-compatible legacy saves.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.TECHNICAL_CHANGES,
+                    title = "Reset campaign to single-stage sandbox foundation",
+                    description = "Replaced the 10-chapter, 150-stage campaign with an expandable single-stage Chapter 1 Stage 1 neutral sandbox arena while preserving core 2D systems, equipment, audio, settings, RHD 2D branding, and backward-compatible legacy saves.",
+                    affectedFeatures = listOf("campaign", "sandbox"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Git repository was unavailable in workspace; historical version entries preserved. Removed CampaignStoryCatalog.kt and 20 obsolete campaign/desert tests; added SingleStageSandboxTest.kt."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.1.0",
+            versionCode = 52,
+            releaseDate = "2026-12-27",
+            publicSummary = "Explore a 9x larger Sandbox Lab spanning five distinct regions and optional discoverable landmarks.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Expanded Exploration World",
+                    description = "The Sandbox Lab now spans a spacious open world featuring Survey Plaza, Helios Array, Sunstone Ruins, Mossglen Passage, and the hidden Sunken Sanctum, complete with connecting trails, an updated minimap, and lightweight discovery notifications."
+                )
+            ),
+            summary = "Expanded Chapter 1 Stage 1 Sandbox Lab 9x from 2800x1800 to 8400x5400 across 42 chunk-culled pure 2D regions with five visually distinct areas, four quadrant micro-landmarks, leading paths, session-only discovery POIs and fading HUD toast, adapted 140x90 dp minimap, and graphics preset scaling.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Expand Sandbox Lab into 8400x5400 exploration world",
+                    description = "Expanded Chapter 1 Stage 1 Sandbox Lab 9x from 2800x1800 to 8400x5400 across 42 chunk-culled pure 2D regions with five visually distinct areas, four quadrant micro-landmarks, leading paths, session-only discovery POIs and fading HUD toast, adapted 140x90 dp minimap, and graphics preset scaling.",
+                    affectedFeatures = listOf("sandbox", "exploration", "minimap"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Default 8400x5400 configurable via SandboxWorldConfig. 692 deterministic decor items across 42 owner chunks (0 empty chunks); 4/42 chunks visible at 1280x720. Zero full-world bitmaps. Session-only discovery leaves saves unchanged."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 

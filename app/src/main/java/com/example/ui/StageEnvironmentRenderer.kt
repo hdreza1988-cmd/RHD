@@ -113,12 +113,13 @@ interface StageEnvironmentRenderer {
 /**
  * Campaign-wide visual pipeline registry.
  *
- * Chapter 1 Stage 1 resolves to [Stage1DesertEnvironmentRenderer] for its bespoke desert outpost
- * landmarks and exploration. All other stages (2..150 and future stages) resolve to
- * [UniversalBiomeEnvironmentRenderer] to enjoy Stage 1 quality environment rendering across all biomes.
+ * Empty sandbox arenas (including Chapter 1 — Stage 1) resolve to [SandboxStageRenderer].
+ * Stages explicitly opting into the desert outpost override resolve to [Stage1DesertEnvironmentRenderer].
+ * All other biome stages resolve to [UniversalBiomeEnvironmentRenderer].
  */
 object StageVisualPipelineRegistry {
     private val registeredRenderers: List<StageEnvironmentRenderer> = listOf(
+        SandboxStageRenderer,
         Stage1DesertEnvironmentRenderer,
         UniversalBiomeEnvironmentRenderer
     )

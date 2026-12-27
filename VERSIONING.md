@@ -1,14 +1,20 @@
-# RHD Semantic Versioning Policy
+# RHD 2D Semantic Versioning Policy
 
-**Mandatory Rule:** Every code, asset, UI, audio, gameplay, settings, bug-fix, or configuration change applied to RHD through an AI Studio prompt **MUST** increment the game version exactly once per completed batch in `version.properties`, and append a permanent entry to `VersionHistoryCatalog` and this changelog.
+**Mandatory Rule:** Every code, asset, UI, audio, gameplay, settings, bug-fix, or configuration change applied to **RHD 2D** through an AI Studio prompt **MUST** increment the game version exactly once per completed batch in `version.properties`, and append a permanent entry to `VersionHistoryCatalog` and this changelog.
+
+## Edition Scope
+
+- **RHD 2D** is the pure top-down 2D edition of the game.
+- **RHD 3D** is planned as a separate future project and is intentionally outside this repository.
+- Compatibility guarantees: Android `applicationId` (`com.aistudio.rhdwar.kqxmvp`), player IDs (`RHD-XXXXXXXX`), cloud accounts, saved progress, and historical changelog entries remain preserved.
 
 ## Source of Truth
 
-All build and runtime version metadata (`versionName`, `versionCode`, `BuildConfig.VERSION_NAME`, `BuildConfig.VERSION_CODE`, the main-menu version label underneath **RHD**, the in-game Settings badge, and the Version History header) is derived directly from root `version.properties` via `app/build.gradle.kts`.
+All build and runtime version metadata (`versionName`, `versionCode`, `BuildConfig.VERSION_NAME`, `BuildConfig.VERSION_CODE`, the main-menu version label underneath **RHD 2D**, the in-game Settings badge, and the Version History header) is derived directly from root `version.properties` via `app/build.gradle.kts`.
 
 ## Privacy Separation & Read-Only Rule
 
-Internal version records (changed files, affected features, dependencies, technical notes, and build codes) are retained strictly in source code for developer reference across future updates. The in-game **Version History** screen is **strictly read-only**, opens solely by tapping the version label directly beneath **RHD** (never from Settings), contains zero restore/rollback/edit controls, and displays **only** player-friendly descriptions of visible game changes—never file paths, filenames, class/function names, build codes, source-control details, credentials, or debugging notes.
+Internal version records (changed files, affected features, dependencies, technical notes, and build codes) are retained strictly in source code for developer reference across future updates. The in-game **Version History** screen is **strictly read-only**, opens solely by tapping the version label directly beneath **RHD 2D** (never from Settings), contains zero restore/rollback/edit controls, and displays **only** player-friendly descriptions of visible game changes—never file paths, filenames, class/function names, build codes, source-control details, credentials, or debugging notes.
 
 ## Semantic Versioning Format (`MAJOR.MINOR.PATCH`)
 
@@ -75,4 +81,7 @@ Use `scripts/update_version.py` with `version.properties` as the single source o
 - **1.23.1 (`versionCode = 47`)** — **Redesign 10 distinct sci-fi enemy models & Stage 1 Wave 1 lineup**: Replaced shared humanoid templates for the 10 sci-fi enemy archetypes with bespoke 4x supersampled overhead silhouettes, dedicated SciFiEnemyRenderer animations, and added all 10 (1 each alongside Tank + Mortar = 12/12) to Stage 1 Wave 1 off-screen spawning while keeping Stages 2-150 unchanged.
 - **1.23.2 (`versionCode = 48`)** — **Add Tactical Codex screen and distinct audio cues for all 10 sci-fi enemy archetypes**: Added in-game tactical enemy codex screen accessible from the pause menu with background lore and stats for Pulse, Orb, Spark, Glyph, Mist, Bounce, Arc, Split, Wisp, and Nova, along with synthesized tactical audio sound effects and impact cues for each archetype attack pattern.
 - **1.24.0 (`versionCode = 49`)** — **Campaign-wide environment upgrade across all 10 biomes and 150 stages**: Campaign-wide environment upgrade across all 10 biomes and 150 stages (v1.24.0, versionCode 49).
+- **1.25.0 (`versionCode = 50`)** — **Rename game to RHD 2D with tactical wordmark and edition roadmap**: Rebranded the game from RHD to RHD 2D across launcher label, main menu, loading screen, sign-in screen, pause headers, version history modal, documentation, and store listing template while preserving applicationId, saves, accounts, and historical records.
+- **2.0.0 (`versionCode = 51`)** — **Reset campaign to single-stage sandbox foundation**: Replaced the 10-chapter, 150-stage campaign with an expandable single-stage Chapter 1 Stage 1 neutral sandbox arena while preserving core 2D systems, equipment, audio, settings, RHD 2D branding, and backward-compatible legacy saves.
+- **2.1.0 (`versionCode = 52`)** — **Expand Sandbox Lab into 8400x5400 exploration world**: Expanded Chapter 1 Stage 1 Sandbox Lab 9x from 2800x1800 to 8400x5400 across 42 chunk-culled pure 2D regions with five visually distinct areas, four quadrant micro-landmarks, leading paths, session-only discovery POIs and fading HUD toast, adapted 140x90 dp minimap, and graphics preset scaling.
 

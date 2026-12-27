@@ -93,23 +93,36 @@ class ProgressionEconomyAndSetsTest {
         assertTrue(replayGems < firstClearGems)
         assertEquals(1, replayGems)
 
-        // Chapter mastery requires all 15 stages in chapter
+        // Empty sandbox stage alone must not falsely complete a chapter milestone
         val ch0 = CampaignData.getChapter(0)
-        val partialStars = ch0.stages.dropLast(1).associate { it.globalIndex to 1 }
-        assertFalse(ProgressionSystem.isChapterCompleted(0, partialStars))
-        assertTrue(ProgressionSystem.unclaimedCompletedChapters(partialStars, emptySet()).isEmpty())
+        val sandboxOnlyStars = ch0.stages.associate { it.globalIndex to 2 }
+        assertFalse(ProgressionSystem.isChapterCompleted(0, sandboxOnlyStars))
+        assertTrue(ProgressionSystem.unclaimedCompletedChapters(sandboxOnlyStars, emptySet()).isEmpty())
 
-        val fullStars = ch0.stages.associate { it.globalIndex to 2 }
-        assertTrue(ProgressionSystem.isChapterCompleted(0, fullStars))
-        val unclaimed = ProgressionSystem.unclaimedCompletedChapters(fullStars, emptySet())
-        assertEquals(1, unclaimed.size)
-        assertEquals(0, unclaimed.first().chapterIndex)
-        assertTrue(unclaimed.first().gems > 0)
-        assertTrue(unclaimed.first().credits > 0)
-        assertTrue(unclaimed.first().xp > 0)
+        // Once a combat stage is added to the chapter, clearing it triggers chapter mastery rewards
+        val combatStage = CampaignData.appendStage(chapterIndex = 0) { chIdx, stNum, _ ->
+            CampaignData.createSequentialStage(
+                chapterIndex = chIdx,
+                stageNumber = stNum,
+                mapTheme = com.example.game.StageMapTheme.DESERT_MILITARY,
+                isEmptySandboxMap = false
+            )
+        }
+        try {
+            val fullStars = mapOf(combatStage.globalIndex to 2)
+            assertTrue(ProgressionSystem.isChapterCompleted(0, fullStars))
+            val unclaimed = ProgressionSystem.unclaimedCompletedChapters(fullStars, emptySet())
+            assertEquals(1, unclaimed.size)
+            assertEquals(0, unclaimed.first().chapterIndex)
+            assertTrue(unclaimed.first().gems > 0)
+            assertTrue(unclaimed.first().credits > 0)
+            assertTrue(unclaimed.first().xp > 0)
 
-        // Claimed chapter no longer shows up (anti-duplicate)
-        assertTrue(ProgressionSystem.unclaimedCompletedChapters(fullStars, setOf(0)).isEmpty())
+            // Claimed chapter no longer shows up (anti-duplicate)
+            assertTrue(ProgressionSystem.unclaimedCompletedChapters(fullStars, setOf(0)).isEmpty())
+        } finally {
+            CampaignData.resetToDefaultSandbox()
+        }
     }
 
     @Test
@@ -310,7 +323,7 @@ class ProgressionEconomyAndSetsTest {
             gems = 275,
             totalLifetimeXp = ProgressionSystem.totalXpForLevel(12) + 88,
             totalLevelsGained = 11,
-            claimedChapterMilestones = setOf(0, 1),
+            claimedChapterMilestones = setOf(0),
             unlockedWeapons = setOf(WeaponType.PISTOL.name, WeaponType.AK47.name),
             equippedWeapon = WeaponType.AK47,
             gearItems = listOf(g1, g2),
@@ -321,7 +334,7 @@ class ProgressionEconomyAndSetsTest {
         assertEquals(275, decoded.gems)
         assertEquals(original.totalLifetimeXp, decoded.totalLifetimeXp)
         assertEquals(11, decoded.totalLevelsGained)
-        assertEquals(setOf(0, 1), decoded.claimedChapterMilestones)
+        assertEquals(setOf(0), decoded.claimedChapterMilestones)
         assertEquals(original.gearItems.sortedBy { it.id }, decoded.gearItems.sortedBy { it.id })
         assertEquals(original.equippedGearIds, decoded.equippedGearIds)
 
