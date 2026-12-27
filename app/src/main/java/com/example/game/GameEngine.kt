@@ -13,9 +13,10 @@ import kotlin.random.Random
 
 class GameEngine {
     companion object {
-        const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.15f
+        const val DEFAULT_STAGE1_CAMERA_ZOOM = 1.38f
         const val DEFAULT_STAGE1_PLAYER_VISUAL_SCALE = 1.30f
         const val DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN = 80f
+        const val DEFAULT_LOCAL_MINIMAP_SPAN_MULTIPLIER = MinimapViewportMath.DEFAULT_LOCAL_SPAN_MULTIPLIER
         const val MAX_SCIFI_EFFECTS = 24
         const val MAX_PROJECTILES_FOR_SPLIT = 220
     }
@@ -126,6 +127,20 @@ class GameEngine {
     var sandboxExploration: SandboxExplorationState? = null
         private set
 
+    // Visual-only Sandbox cosmetic preview override (never mutates player.weapon, armory, or stats)
+    var sandboxCosmeticWeapon: WeaponType? = null
+        private set
+
+    fun canUseSandboxCosmeticPreview(): Boolean =
+        currentStage.missionType == MissionType.SANDBOX
+
+    fun setSandboxCosmeticWeapon(weapon: WeaponType?) {
+        sandboxCosmeticWeapon = if (canUseSandboxCosmeticPreview()) weapon else null
+    }
+
+    fun resolvedHeldWeaponVisual(): WeaponType =
+        if (canUseSandboxCosmeticPreview()) (sandboxCosmeticWeapon ?: player.weapon) else player.weapon
+
     fun configureSandboxWorldSize(
         width: Float,
         height: Float,
@@ -171,8 +186,8 @@ class GameEngine {
         private set
 
     /**
-     * Global camera zoom multiplier baseline (default 1.15f), promoted from Chapter 1 — Stage 1.
-     * Applied once via [applyEffectiveWorldScale] across all stages.
+     * Global camera zoom multiplier baseline (default 1.38f, 20% closer than 1.15f),
+     * applied once via [applyEffectiveWorldScale] across all stages and overridable per stage.
      */
     var stage1CameraZoomMultiplier: Float = DEFAULT_STAGE1_CAMERA_ZOOM
         set(value) {
@@ -197,6 +212,18 @@ class GameEngine {
     var stage1OffscreenSafetyMargin: Float = DEFAULT_STAGE1_OFFSCREEN_SAFETY_MARGIN
         set(value) {
             field = value.coerceIn(0f, 400f)
+        }
+
+    /**
+     * Configurable local minimap visible span multiplier relative to the active gameplay viewport.
+     * Default 2.0f shows approximately 2× the gameplay viewport width and height around the player.
+     */
+    var localMinimapSpanMultiplier: Float = DEFAULT_LOCAL_MINIMAP_SPAN_MULTIPLIER
+        set(value) {
+            field = value.coerceIn(
+                MinimapViewportMath.MIN_LOCAL_SPAN_MULTIPLIER,
+                MinimapViewportMath.MAX_LOCAL_SPAN_MULTIPLIER
+            )
         }
 
     private fun resolveStage1BootSurface(x: Float, y: Float): Stage1BootSurface {
@@ -564,6 +591,7 @@ class GameEngine {
     fun startStage(stage: StageSpec, selectedDifficulty: Difficulty, isFirstClear: Boolean = true) {
         difficulty = selectedDifficulty
         currentStage = stage
+        sandboxCosmeticWeapon = null
         currentChapter = CampaignData.getChapter(stage.chapterIndex)
         isFirstClearRun = isFirstClear
         worldWidth = MapBuilder.WORLD_WIDTH
@@ -4348,6 +4376,11 @@ class GameEngine {
             cameraViewNormTop = viewNormT,
             cameraViewNormRight = viewNormR,
             cameraViewNormBottom = viewNormB,
+            worldWidth = worldWidth,
+            worldHeight = worldHeight,
+            viewportWorldWidth = (halfW * 2f).coerceAtLeast(1f),
+            viewportWorldHeight = (halfH * 2f).coerceAtLeast(1f),
+            localMinimapSpanMultiplier = localMinimapSpanMultiplier,
             minimapBlips = blips,
             minimapFloors = mapFloorZones.map {
                 MinimapRect(
@@ -4399,6 +4432,7 @@ class GameEngine {
             hvtRemainingCount = (hvtTargetCount - hvtKills).coerceAtLeast(0),
             stage1Exploration = stage1Exploration?.toHudSnapshot(worldWidth, worldHeight),
             sandboxExploration = sandboxExploration?.toHudSnapshot(),
+            cosmeticPreviewWeapon = if (isSandboxMode) sandboxCosmeticWeapon else null,
             frameTick = frameTick
         )
     }

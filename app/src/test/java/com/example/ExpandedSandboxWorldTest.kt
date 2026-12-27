@@ -53,7 +53,7 @@ class ExpandedSandboxWorldTest {
         assertEquals(5400f, engine.worldHeight, 0.01f)
         assertEquals(4200f, engine.activeMap.playerSpawnX, 0.01f)
         assertEquals(2700f, engine.activeMap.playerSpawnY, 0.01f)
-        assertEquals(1.15f, engine.stageCameraZoomMultiplier(), 0.001f)
+        assertEquals(1.38f, engine.stageCameraZoomMultiplier(), 0.001f)
         assertEquals(9f, (engine.worldWidth * engine.worldHeight) / (2800f * 1800f), 0.001f)
         assertEquals(1, CampaignData.TOTAL_STAGES)
         assertEquals(1, CampaignData.CHAPTER_COUNT)

@@ -47,21 +47,29 @@ private fun formatHudClock(seconds: Int): String {
 fun GameHud(
     hud: HudSnapshot,
     onPause: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    graphicsPreset: com.example.game.GraphicsPreset = com.example.game.GraphicsPreset.HIGH,
+    onExpandMap: () -> Unit = {},
+    onOpenCosmeticPreview: (() -> Unit)? = null
 ) {
     val visualCfg = com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber)
     if (visualCfg.useMinimalHud) {
         Stage1GameHud(
             hud = hud,
             onPause = onPause,
-            modifier = modifier
+            modifier = modifier,
+            graphicsPreset = graphicsPreset,
+            onExpandMap = onExpandMap,
+            onOpenCosmeticPreview = onOpenCosmeticPreview
         )
         return
     }
     LegacyGameHud(
         hud = hud,
         onPause = onPause,
-        modifier = modifier
+        modifier = modifier,
+        graphicsPreset = graphicsPreset,
+        onExpandMap = onExpandMap
     )
 }
 
@@ -69,7 +77,9 @@ fun GameHud(
 internal fun LegacyGameHud(
     hud: HudSnapshot,
     onPause: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    graphicsPreset: com.example.game.GraphicsPreset = com.example.game.GraphicsPreset.HIGH,
+    onExpandMap: () -> Unit = {}
 ) {
     Box(
         modifier = modifier
@@ -752,7 +762,11 @@ internal fun LegacyGameHud(
             }
 
             if (com.example.game.StageVisualDefaults.resolve(hud.chapterNumber, hud.stageNumber).useMinimalHud) {
-                Stage1TacticalMinimap(hud = hud)
+                Stage1TacticalMinimap(
+                    hud = hud,
+                    graphicsPreset = graphicsPreset,
+                    onExpandMap = onExpandMap
+                )
             } else {
                 TacticalMinimap(hud = hud)
             }

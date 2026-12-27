@@ -217,6 +217,8 @@ private fun RhdApp(
     val scope = rememberCoroutineScope()
 
     val screen by viewModel.screen.collectAsStateWithLifecycle()
+    val isFullMapOpen by viewModel.isFullMapOpen.collectAsStateWithLifecycle()
+    val isCosmeticPreviewOpen by viewModel.isCosmeticPreviewOpen.collectAsStateWithLifecycle()
     val loadingState by viewModel.loadingState.collectAsStateWithLifecycle()
     val connectionLost by viewModel.connectionLost.collectAsStateWithLifecycle()
     val isRetrying by viewModel.isRetryingConnection.collectAsStateWithLifecycle()
@@ -387,8 +389,8 @@ private fun RhdApp(
 
     val density = LocalDensity.current.density
 
-    LaunchedEffect(screen, connectionLost, authPrompt, isPlayUnlocked) {
-        if (screen != GameScreen.PLAYING || connectionLost || authPrompt != AuthPromptState.Hidden || !isPlayUnlocked) {
+    LaunchedEffect(screen, isFullMapOpen, isCosmeticPreviewOpen, connectionLost, authPrompt, isPlayUnlocked) {
+        if (screen != GameScreen.PLAYING || isFullMapOpen || isCosmeticPreviewOpen || connectionLost || authPrompt != AuthPromptState.Hidden || !isPlayUnlocked) {
             return@LaunchedEffect
         }
         var lastNanos = 0L
@@ -418,7 +420,9 @@ private fun RhdApp(
     }
 
     BackHandler(
-        enabled = showVersionHistory ||
+        enabled = isFullMapOpen ||
+            isCosmeticPreviewOpen ||
+            showVersionHistory ||
             activeSettingsTab != null ||
             authPrompt != AuthPromptState.Hidden ||
             (screen != GameScreen.MENU && screen != GameScreen.LOADING)
@@ -428,6 +432,14 @@ private fun RhdApp(
                 authError = null
                 viewModel.dismissAuthPrompt()
             }
+            return@BackHandler
+        }
+        if (isCosmeticPreviewOpen) {
+            viewModel.closeCosmeticPreview()
+            return@BackHandler
+        }
+        if (isFullMapOpen) {
+            viewModel.closeFullMap()
             return@BackHandler
         }
         if (showVersionHistory) {
@@ -660,7 +672,7 @@ private fun RhdApp(
                         graphicsPreset = graphicsPreset
                     )
 
-                    if (screen == GameScreen.PLAYING && !hud.isPlayerDying && !hud.isPlayerCelebrating) {
+                    if (screen == GameScreen.PLAYING && !isFullMapOpen && !isCosmeticPreviewOpen && !hud.isPlayerDying && !hud.isPlayerCelebrating) {
                         ControlsOverlay(
                             hud = hud,
                             movementMode = movementMode,
@@ -673,7 +685,38 @@ private fun RhdApp(
                         )
                         GameHud(
                             hud = hud,
-                            onPause = viewModel::pause
+                            onPause = viewModel::pause,
+                            graphicsPreset = graphicsPreset,
+                            onExpandMap = viewModel::openFullMap,
+                            onOpenCosmeticPreview = if (hud.missionType == com.example.game.MissionType.SANDBOX) {
+                                viewModel::openCosmeticPreview
+                            } else null
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = isFullMapOpen && screen == GameScreen.PLAYING && !connectionLost,
+                        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = tween(150)),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        com.example.ui.FullWorldMapOverlay(
+                            hud = hud,
+                            graphicsPreset = graphicsPreset,
+                            onClose = viewModel::closeFullMap
+                        )
+                    }
+
+                    AnimatedVisibility(
+                        visible = isCosmeticPreviewOpen && screen == GameScreen.PLAYING && !connectionLost,
+                        enter = fadeIn(tween(150)) + scaleIn(initialScale = 0.96f, animationSpec = tween(150)),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        com.example.ui.SandboxCosmeticPreviewOverlay(
+                            equippedWeapon = hud.weapon,
+                            previewWeapon = hud.cosmeticPreviewWeapon,
+                            graphicsPreset = graphicsPreset,
+                            onSelectWeapon = viewModel::selectSandboxCosmeticWeapon,
+                            onClose = viewModel::closeCosmeticPreview
                         )
                     }
 

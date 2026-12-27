@@ -216,17 +216,17 @@ class Pure2DConversionTest {
             engine.updateViewport(w, h, density)
             val expectedBase = (h / 720f).coerceIn(0.75f, 1.85f) * (if (density > 3.2f) 1.0f else 1.04f)
 
-            // Stage 1 uses configurable 1.15f zoom multiplier without double-applying
+            // Stage 1 uses configurable 1.38f zoom multiplier without double-applying
             engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
             assertEquals(GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.stageCameraZoomMultiplier(), 0.0001f)
             assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
 
-            // Re-applying updateViewport & restarting Stage 1 must never double-multiply 1.15f
+            // Re-applying updateViewport & restarting Stage 1 must never double-multiply 1.38f
             engine.updateViewport(w, h, density)
             engine.startStage(CampaignData.getStage(0), Difficulty.VETERAN)
             assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)
 
-            // Stages 2..150 now inherit the shared 1.15f camera zoom baseline (applied once)
+            // Future stages inherit the shared 1.38f camera zoom baseline (applied once)
             engine.startStage(CampaignData.getStage(1), Difficulty.VETERAN)
             assertEquals(GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.stageCameraZoomMultiplier(), 0.0001f)
             assertEquals(expectedBase * GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM, engine.worldScale, 0.001f)

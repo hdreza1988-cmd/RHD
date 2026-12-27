@@ -36,6 +36,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.Checkroom
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
@@ -107,7 +108,10 @@ private fun formatMinimalClock(seconds: Int): String {
 fun Stage1GameHud(
     hud: HudSnapshot,
     onPause: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    graphicsPreset: com.example.game.GraphicsPreset = com.example.game.GraphicsPreset.HIGH,
+    onExpandMap: () -> Unit = {},
+    onOpenCosmeticPreview: (() -> Unit)? = null
 ) {
     var showObjectiveDetail by remember { mutableStateOf(false) }
 
@@ -1028,15 +1032,64 @@ fun Stage1GameHud(
             }
         }
 
-        // TOP-RIGHT: Minimal Pause Control (48dp touch target, top-aligned cleanly beside Minimap)
+        // TOP-RIGHT: Optional Sandbox Cosmetic Button + Minimal Pause Control + Tactical Minimap
         Row(
             verticalAlignment = Alignment.Top,
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.align(Alignment.TopEnd)
         ) {
+            if (hud.missionType == MissionType.SANDBOX && onOpenCosmeticPreview != null) {
+                Stage1SandboxCosmeticButton(
+                    isPreviewActive = hud.cosmeticPreviewWeapon != null,
+                    onClick = onOpenCosmeticPreview
+                )
+            }
+
             Stage1MinimalPauseButton(onPause = onPause)
 
-            Stage1TacticalMinimap(hud = hud)
+            Stage1TacticalMinimap(
+                hud = hud,
+                graphicsPreset = graphicsPreset,
+                onExpandMap = onExpandMap
+            )
+        }
+    }
+}
+
+@Composable
+private fun Stage1SandboxCosmeticButton(
+    isPreviewActive: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val openDesc = stringResource(R.string.sandbox_cosmetic_open_desc)
+    val accent = if (isPreviewActive) TacticalAmberBright else TacticalCyan
+    Box(
+        contentAlignment = Alignment.TopEnd,
+        modifier = modifier
+            .sizeIn(minWidth = 48.dp, minHeight = 48.dp)
+            .clickable(
+                role = Role.Button,
+                onClickLabel = openDesc,
+                onClick = onClick
+            )
+            .semantics(mergeDescendants = true) { contentDescription = openDesc }
+            .testTag("hud_sandbox_cosmetic_button")
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .size(36.dp)
+                .clip(RoundedCornerShape(9.dp))
+                .background(if (isPreviewActive) Color(0xCC241C0E) else Color(0xA80D1216))
+                .border(0.9.dp, accent.copy(alpha = if (isPreviewActive) 0.85f else 0.55f), RoundedCornerShape(9.dp))
+        ) {
+            Icon(
+                imageVector = Icons.Filled.Checkroom,
+                contentDescription = null,
+                tint = accent,
+                modifier = Modifier.size(18.dp)
+            )
         }
     }
 }

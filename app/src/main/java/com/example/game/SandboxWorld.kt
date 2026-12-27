@@ -186,6 +186,47 @@ class SandboxWorldData(
     val chunkWidth: Float get() = config.chunkWidth
     val chunkHeight: Float get() = config.chunkHeight
 
+    /** Pre-cached normalized minimap geometry (allocated once per world config, reused every frame). */
+    val cachedMinimapZones: List<SandboxMinimapZone> by lazy {
+        val w = worldWidth.coerceAtLeast(1f)
+        val h = worldHeight.coerceAtLeast(1f)
+        zoneRegions.map { zr ->
+            SandboxMinimapZone(
+                nx = (zr.cx / w).coerceIn(0f, 1f),
+                ny = (zr.cy / h).coerceIn(0f, 1f),
+                nrx = (zr.rx / w).coerceIn(0f, 1f),
+                nry = (zr.ry / h).coerceIn(0f, 1f),
+                tintArgb = zr.zone.minimapTintArgb
+            )
+        }
+    }
+
+    val cachedMinimapPaths: List<SandboxMinimapPath> by lazy {
+        val w = worldWidth.coerceAtLeast(1f)
+        val h = worldHeight.coerceAtLeast(1f)
+        paths.map { seg ->
+            SandboxMinimapPath(
+                nx1 = (seg.x1 / w).coerceIn(0f, 1f),
+                ny1 = (seg.y1 / h).coerceIn(0f, 1f),
+                nx2 = (seg.x2 / w).coerceIn(0f, 1f),
+                ny2 = (seg.y2 / h).coerceIn(0f, 1f),
+                isHiddenTrail = seg.isHiddenTrail
+            )
+        }
+    }
+
+    val cachedMinimapMicroLandmarks: List<SandboxMinimapMicroLandmark> by lazy {
+        val w = worldWidth.coerceAtLeast(1f)
+        val h = worldHeight.coerceAtLeast(1f)
+        microLandmarks.map { ml ->
+            SandboxMinimapMicroLandmark(
+                nx = (ml.x / w).coerceIn(0f, 1f),
+                ny = (ml.y / h).coerceIn(0f, 1f),
+                accentArgb = ml.accentArgb
+            )
+        }
+    }
+
     fun chunkIndex(col: Int, row: Int): Int = row * chunkCols + col
 
     companion object {
@@ -868,26 +909,13 @@ class SandboxExplorationState(
                     nx = (p.x / w).coerceIn(0f, 1f),
                     ny = (p.y / h).coerceIn(0f, 1f),
                     discovered = p.discovered,
-                    accentArgb = p.spec.accentArgb
+                    accentArgb = p.spec.accentArgb,
+                    subtitle = p.spec.subtitle
                 )
             },
-            zones = worldData.zoneRegions.map { zr ->
-                SandboxMinimapZone(
-                    nx = (zr.cx / w).coerceIn(0f, 1f),
-                    ny = (zr.cy / h).coerceIn(0f, 1f),
-                    nrx = (zr.rx / w).coerceIn(0f, 1f),
-                    nry = (zr.ry / h).coerceIn(0f, 1f),
-                    tintArgb = zr.zone.minimapTintArgb
-                )
-            },
-            paths = worldData.paths.filter { !it.isHiddenTrail }.map { seg ->
-                SandboxMinimapPath(
-                    nx1 = (seg.x1 / w).coerceIn(0f, 1f),
-                    ny1 = (seg.y1 / h).coerceIn(0f, 1f),
-                    nx2 = (seg.x2 / w).coerceIn(0f, 1f),
-                    ny2 = (seg.y2 / h).coerceIn(0f, 1f)
-                )
-            },
+            zones = worldData.cachedMinimapZones,
+            paths = worldData.cachedMinimapPaths,
+            microLandmarks = worldData.cachedMinimapMicroLandmarks,
             discoveredCount = discoveredIds.size,
             totalCount = pois.size,
             currentAreaName = currentAreaName,
@@ -906,7 +934,8 @@ data class SandboxPoiBlip(
     val nx: Float,
     val ny: Float,
     val discovered: Boolean,
-    val accentArgb: Int
+    val accentArgb: Int,
+    val subtitle: String = ""
 )
 
 @Immutable
@@ -923,7 +952,15 @@ data class SandboxMinimapPath(
     val nx1: Float,
     val ny1: Float,
     val nx2: Float,
-    val ny2: Float
+    val ny2: Float,
+    val isHiddenTrail: Boolean = false
+)
+
+@Immutable
+data class SandboxMinimapMicroLandmark(
+    val nx: Float,
+    val ny: Float,
+    val accentArgb: Int
 )
 
 @Immutable
@@ -937,5 +974,6 @@ data class SandboxExplorationHud(
     val toastTitle: String? = null,
     val toastSubtitle: String? = null,
     val toastAccentArgb: Int = 0xFF64B5F6.toInt(),
-    val toastAlpha: Float = 0f
+    val toastAlpha: Float = 0f,
+    val microLandmarks: List<SandboxMinimapMicroLandmark> = emptyList()
 )

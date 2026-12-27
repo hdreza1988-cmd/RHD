@@ -46,6 +46,7 @@ enum class ShootingControlMode(val label: String) {
 }
 
 enum class WeaponType(
+    val cosmeticAssetId: String,
     val shortName: String,
     val displayName: String,
     val roleLabel: String,
@@ -65,6 +66,7 @@ enum class WeaponType(
     val unlockCost: Int = 0
 ) {
     PISTOL(
+        cosmeticAssetId = "cosmetic_weapon_pistol",
         shortName = "G17",
         displayName = "Glock 17",
         roleLabel = "SIDEARM",
@@ -84,6 +86,7 @@ enum class WeaponType(
         unlockCost = 0
     ),
     REVOLVER(
+        cosmeticAssetId = "cosmetic_weapon_revolver",
         shortName = "PYTH",
         displayName = "Colt Python .357",
         roleLabel = "MAGNUM",
@@ -103,6 +106,7 @@ enum class WeaponType(
         unlockCost = 180
     ),
     MP5(
+        cosmeticAssetId = "cosmetic_weapon_mp5",
         shortName = "MP5",
         displayName = "HK MP5",
         roleLabel = "SMG",
@@ -122,6 +126,7 @@ enum class WeaponType(
         unlockCost = 240
     ),
     UZI(
+        cosmeticAssetId = "cosmetic_weapon_uzi",
         shortName = "UZI",
         displayName = "Micro Uzi",
         roleLabel = "SMG",
@@ -141,6 +146,7 @@ enum class WeaponType(
         unlockCost = 300
     ),
     REMINGTON_870(
+        cosmeticAssetId = "cosmetic_weapon_remington_870",
         shortName = "M870",
         displayName = "Remington 870",
         roleLabel = "SHOTGUN",
@@ -160,6 +166,7 @@ enum class WeaponType(
         unlockCost = 360
     ),
     SPAS_12(
+        cosmeticAssetId = "cosmetic_weapon_spas_12",
         shortName = "SPAS",
         displayName = "Franchi SPAS-12",
         roleLabel = "SHOTGUN",
@@ -179,6 +186,7 @@ enum class WeaponType(
         unlockCost = 440
     ),
     AK47(
+        cosmeticAssetId = "cosmetic_weapon_ak47",
         shortName = "AK47",
         displayName = "AK-47",
         roleLabel = "ASSAULT",
@@ -198,6 +206,7 @@ enum class WeaponType(
         unlockCost = 520
     ),
     M4A1(
+        cosmeticAssetId = "cosmetic_weapon_m4a1",
         shortName = "M4A1",
         displayName = "M4A1 Carbine",
         roleLabel = "ASSAULT",
@@ -217,6 +226,7 @@ enum class WeaponType(
         unlockCost = 600
     ),
     FAMAS(
+        cosmeticAssetId = "cosmetic_weapon_famas",
         shortName = "FMS",
         displayName = "FAMAS F1",
         roleLabel = "ASSAULT",
@@ -236,6 +246,7 @@ enum class WeaponType(
         unlockCost = 680
     ),
     M14(
+        cosmeticAssetId = "cosmetic_weapon_m14",
         shortName = "M14",
         displayName = "M14 EBR",
         roleLabel = "MARKSMAN",
@@ -255,6 +266,7 @@ enum class WeaponType(
         unlockCost = 760
     ),
     P90(
+        cosmeticAssetId = "cosmetic_weapon_p90",
         shortName = "P90",
         displayName = "FN P90",
         roleLabel = "PDW",
@@ -274,6 +286,7 @@ enum class WeaponType(
         unlockCost = 840
     ),
     M249(
+        cosmeticAssetId = "cosmetic_weapon_m249",
         shortName = "SAW",
         displayName = "M249 SAW",
         roleLabel = "LMG",
@@ -293,6 +306,7 @@ enum class WeaponType(
         unlockCost = 940
     ),
     BARRETT_M82(
+        cosmeticAssetId = "cosmetic_weapon_barrett_m82",
         shortName = "M82",
         displayName = "Barrett M82",
         roleLabel = "SNIPER",
@@ -312,6 +326,7 @@ enum class WeaponType(
         unlockCost = 1080
     ),
     RPG7(
+        cosmeticAssetId = "cosmetic_weapon_rpg7",
         shortName = "RPG",
         displayName = "RPG-7",
         roleLabel = "LAUNCHER",
@@ -331,6 +346,7 @@ enum class WeaponType(
         unlockCost = 1250
     ),
     MINIGUN(
+        cosmeticAssetId = "cosmetic_weapon_minigun",
         shortName = "M134",
         displayName = "M134 Minigun",
         roleLabel = "HEAVY",
@@ -352,6 +368,11 @@ enum class WeaponType(
 
     val isShotgun: Boolean
         get() = this == REMINGTON_870 || this == SPAS_12
+
+    companion object {
+        fun fromCosmeticAssetId(id: String): WeaponType? =
+            entries.firstOrNull { it.cosmeticAssetId == id }
+    }
 }
 
 enum class ObstacleKind {
@@ -936,6 +957,11 @@ data class HudSnapshot(
     val cameraViewNormTop: Float = 0f,
     val cameraViewNormRight: Float = 1f,
     val cameraViewNormBottom: Float = 1f,
+    val worldWidth: Float = SandboxWorldConfig.DEFAULT_WIDTH,
+    val worldHeight: Float = SandboxWorldConfig.DEFAULT_HEIGHT,
+    val viewportWorldWidth: Float = 892f,
+    val viewportWorldHeight: Float = 502f,
+    val localMinimapSpanMultiplier: Float = MinimapViewportMath.DEFAULT_LOCAL_SPAN_MULTIPLIER,
     val minimapBlips: List<MinimapBlip> = emptyList(),
     val minimapFloors: List<MinimapRect> = emptyList(),
     val minimapLanes: List<MinimapRect> = emptyList(),
@@ -963,9 +989,16 @@ data class HudSnapshot(
     val hvtRemainingCount: Int = 0,
     val stage1Exploration: Stage1ExplorationHud? = null,
     val sandboxExploration: SandboxExplorationHud? = null,
+    val cosmeticPreviewWeapon: WeaponType? = null,
     val isSandboxTestRun: Boolean = false,
     val frameTick: Long = 0L
-)
+) {
+    val activeHeldVisualWeapon: WeaponType
+        get() = cosmeticPreviewWeapon ?: weapon
+
+    val activeCosmeticAssetId: String
+        get() = activeHeldVisualWeapon.cosmeticAssetId
+}
 
 @Immutable
 data class Stage1SectorBlip(

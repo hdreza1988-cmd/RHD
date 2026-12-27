@@ -31,7 +31,7 @@ data class StageVisualConfig(
     val environmentOverrideKey: String? = null
 ) {
     companion object {
-        const val DEFAULT_CAMERA_ZOOM = 1.15f
+        const val DEFAULT_CAMERA_ZOOM = 1.38f
         const val DEFAULT_PLAYER_VISUAL_SCALE = 1.30f
         const val DEFAULT_OFFSCREEN_SAFETY_MARGIN = 80f
         const val SANDBOX_EMPTY_KEY = "SANDBOX_EMPTY_LAB"

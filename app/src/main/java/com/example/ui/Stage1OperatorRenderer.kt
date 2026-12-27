@@ -40,11 +40,11 @@ internal object Stage1OperatorRenderer {
     private const val RAD_TO_DEG = (180.0 / PI).toFloat()
 
     // Desert sun vector matching Stage1DesertObstacleRenderer cast shadows (+SE)
-    // Tight umbra directly anchors boots/hips so enlarged operator never looks floating.
-    private const val SHADOW_UMBRA_X = 2.4f
-    private const val SHADOW_UMBRA_Y = 3.0f
-    private const val SHADOW_PENUMBRA_X = 5.4f
-    private const val SHADOW_PENUMBRA_Y = 6.8f
+    // Soft grounded contact umbra directly beneath boots/torso + subtle SE penumbra.
+    private const val SHADOW_UMBRA_X = 1.6f
+    private const val SHADOW_UMBRA_Y = 2.0f
+    private const val SHADOW_PENUMBRA_X = 4.5f
+    private const val SHADOW_PENUMBRA_Y = 5.6f
     private const val WORLD_SUN_LIGHT_ANGLE_RAD = -2.24f // NW warm afternoon sun
 
     // Reusable Canvas primitives (zero per-frame allocations)
@@ -57,6 +57,10 @@ internal object Stage1OperatorRenderer {
     }
     private val rect = RectF()
     private val tmpPath = Path()
+    private val armPath = Path()
+    private val armEdgePath = Path()
+    private val armHighlightPath = Path()
+    private val legPath = Path()
     private val shaderMatrix = android.graphics.Matrix()
 
     // Cached unit-space gradients positioned via shaderMatrix (zero per-frame allocations)
@@ -70,6 +74,12 @@ internal object Stage1OperatorRenderer {
         1f, 0f, -1f, 0f,
         intArrayOf(0x1EFFE4B5, 0x00000000, 0x1E120D08),
         floatArrayOf(0f, 0.50f, 1f),
+        Shader.TileMode.CLAMP
+    )
+    private val sleeveShadeGrad = LinearGradient(
+        0f, 0f, 1f, 0f,
+        intArrayOf(Palette.CHARCOAL_BASE, 0xFF3A4450.toInt(), Palette.CHARCOAL_MID),
+        floatArrayOf(0f, 0.52f, 1f),
         Shader.TileMode.CLAMP
     )
     private val laserAmberGrad = LinearGradient(
@@ -166,6 +176,7 @@ internal object Stage1OperatorRenderer {
         val baseScale = (p.radius / 20f).coerceAtLeast(1f)
         val visualScale = baseScale * engine.stage1PlayerVisualScaleMultiplier
         val effRange = engine.armoryState.effectiveRange(p.weapon)
+        val heldWeapon = engine.resolvedHeldWeaponVisual()
 
         val tier = presetTier(graphicsPreset, engine)
         val sprites = Stage1OperatorSpriteCache.getOrBuild()
@@ -217,7 +228,7 @@ internal object Stage1OperatorRenderer {
             } else {
                 (effRange * 0.42f).coerceAtMost(190f)
             }
-            val muzzleDist = (5.0f + operatorWeaponMuzzleOffset(p.weapon)) * visualScale
+            val muzzleDist = (5.0f + operatorWeaponMuzzleOffset(heldWeapon)) * visualScale
             val startX = p.x + cos(p.aimAngle) * muzzleDist
             val startY = p.y + sin(p.aimAngle) * muzzleDist
             val endX = p.x + cos(p.aimAngle) * laserLen
@@ -367,8 +378,8 @@ internal object Stage1OperatorRenderer {
         val reloadTuckKick = if (reloadBlend > 0.05f && reloadPhase in 0.68f..0.90f) {
             sin(((reloadPhase - 0.68f) / 0.22f) * PI.toFloat()) * 1.6f * reloadBlend
         } else 0f
-        val gunRecoilX = 5.0f - (p.recoilOffset * 0.65f + shootKick * 3.8f) * (1f - reloadBlend * 0.72f) - reloadTuckKick
-        val weaponMountY = 10.6f
+        val gunRecoilX = 3.8f - (p.recoilOffset * 0.65f + shootKick * 3.8f) * (1f - reloadBlend * 0.72f) - reloadTuckKick
+        val weaponMountY = 8.6f
         val isDashing = p.dashTimer > 0f
         val hitMix = (p.hitFlash * 0.55f).coerceIn(0f, 0.55f)
         val muzzleMax = if (p.weapon == WeaponType.RPG7) 0.14f else 0.065f
@@ -384,7 +395,7 @@ internal object Stage1OperatorRenderer {
 
         // Muzzle light bloom beneath/around gun barrel (tight local desert bounce)
         if (muzzleFlashActive && tier >= 1) {
-            val muzzleLen = operatorWeaponMuzzleOffset(p.weapon)
+            val muzzleLen = operatorWeaponMuzzleOffset(heldWeapon)
             val mx = gunRecoilX + muzzleLen + 5f
             val my = weaponMountY
             val bloomGrad = if (p.overchargeTimer > 0f) muzzleBloomCyanGrad else muzzleBloomAmberGrad
@@ -401,23 +412,26 @@ internal object Stage1OperatorRenderer {
         }
 
         // Layer 8a: Field jacket rear hem with subtle secondary flutter & turn drag
-        val hemFlutter = if (isDead) 0f else sin(p.idlePhase * 2.2f) * (0.9f + moveBlend * 1.4f)
-        val hemLagX = if (isDead) -deathT * 2f else -(moveBlend * 1.8f + (if (isDashing) 3.8f else 0f) + shootKick * 0.8f)
-        val hemRot = if (isDead) deathT * 6f else (walkCycle * 3.8f * moveBlend + hemFlutter + turnLagDeg * 0.65f)
+        val hemFlutter = if (isDead) 0f else sin(p.idlePhase * 2.2f) * (0.7f + moveBlend * 1.1f)
+        val hemLagX = if (isDead) -deathT * 1.8f else -(moveBlend * 1.3f + (if (isDashing) 2.8f else 0f) + shootKick * 0.6f)
+        val hemRot = if (isDead) deathT * 5f else (walkCycle * 3.2f * moveBlend + hemFlutter + turnLagDeg * 0.55f)
         canvas.save()
-        canvas.translate(hemLagX, hemFlutter * 0.45f)
+        canvas.translate(hemLagX, hemFlutter * 0.4f)
         canvas.rotate(hemRot)
         drawSprite(canvas, sprites.jacketHem, bitmapPaint)
         canvas.restore()
 
         // Layer 8b: Compact tactical backpack (secondary bounce, sway & turn drag)
-        val packLagX = if (isDead) -deathT * 1.5f else -1.5f - (moveBlend * 1.45f + (if (isDashing) 2.6f else 0f) + shootKick * 1.1f - idleBreath * 0.35f * (1f - moveBlend))
-        val packSwayY = if (isDead) 0f else (walkCounter * 0.95f * moveBlend + idleSway * 0.25f * (1f - moveBlend))
-        val packRot = if (isDead) deathT * 5f else (walkCycle * 2.4f * moveBlend + turnLagDeg * 0.72f)
-        // Shoulder anchor bridging straps so ZERO gap ever appears during secondary sway
+        val packLagX = if (isDead) -deathT * 1.4f else -0.6f - (moveBlend * 1.15f + (if (isDashing) 2.2f else 0f) + shootKick * 0.9f - idleBreath * 0.25f * (1f - moveBlend))
+        val packSwayY = if (isDead) 0f else (walkCounter * 0.8f * moveBlend + idleSway * 0.2f * (1f - moveBlend))
+        val packRot = if (isDead) deathT * 4.5f else (walkCycle * 2.1f * moveBlend + turnLagDeg * 0.62f)
+        // Shoulder anchor bridging straps aligned to torso harness (±6.4f) so ZERO gap appears during sway
         fillPaint.color = Palette.BROWN_DEEP
-        canvas.drawRect(-12.5f, -9.2f, -3.5f, -6.0f, fillPaint)
-        canvas.drawRect(-12.5f, 6.0f, -3.5f, 9.2f, fillPaint)
+        canvas.drawRect(-10.0f, -7.5f, -3.5f, -5.3f, fillPaint)
+        canvas.drawRect(-10.0f, 5.3f, -3.5f, 7.5f, fillPaint)
+        fillPaint.color = Palette.BROWN_BASE
+        canvas.drawRect(-9.7f, -7.1f, -3.8f, -5.7f, fillPaint)
+        canvas.drawRect(-9.7f, 5.7f, -3.8f, 7.1f, fillPaint)
         canvas.save()
         canvas.translate(packLagX, packSwayY)
         canvas.rotate(packRot)
@@ -427,39 +441,39 @@ internal object Stage1OperatorRenderer {
         // Layer 8c: Sculpted charcoal field jacket, olive plate carrier & warm-brown shemagh
         drawSprite(canvas, sprites.torso, bitmapPaint)
 
-        // Subtle hurt/hit flash rim on torso
+        // Subtle hurt/hit tint on chest rig (stays cleanly inside vest bounds with zero shoulder seam)
         if (hurtT > 0.1f) {
-            strokePaint.color = (crimsonArgb and 0x00FFFFFF) or ((hurtT * 0.85f * 255).toInt() shl 24)
-            strokePaint.strokeWidth = 2.0f
-            rect.set(-10.5f, -19.2f, 10.8f, 19.2f)
-            canvas.drawRoundRect(rect, 11f, 11f, strokePaint)
+            fillPaint.shader = null
+            fillPaint.color = (crimsonArgb and 0x00FFFFFF) or ((hurtT * 0.28f * 255).toInt() shl 24)
+            rect.set(-5.6f, -9.8f, 8.4f, 9.8f)
+            canvas.drawRoundRect(rect, 5.5f, 5.5f, fillPaint)
         }
 
-        // Layer 8d: Weapon silhouette (aligned ahead of firing pocket, smoothly tucked downward/inward during reload)
-        val weaponShiftX = if (isDead) deathT * 11f else -4.6f * reloadBlend
-        val weaponShiftY = if (isDead) deathT * 14f else -5.4f * reloadBlend
+        // Layer 8d: Pre-baked cohesive 2D held-item artwork tucked cleanly against right shoulder
+        val weaponShiftX = if (isDead) deathT * 11f else -4.2f * reloadBlend
+        val weaponShiftY = if (isDead) deathT * 14f else -4.4f * reloadBlend
         val weaponRotDeg = if (isDead) deathT * 36f else (-30f * reloadBlend - shootKick * 2.4f * (1f - reloadBlend))
         val weaponScale = if (isDead) 1f else (1f - 0.13f * reloadBlend)
         val weaponPivotX = gunRecoilX + weaponShiftX
         val weaponPivotY = weaponMountY + weaponShiftY
-        val isTwoHanded = p.weapon != WeaponType.PISTOL && p.weapon != WeaponType.REVOLVER
         canvas.save()
         canvas.translate(weaponPivotX, weaponPivotY)
         canvas.rotate(weaponRotDeg)
         canvas.scale(weaponScale, weaponScale)
-        drawDesertWeaponSilhouette(canvas, p.weapon, p.overchargeTimer > 0f && !isDead, showHighlight = tier >= 1)
+        drawCachedWeapon(canvas, sprites, heldWeapon, p.overchargeTimer > 0f && !isDead)
         canvas.restore()
 
-        // Layer 8e: Articulated 2-bone IK arms + armored warm-brown tactical gloves
-        // Keep right firing glove locked directly onto the rotated/lowered weapon grip
+        // Layer 8e: Continuous anatomical IK sleeves + stylized top-down tactical gloves
+        // Offset gloves onto right grip cheek & left handguard cheek so the weapon's top rail & optic stay crisp
         val gripRad = weaponRotDeg * (PI / 180.0).toFloat()
         val gripCos = cos(gripRad)
         val gripSin = sin(gripRad)
-        val localGripX = 7.2f * weaponScale
-        val rightShoulderX = 2.6f
-        val rightShoulderY = 14.2f
-        val rightHandX = if (isDead) 5f + deathT * 6f else weaponPivotX + localGripX * gripCos
-        val rightHandY = if (isDead) 20f + deathT * 8f else weaponPivotY + localGripX * gripSin
+        val localGripX = operatorRightGripX(heldWeapon) * weaponScale
+        val localGripY = operatorRightGripY(heldWeapon) * weaponScale
+        val rightShoulderX = 0.8f
+        val rightShoulderY = 10.6f
+        val rightHandX = if (isDead) 5f + deathT * 6f else weaponPivotX + localGripX * gripCos - localGripY * gripSin
+        val rightHandY = if (isDead) 19f + deathT * 8f else weaponPivotY + localGripX * gripSin + localGripY * gripCos
         drawArticulatedArm(
             c = canvas,
             sprites = sprites,
@@ -468,17 +482,20 @@ internal object Stage1OperatorRenderer {
             hx = rightHandX,
             hy = rightHandY,
             bendSign = 1f,
+            isLeft = false,
+            weaponRotDeg = weaponRotDeg,
+            gripAlignBlend = if (isDead) 0f else 0.50f,
             showDetail = tier >= 1
         )
 
-        val leftShoulderX = 3.2f
-        val leftShoulderY = -13.6f
-        val normalSupportX = (if (isTwoHanded) 13.8f else 8.6f) * weaponScale
-        val normalSupportY = if (isTwoHanded) -2.4f else -2.8f
+        val leftShoulderX = 1.0f
+        val leftShoulderY = -10.6f
+        val normalSupportX = operatorLeftSupportX(heldWeapon) * weaponScale
+        val normalSupportY = operatorLeftSupportY(heldWeapon) * weaponScale
         val forendX = weaponPivotX + normalSupportX * gripCos - normalSupportY * gripSin
         val forendY = weaponPivotY + normalSupportX * gripSin + normalSupportY * gripCos
-        val magwellX = weaponPivotX + (10.5f * weaponScale) * gripCos
-        val magwellY = weaponPivotY + (10.5f * weaponScale) * gripSin
+        val magwellX = weaponPivotX + (10.4f * weaponScale) * gripCos
+        val magwellY = weaponPivotY + (10.4f * weaponScale) * gripSin
 
         // Two-beat magazine-swap hand path during reload, blended seamlessly with reloadBlend
         val reloadLeftX: Float
@@ -556,6 +573,7 @@ internal object Stage1OperatorRenderer {
             canvas.restore()
         }
 
+        val leftGripBlend = if (isDead || collectT > 0.02f || hurtT > 0.05f || reloadBlend > 0.1f) 0f else 0.36f
         drawArticulatedArm(
             c = canvas,
             sprites = sprites,
@@ -564,12 +582,14 @@ internal object Stage1OperatorRenderer {
             hx = leftHandX,
             hy = leftHandY,
             bendSign = -1f,
+            isLeft = true,
+            weaponRotDeg = weaponRotDeg,
+            gripAlignBlend = leftGripBlend,
             showDetail = tier >= 1
         )
 
-        // Layer 8f: Head, tactical field cap/helmet, amber brow goggles & comms headset
-        // Scaled to 0.78x so shoulders, olive plate carrier, leather straps & shemagh collar read cleanly!
-        val headScale = 0.78f
+        // Layer 8f: Sleek head, peaked patrol cap & amber visor (collar, chest rig & shoulders stay separated)
+        val headScale = 0.94f
         val headTiltDeg = when {
             isDead -> -deathT * 24f
             collectT > 0.05f -> collectArc * 8f
@@ -579,7 +599,7 @@ internal object Stage1OperatorRenderer {
         val headShiftX = if (isDead) {
             -deathT * 2.0f
         } else {
-            1.2f - hurtImpulse * 1.6f - shootKick * 0.8f + reloadBlend * 0.75f + idleBreath * 0.3f * (1f - moveBlend)
+            0.5f - hurtImpulse * 1.4f - shootKick * 0.7f + reloadBlend * 0.6f + idleBreath * 0.25f * (1f - moveBlend)
         }
         canvas.save()
         canvas.translate(headShiftX, 0f)
@@ -588,20 +608,20 @@ internal object Stage1OperatorRenderer {
         drawSprite(canvas, sprites.head, bitmapPaint)
         canvas.restore()
 
-        // Layer 8g: World-locked desert sun subtle directional shading strictly clipped to torso contour (HIGH/ULTRA)
+        // Layer 8g: World-locked subtle directional shading strictly clipped to torso contour (HIGH/ULTRA)
         if (tier >= 2) {
             val localSunAngle = WORLD_SUN_LIGHT_ANGLE_RAD - (torsoHeading + torsoTwistDeg * (PI / 180.0).toFloat())
             canvas.save()
             tmpPath.reset()
-            rect.set(-10.2f, -17.6f, 10.4f, 17.6f)
-            tmpPath.addRoundRect(rect, 10.5f, 10.5f, Path.Direction.CW)
+            rect.set(-6.6f, -13.6f, 9.2f, 13.6f)
+            tmpPath.addRoundRect(rect, 7.6f, 7.6f, Path.Direction.CW)
             canvas.clipPath(tmpPath)
             shaderMatrix.reset()
-            shaderMatrix.setScale(16f, 16f)
+            shaderMatrix.setScale(13.0f, 13.0f)
             shaderMatrix.postRotate(localSunAngle * RAD_TO_DEG)
             sunShadeGrad.setLocalMatrix(shaderMatrix)
             fillPaint.shader = sunShadeGrad
-            canvas.drawRect(-12f, -19f, 12f, 19f, fillPaint)
+            canvas.drawRect(-8f, -15f, 11f, 15f, fillPaint)
             fillPaint.shader = null
             canvas.restore()
         }
@@ -623,13 +643,13 @@ internal object Stage1OperatorRenderer {
         // Hit-flash white overlay clipped to torso contour
         if (hitMix > 0.04f) {
             fillPaint.color = Color.argb((hitMix * 90).toInt().coerceIn(0, 90), 255, 240, 225)
-            rect.set(-10.5f, -18.5f, 10.8f, 18.5f)
-            canvas.drawRoundRect(rect, 10.5f, 10.5f, fillPaint)
+            rect.set(-6.6f, -13.6f, 9.2f, 13.6f)
+            canvas.drawRoundRect(rect, 7.6f, 7.6f, fillPaint)
         }
 
-        // Layer 8i: Stylized multi-jet tactical muzzle flash & fading barrel wisp (aligned with weapon barrel)
+        // Layer 8i: Stylized multi-jet tactical muzzle flash & fading barrel wisp (aligned with held weapon barrel)
         if (!isDead) {
-            val muzzleLocalX = operatorWeaponMuzzleOffset(p.weapon)
+            val muzzleLocalX = operatorWeaponMuzzleOffset(heldWeapon)
             if (flashRatio > 0f) {
                 val flashCol = if (p.overchargeTimer > 0f) overchargeCyanArgb else laserColorArgb
                 val baseFlashSize = when (p.weapon) {
@@ -682,6 +702,170 @@ internal object Stage1OperatorRenderer {
         canvas.restore()
     }
 
+    /**
+     * Renders the exact top-down 2D operator silhouette holding [weapon] at `(centerX, centerY)`
+     * using the shared baked sprite layers and IK grip alignment for UI comparison panels.
+     */
+    fun drawCosmeticOperatorPreview(
+        canvas: Canvas,
+        weapon: WeaponType,
+        centerX: Float,
+        centerY: Float,
+        visualScale: Float,
+        aimAngleRad: Float = 0f,
+        bodyAngleRad: Float = aimAngleRad,
+        graphicsPreset: GraphicsPreset = GraphicsPreset.HIGH
+    ) {
+        val tier = when (graphicsPreset) {
+            GraphicsPreset.LOW -> 0
+            GraphicsPreset.MEDIUM -> 1
+            GraphicsPreset.HIGH -> 2
+            GraphicsPreset.ULTRA -> 3
+        }
+        val sprites = Stage1OperatorSpriteCache.getOrBuild()
+        val torsoDeg = aimAngleRad * RAD_TO_DEG
+        val legDeg = bodyAngleRad * RAD_TO_DEG
+
+        // Grounded contact shadow
+        if (tier >= 1) {
+            canvas.save()
+            canvas.translate(centerX + SHADOW_PENUMBRA_X * visualScale, centerY + SHADOW_PENUMBRA_Y * visualScale)
+            canvas.scale(visualScale, visualScale)
+            drawSprite(canvas, sprites.shadowSoft, bitmapPaint)
+            canvas.restore()
+        }
+        canvas.save()
+        canvas.translate(centerX + SHADOW_UMBRA_X * visualScale, centerY + SHADOW_UMBRA_Y * visualScale)
+        canvas.scale(visualScale * 0.96f, visualScale * 0.96f)
+        drawSprite(canvas, sprites.shadowCrisp, bitmapPaint)
+        canvas.restore()
+
+        // Lower body
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.rotate(legDeg)
+        canvas.scale(visualScale, visualScale)
+        drawLowerBodyLayer(
+            c = canvas,
+            sprites = sprites,
+            walkCycle = 0f,
+            walkCounter = 1f,
+            moveBlend = 0f,
+            isDead = false,
+            deathT = 0f,
+            showDetail = tier >= 1
+        )
+        canvas.restore()
+
+        // Upper body + held item + IK hands + headgear
+        val weaponPivotX = 3.8f
+        val weaponPivotY = 8.6f
+        canvas.save()
+        canvas.translate(centerX, centerY)
+        canvas.rotate(torsoDeg)
+        canvas.scale(visualScale, visualScale)
+
+        drawSprite(canvas, sprites.jacketHem, bitmapPaint)
+
+        fillPaint.shader = null
+        fillPaint.color = Palette.BROWN_DEEP
+        canvas.drawRect(-10.0f, -7.5f, -3.5f, -5.3f, fillPaint)
+        canvas.drawRect(-10.0f, 5.3f, -3.5f, 7.5f, fillPaint)
+        fillPaint.color = Palette.BROWN_BASE
+        canvas.drawRect(-9.7f, -7.1f, -3.8f, -5.7f, fillPaint)
+        canvas.drawRect(-9.7f, 5.7f, -3.8f, 7.1f, fillPaint)
+        canvas.save()
+        canvas.translate(-0.6f, 0f)
+        drawSprite(canvas, sprites.backpack, bitmapPaint)
+        canvas.restore()
+
+        drawSprite(canvas, sprites.torso, bitmapPaint)
+
+        canvas.save()
+        canvas.translate(weaponPivotX, weaponPivotY)
+        drawCachedWeapon(canvas, sprites, weapon, overcharged = false)
+        canvas.restore()
+
+        val rightHandX = weaponPivotX + operatorRightGripX(weapon)
+        val rightHandY = weaponPivotY + operatorRightGripY(weapon)
+        drawArticulatedArm(
+            c = canvas,
+            sprites = sprites,
+            sx = 0.8f,
+            sy = 10.6f,
+            hx = rightHandX,
+            hy = rightHandY,
+            bendSign = 1f,
+            isLeft = false,
+            weaponRotDeg = 0f,
+            gripAlignBlend = 0.50f,
+            showDetail = tier >= 1
+        )
+
+        val leftHandX = weaponPivotX + operatorLeftSupportX(weapon)
+        val leftHandY = weaponPivotY + operatorLeftSupportY(weapon)
+        drawArticulatedArm(
+            c = canvas,
+            sprites = sprites,
+            sx = 1.0f,
+            sy = -10.6f,
+            hx = leftHandX,
+            hy = leftHandY,
+            bendSign = -1f,
+            isLeft = true,
+            weaponRotDeg = 0f,
+            gripAlignBlend = 0.36f,
+            showDetail = tier >= 1
+        )
+
+        canvas.save()
+        canvas.translate(0.5f, 0f)
+        canvas.scale(0.94f, 0.94f)
+        drawSprite(canvas, sprites.head, bitmapPaint)
+        canvas.restore()
+
+        if (tier >= 2) {
+            val localSunAngle = WORLD_SUN_LIGHT_ANGLE_RAD - aimAngleRad
+            canvas.save()
+            tmpPath.reset()
+            rect.set(-6.6f, -13.6f, 9.2f, 13.6f)
+            tmpPath.addRoundRect(rect, 7.6f, 7.6f, Path.Direction.CW)
+            canvas.clipPath(tmpPath)
+            shaderMatrix.reset()
+            shaderMatrix.setScale(13.0f, 13.0f)
+            shaderMatrix.postRotate(localSunAngle * RAD_TO_DEG)
+            sunShadeGrad.setLocalMatrix(shaderMatrix)
+            fillPaint.shader = sunShadeGrad
+            canvas.drawRect(-8f, -15f, 11f, 15f, fillPaint)
+            fillPaint.shader = null
+            canvas.restore()
+        }
+
+        canvas.restore()
+    }
+
+    private fun operatorRightGripX(weapon: WeaponType): Float = when (weapon) {
+        WeaponType.PISTOL, WeaponType.REVOLVER -> 3.2f
+        WeaponType.UZI, WeaponType.MP5, WeaponType.P90 -> 4.2f
+        WeaponType.MINIGUN -> 3.8f
+        else -> 4.6f
+    }
+
+    private fun operatorRightGripY(weapon: WeaponType): Float =
+        if (weapon == WeaponType.MINIGUN) 2.6f else 1.6f
+
+    private fun operatorLeftSupportX(weapon: WeaponType): Float = when (weapon) {
+        WeaponType.PISTOL, WeaponType.REVOLVER -> 5.4f
+        WeaponType.UZI -> 11.4f
+        WeaponType.P90 -> 13.8f
+        WeaponType.MP5 -> 15.0f
+        WeaponType.MINIGUN -> 11.6f
+        else -> 16.4f
+    }
+
+    private fun operatorLeftSupportY(weapon: WeaponType): Float =
+        if (weapon == WeaponType.MINIGUN) -4.2f else -2.2f
+
     private fun reloadPoseBlendCurve(progress: Float): Float {
         val p = progress.coerceIn(0f, 1f)
         return when {
@@ -707,29 +891,30 @@ internal object Stage1OperatorRenderer {
         deathT: Float,
         showDetail: Boolean
     ) {
-        val leftStride = if (isDead) 5f + deathT * 5f else (walkCycle * 9.8f * moveBlend) + 2.2f * (1f - moveBlend)
-        val rightStride = if (isDead) -4f - deathT * 4f else (-walkCycle * 9.8f * moveBlend) - 2.2f * (1f - moveBlend)
-        val leftY = if (isDead) -10.5f - deathT * 4.5f else -8.8f
-        val rightY = if (isDead) 8.5f + deathT * 5.0f else 8.8f
+        val leftStride = if (isDead) 5f + deathT * 5f else (walkCycle * 13.4f * moveBlend) + 3.6f * (1f - moveBlend)
+        val rightStride = if (isDead) -4f - deathT * 4f else (-walkCycle * 13.4f * moveBlend) - 2.8f * (1f - moveBlend)
+        val flareY = 1.4f * moveBlend
+        val leftY = if (isDead) -10.5f - deathT * 4.5f else -7.6f - flareY
+        val rightY = if (isDead) 8.5f + deathT * 5.0f else 7.6f + flareY
 
         val leftLift = if (isDead) 0f else moveBlend * max(0f, walkCounter)
         val rightLift = if (isDead) 0f else moveBlend * max(0f, -walkCounter)
 
-        // Draw boots beneath trouser ankles
+        // Draw grounded boots beneath trouser ankles
         drawBootAt(c, sprites.bootLeft, leftStride, leftY, leftLift)
         drawBootAt(c, sprites.bootRight, rightStride, rightY, rightLift)
 
-        // Continuous charcoal trouser leg capsules from hip socket directly into ankle (zero gaps!)
-        drawTrouserLeg(c, hipX = -1.5f, hipY = -7.0f, ankleX = leftStride - 1.5f, ankleY = leftY, showDetail = showDetail)
-        drawTrouserLeg(c, hipX = -1.5f, hipY = 7.0f, ankleX = rightStride - 1.5f, ankleY = rightY, showDetail = showDetail)
+        // Continuous tapered charcoal trouser leg capsules from hip socket directly into ankle (zero gaps)
+        drawTrouserLeg(c, hipX = -1.0f, hipY = -5.8f, ankleX = leftStride - 1.2f, ankleY = leftY, showDetail = showDetail)
+        drawTrouserLeg(c, hipX = -1.0f, hipY = 5.8f, ankleX = rightStride - 1.2f, ankleY = rightY, showDetail = showDetail)
     }
 
     private fun drawBootAt(c: Canvas, boot: SpriteLayer, x: Float, y: Float, lift: Float) {
-        val scale = 1f + lift * 0.12f
-        // Grounded boot contact shadow right beneath sole to prevent any floating illusion
+        val scale = 1f + lift * 0.08f
+        // Grounded boot contact shadow directly beneath sole
         fillPaint.shader = null
-        fillPaint.color = 0x52100B06
-        rect.set(x - 6.2f + lift * 1.4f, y - 3.6f + lift * 1.6f, x + 6.4f + lift * 1.4f, y + 4.4f + lift * 1.6f)
+        fillPaint.color = 0x44100B06
+        rect.set(x - 6.4f + lift * 1.1f, y - 3.3f + lift * 1.3f, x + 6.8f + lift * 1.1f, y + 3.7f + lift * 1.3f)
         c.drawOval(rect, fillPaint)
         c.save()
         c.translate(x, y)
@@ -746,26 +931,53 @@ internal object Stage1OperatorRenderer {
         ankleY: Float,
         showDetail: Boolean
     ) {
-        // Outer dark silhouette seam
-        strokePaint.color = Palette.OUTLINE
-        strokePaint.strokeWidth = 9.4f
-        c.drawLine(hipX, hipY, ankleX, ankleY, strokePaint)
-        // Charcoal tactical cargo trouser fill
-        strokePaint.color = Palette.CHARCOAL_BASE
-        strokePaint.strokeWidth = 7.0f
-        c.drawLine(hipX, hipY, ankleX, ankleY, strokePaint)
+        val dx = ankleX - hipX
+        val dy = ankleY - hipY
+        val len = hypot(dx, dy).coerceAtLeast(0.5f)
+        val ux = dx / len
+        val uy = dy / len
+        val nx = -uy
+        val ny = ux
+
+        val rHip = 3.45f
+        val rKnee = 2.85f
+        val rAnkle = 2.25f
+        val midX = (hipX + ankleX) * 0.5f
+        val midY = (hipY + ankleY) * 0.5f
+
+        legPath.reset()
+        legPath.moveTo(hipX + nx * rHip, hipY + ny * rHip)
+        legPath.quadTo(midX + nx * rKnee, midY + ny * rKnee, ankleX + nx * rAnkle, ankleY + ny * rAnkle)
+        legPath.lineTo(ankleX - nx * rAnkle, ankleY - ny * rAnkle)
+        legPath.quadTo(midX - nx * rKnee, midY - ny * rKnee, hipX - nx * rHip, hipY - ny * rHip)
+        legPath.close()
+
+        fillPaint.shader = null
+        fillPaint.color = Palette.CHARCOAL_BASE
+        c.drawPath(legPath, fillPaint)
+
         if (showDetail) {
-            // Subtle knee fold / highlight stripe
             strokePaint.color = Palette.CHARCOAL_MID
-            strokePaint.strokeWidth = 2.6f
-            c.drawLine(hipX, hipY - 1.0f, ankleX, ankleY - 0.8f, strokePaint)
+            strokePaint.strokeWidth = 1.6f
+            c.drawLine(hipX + nx * 0.6f, hipY + ny * 0.6f, ankleX + nx * 0.4f, ankleY + ny * 0.4f, strokePaint)
         }
+
+        // Open-hip contour along outer & inner leg edges (no cut-line across hip!)
+        armEdgePath.reset()
+        armEdgePath.moveTo(hipX + nx * rHip, hipY + ny * rHip)
+        armEdgePath.quadTo(midX + nx * rKnee, midY + ny * rKnee, ankleX + nx * rAnkle, ankleY + ny * rAnkle)
+        armEdgePath.moveTo(ankleX - nx * rAnkle, ankleY - ny * rAnkle)
+        armEdgePath.quadTo(midX - nx * rKnee, midY - ny * rKnee, hipX - nx * rHip, hipY - ny * rHip)
+        strokePaint.color = Palette.EDGE_SUBTLE
+        strokePaint.strokeWidth = 0.8f
+        c.drawPath(armEdgePath, strokePaint)
     }
 
     /**
-     * Draws a continuous two-segment articulated arm using analytical 2-bone IK
-     * (upper sleeve -> elbow bend -> forearm -> cuff -> armored glove) so arms
-     * always connect solidly to both shoulder socket and weapon grip with zero gaps.
+     * Draws a continuous tapered anatomical sleeve + stylized tactical glove using
+     * analytical 2-bone IK (deltoid shoulder root -> tapered bicep -> folded elbow ->
+     * tapered forearm -> stylized glove silhouette). Open-shoulder contour prevents
+     * overlapping circles or cut lines at the torso junction.
      */
     private fun drawArticulatedArm(
         c: Canvas,
@@ -775,58 +987,154 @@ internal object Stage1OperatorRenderer {
         hx: Float,
         hy: Float,
         bendSign: Float,
+        isLeft: Boolean,
+        weaponRotDeg: Float,
+        gripAlignBlend: Float,
         showDetail: Boolean
     ) {
-        val upperLen = 8.9f
-        val foreLen = 8.6f
+        val rawReach = hypot(hx - sx, hy - sy)
+        val upperLen = if (isLeft) 9.4f else 8.2f
+        val foreLen = if (isLeft) max(8.8f, rawReach * 0.68f) else 7.6f
         solveElbowIk(sx, sy, hx, hy, upperLen, foreLen, bendSign)
         val ex = ikElbowX
         val ey = ikElbowY
 
-        // Outer dark contour for crisp arm separation against torso & terrain
-        strokePaint.color = Palette.OUTLINE
-        strokePaint.strokeWidth = 7.9f
-        c.drawLine(sx, sy, ex, ey, strokePaint)
-        c.drawLine(ex, ey, hx, hy, strokePaint)
+        val ux = ex - sx
+        val uy = ey - sy
+        val ulen = hypot(ux, uy).coerceAtLeast(0.5f)
+        val udx = ux / ulen
+        val udy = uy / ulen
+        val unx = -udy
+        val uny = udx
 
-        // Charcoal ripstop sleeve body
-        strokePaint.color = Palette.CHARCOAL_BASE
-        strokePaint.strokeWidth = 5.7f
-        c.drawLine(sx, sy, ex, ey, strokePaint)
-        strokePaint.color = Palette.CHARCOAL_MID
-        strokePaint.strokeWidth = 5.2f
-        c.drawLine(ex, ey, hx, hy, strokePaint)
+        val fx = hx - ex
+        val fy = hy - ey
+        val flen = hypot(fx, fy).coerceAtLeast(0.5f)
+        val fdx = fx / flen
+        val fdy = fy / flen
+        val fnx = -fdy
+        val fny = fdx
+
+        // Smooth bisector normal at elbow
+        val bx = unx + fnx
+        val by = uny + fny
+        val blen = hypot(bx, by)
+        val enx = if (blen > 0.1f) bx / blen else fnx
+        val eny = if (blen > 0.1f) by / blen else fny
+
+        val rS = 4.45f
+        val rB = 3.55f
+        val rE = 3.05f
+        val rF = 2.65f
+        val rW = 2.15f
+
+        val wristX = hx - fdx * 2.2f
+        val wristY = hy - fdy * 2.2f
+        val uMidX = sx + udx * (ulen * 0.44f)
+        val uMidY = sy + udy * (ulen * 0.44f)
+        val fMidX = ex + fdx * (flen * 0.52f)
+        val fMidY = ey + fdy * (flen * 0.52f)
+
+        // Tangent-continuous elbow transition anchors eliminate polygonal miter corners at the bend
+        val eSpanU = min(2.6f, ulen * 0.34f)
+        val eSpanF = min(2.6f, flen * 0.34f)
+        val ePreOutX = ex - udx * eSpanU + unx * rE
+        val ePreOutY = ey - udy * eSpanU + uny * rE
+        val ePostOutX = ex + fdx * eSpanF + fnx * rE
+        val ePostOutY = ey + fdy * eSpanF + fny * rE
+        val eApexOutX = ex + enx * (rE * 1.18f)
+        val eApexOutY = ey + eny * (rE * 1.18f)
+
+        val rEi = rE * 0.90f
+        val ePreInX = ex - udx * eSpanU - unx * rEi
+        val ePreInY = ey - udy * eSpanU - uny * rEi
+        val ePostInX = ex + fdx * eSpanF - fnx * rEi
+        val ePostInY = ey + fdy * eSpanF - fny * rEi
+        val eApexInX = ex - enx * (rEi * 0.96f)
+        val eApexInY = ey - eny * (rEi * 0.96f)
+
+        // Rounded deltoid shoulder bell root overlapping cleanly into torso pocket
+        val sOutX = sx + unx * rS
+        val sOutY = sy + uny * rS
+        val sInX = sx - unx * (rS * 0.88f)
+        val sInY = sy - uny * (rS * 0.88f)
+        val sCapX = sx - udx * 2.6f
+        val sCapY = sy - udy * 2.6f
+
+        armPath.reset()
+        armPath.moveTo(sOutX, sOutY)
+        armPath.quadTo(uMidX + unx * rB, uMidY + uny * rB, ePreOutX, ePreOutY)
+        armPath.quadTo(eApexOutX, eApexOutY, ePostOutX, ePostOutY)
+        armPath.quadTo(fMidX + fnx * rF, fMidY + fny * rF, wristX + fnx * rW, wristY + fny * rW)
+        armPath.lineTo(wristX - fnx * rW, wristY - fny * rW)
+        armPath.quadTo(fMidX - fnx * rF, fMidY - fny * rF, ePostInX, ePostInY)
+        armPath.quadTo(eApexInX, eApexInY, ePreInX, ePreInY)
+        armPath.quadTo(uMidX - unx * (rB * 0.92f), uMidY - uny * (rB * 0.92f), sInX, sInY)
+        armPath.quadTo(sCapX, sCapY, sOutX, sOutY)
+        armPath.close()
+
+        // Smooth sleeve shading flowing continuously from torso charcoal into sunlit forearm
+        val armDx = wristX - sx
+        val armDy = wristY - sy
+        val armSpan = hypot(armDx, armDy).coerceAtLeast(1f)
+        val armAngDeg = atan2(armDy, armDx) * RAD_TO_DEG
+        shaderMatrix.reset()
+        shaderMatrix.setScale(armSpan, 1f)
+        shaderMatrix.postRotate(armAngDeg)
+        shaderMatrix.postTranslate(sx, sy)
+        sleeveShadeGrad.setLocalMatrix(shaderMatrix)
+        fillPaint.alpha = 255
+        fillPaint.shader = sleeveShadeGrad
+        c.drawPath(armPath, fillPaint)
+        fillPaint.shader = null
 
         if (showDetail) {
-            // Sleeve top ridge fold highlight
-            strokePaint.color = 0x5A7E8B99
-            strokePaint.strokeWidth = 1.8f
-            c.drawLine(sx + 0.3f, sy - 0.8f, ex + 0.25f, ey - 0.7f, strokePaint)
-            c.drawLine(ex + 0.25f, ey - 0.7f, hx, hy - 0.6f, strokePaint)
+            c.save()
+            c.clipPath(armPath)
+            // Soft upper sleeve highlight ridge following the natural arm bend
+            armHighlightPath.reset()
+            armHighlightPath.moveTo(sx + 0.2f, sy - 0.8f)
+            armHighlightPath.quadTo(ex + enx * 0.6f, ey + eny * 0.6f - 0.4f, wristX, wristY - 0.4f)
+            strokePaint.color = 0x3C92A3B6
+            strokePaint.strokeWidth = 1.35f
+            c.drawPath(armHighlightPath, strokePaint)
 
-            // Warm-brown leather elbow reinforcement patch
-            fillPaint.color = Palette.BROWN_BASE
-            c.drawCircle(ex, ey, 2.3f, fillPaint)
-            strokePaint.color = Palette.OUTLINE
-            strokePaint.strokeWidth = 0.7f
-            c.drawCircle(ex, ey, 2.3f, strokePaint)
+            // Subtle curved fabric drape folds at inner elbow crease
+            strokePaint.color = 0x42101418
+            strokePaint.strokeWidth = 0.75f
+            armHighlightPath.reset()
+            armHighlightPath.moveTo(ex - enx * 1.4f - udx * 0.9f, ey - eny * 1.4f - udy * 0.9f)
+            armHighlightPath.quadTo(ex - udx * 0.2f, ey - udy * 0.2f, ex + enx * 1.4f, ey + eny * 1.4f)
+            c.drawPath(armHighlightPath, strokePaint)
+            armHighlightPath.reset()
+            armHighlightPath.moveTo(ex - enx * 1.2f + fdx * 1.0f, ey - eny * 1.2f + fdy * 1.0f)
+            armHighlightPath.quadTo(ex + fdx * 0.6f, ey + fdy * 0.6f, ex + enx * 1.1f + fdx * 0.9f, ey + eny * 1.1f + fdy * 0.9f)
+            c.drawPath(armHighlightPath, strokePaint)
+            c.restore()
         }
 
-        // Wrist cuff strap right behind gloved hand
-        val dx = hx - ex
-        val dy = hy - ey
-        val len = max(1f, hypot(dx, dy))
-        val cuffX = hx - (dx / len) * 3.4f
-        val cuffY = hy - (dy / len) * 3.4f
-        fillPaint.color = Palette.BROWN_DEEP
-        c.drawCircle(cuffX, cuffY, 3.2f, fillPaint)
+        // Open-shoulder contour: wrap deltoid back-curve smoothly into outer sleeve without cutting across torso!
+        armEdgePath.reset()
+        armEdgePath.moveTo((sCapX + sOutX) * 0.5f, (sCapY + sOutY) * 0.5f)
+        armEdgePath.quadTo(sOutX, sOutY, (sOutX + uMidX + unx * rB) * 0.5f, (sOutY + uMidY + uny * rB) * 0.5f)
+        armEdgePath.quadTo(uMidX + unx * rB, uMidY + uny * rB, ePreOutX, ePreOutY)
+        armEdgePath.quadTo(eApexOutX, eApexOutY, ePostOutX, ePostOutY)
+        armEdgePath.quadTo(fMidX + fnx * rF, fMidY + fny * rF, wristX + fnx * rW, wristY + fny * rW)
+        armEdgePath.moveTo(wristX - fnx * rW, wristY - fny * rW)
+        armEdgePath.quadTo(fMidX - fnx * rF, fMidY - fny * rF, ePostInX, ePostInY)
+        armEdgePath.quadTo(eApexInX, eApexInY, ePreInX, ePreInY)
+        armEdgePath.quadTo(uMidX - unx * (rB * 0.92f), uMidY - uny * (rB * 0.92f), sInX, sInY)
+        strokePaint.color = Palette.EDGE_SUBTLE
+        strokePaint.strokeWidth = 0.8f
+        c.drawPath(armEdgePath, strokePaint)
 
-        // Cached armored knuckle tactical glove aligned with forearm
-        val foreDeg = atan2(dy, dx) * RAD_TO_DEG
+        // Stylized sculpted left/right tactical glove silhouette aligned with forearm & weapon grip
+        val foreDeg = atan2(fy, fx) * RAD_TO_DEG
+        val gloveDeg = foreDeg + shortestAngleDeg(foreDeg, weaponRotDeg) * gripAlignBlend
         c.save()
         c.translate(hx, hy)
-        c.rotate(foreDeg)
-        drawSprite(c, sprites.glove, bitmapPaint)
+        c.rotate(gloveDeg)
+        drawSprite(c, if (isLeft) sprites.gloveLeft else sprites.gloveRight, bitmapPaint)
         c.restore()
     }
 
@@ -974,140 +1282,27 @@ internal object Stage1OperatorRenderer {
         else -> 32f
     }
 
-    private fun drawDesertWeaponSilhouette(
+    private fun drawCachedWeapon(
         c: Canvas,
+        sprites: Stage1OperatorSpriteCache.Bundle,
         weapon: WeaponType,
-        overcharged: Boolean,
-        showHighlight: Boolean
+        overcharged: Boolean
     ) {
-        val gunOutline = Palette.OUTLINE
-        val gunMetal = 0xFF20252A.toInt()
-        val gunHighlight = 0xFF535E6B.toInt()
-        val woodAccent = Palette.BROWN_MID
-        val oliveTrim = Palette.OLIVE_BASE
-        val trimAccent = if (overcharged) overchargeCyanArgb else Palette.BRASS_HI
-
-        strokePaint.color = gunOutline
-        strokePaint.strokeWidth = 1.6f
-
-        when (weapon) {
-            WeaponType.PISTOL -> {
-                rect.set(3.5f, -2.5f, 21.5f, 2.5f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.3f, 1.3f, fillPaint)
-                c.drawRoundRect(rect, 1.3f, 1.3f, strokePaint)
-                if (showHighlight) {
-                    fillPaint.color = gunHighlight
-                    c.drawRect(6f, -1.7f, 18.5f, -0.3f, fillPaint)
-                    fillPaint.color = trimAccent
-                    c.drawRect(18.5f, -1.3f, 20.4f, 1.3f, fillPaint)
-                }
+        val layer = sprites.weapons[weapon]
+        if (layer != null) {
+            drawSprite(c, layer, bitmapPaint)
+        }
+        if (overcharged) {
+            val accentX = when (weapon) {
+                WeaponType.PISTOL, WeaponType.REVOLVER -> 19.8f
+                WeaponType.BARRETT_M82 -> 14.5f
+                WeaponType.RPG7 -> 30.6f
+                WeaponType.MINIGUN -> 29.6f
+                else -> 8.8f
             }
-            WeaponType.REVOLVER -> {
-                rect.set(4.5f, -2.3f, 22.5f, 2.3f)
-                fillPaint.color = 0xFF8E969E.toInt()
-                c.drawRoundRect(rect, 1.3f, 1.3f, fillPaint)
-                c.drawRoundRect(rect, 1.3f, 1.3f, strokePaint)
-                fillPaint.color = 0xFF3A4149.toInt()
-                c.drawCircle(9.5f, 0f, 3.0f, fillPaint)
-                if (showHighlight) {
-                    fillPaint.color = 0xFFD4DBE2.toInt()
-                    c.drawRect(13f, -1.2f, 21.5f, 0.2f, fillPaint)
-                }
-            }
-            WeaponType.UZI, WeaponType.MP5, WeaponType.P90 -> {
-                rect.set(0f, -3.2f, 25.5f, 3.2f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
-                c.drawRoundRect(rect, 1.6f, 1.6f, strokePaint)
-                fillPaint.color = oliveTrim
-                c.drawRect(8f, -1.8f, 14f, 1.8f, fillPaint)
-                if (showHighlight) {
-                    fillPaint.color = gunHighlight
-                    c.drawRect(3.5f, -2.3f, 21.5f, -1.0f, fillPaint)
-                }
-            }
-            WeaponType.REMINGTON_870, WeaponType.SPAS_12 -> {
-                rect.set(-4f, -3.0f, 7f, 3.0f)
-                fillPaint.color = woodAccent
-                c.drawRoundRect(rect, 1.8f, 1.8f, fillPaint)
-                rect.set(4f, -3.2f, 32f, 3.2f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
-                c.drawRoundRect(rect, 1.6f, 1.6f, strokePaint)
-                fillPaint.color = if (weapon == WeaponType.SPAS_12) 0xFF56606B.toInt() else woodAccent
-                c.drawRect(14f, -2.6f, 23f, 2.6f, fillPaint)
-            }
-            WeaponType.BARRETT_M82 -> {
-                rect.set(-5f, -3.4f, 40f, 3.4f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.5f, 1.5f, fillPaint)
-                c.drawRoundRect(rect, 1.5f, 1.5f, strokePaint)
-                rect.set(7f, -4.2f, 21f, -1.2f)
-                fillPaint.color = oliveTrim
-                c.drawRoundRect(rect, 1.0f, 1.0f, fillPaint)
-                fillPaint.color = trimAccent
-                c.drawRect(37f, -4.4f, 41.5f, 4.4f, fillPaint)
-            }
-            WeaponType.RPG7 -> {
-                rect.set(-8f, -4.0f, 30f, 4.0f)
-                fillPaint.color = oliveTrim
-                c.drawRoundRect(rect, 2.4f, 2.4f, fillPaint)
-                c.drawRoundRect(rect, 2.4f, 2.4f, strokePaint)
-                tmpPath.reset()
-                tmpPath.moveTo(29f, -5.0f)
-                tmpPath.lineTo(41f, 0f)
-                tmpPath.lineTo(29f, 5.0f)
-                tmpPath.close()
-                fillPaint.color = Palette.BROWN_DEEP
-                c.drawPath(tmpPath, fillPaint)
-            }
-            WeaponType.MINIGUN -> {
-                rect.set(-2f, -5.5f, 18f, 5.5f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 2.6f, 2.6f, fillPaint)
-                fillPaint.color = gunHighlight
-                c.drawRect(16f, -4.4f, 35f, -2.2f, fillPaint)
-                fillPaint.color = 0xFF333B42.toInt()
-                c.drawRect(16f, -1.1f, 35f, 1.1f, fillPaint)
-                fillPaint.color = gunHighlight
-                c.drawRect(16f, 2.2f, 35f, 4.4f, fillPaint)
-                fillPaint.color = trimAccent
-                c.drawRect(28f, -4.9f, 32f, 4.9f, fillPaint)
-            }
-            WeaponType.M249 -> {
-                rect.set(-3f, -3.9f, 33f, 3.9f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.8f, 1.8f, fillPaint)
-                c.drawRoundRect(rect, 1.8f, 1.8f, strokePaint)
-                fillPaint.color = oliveTrim
-                c.drawRect(8f, 2.6f, 17f, 7.6f, fillPaint)
-                fillPaint.color = trimAccent
-                c.drawRect(10f, -1.8f, 17.5f, 1.0f, fillPaint)
-            }
-            WeaponType.AK47 -> {
-                rect.set(-4f, -2.8f, 6.5f, 2.8f)
-                fillPaint.color = woodAccent
-                c.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
-                rect.set(4f, -3.0f, 32f, 3.0f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.5f, 1.5f, fillPaint)
-                c.drawRoundRect(rect, 1.5f, 1.5f, strokePaint)
-                fillPaint.color = woodAccent
-                c.drawRect(14.5f, -2.5f, 23.5f, 2.5f, fillPaint)
-            }
-            else -> {
-                rect.set(-2f, -3.2f, 32f, 3.2f)
-                fillPaint.color = gunMetal
-                c.drawRoundRect(rect, 1.6f, 1.6f, fillPaint)
-                c.drawRoundRect(rect, 1.6f, 1.6f, strokePaint)
-                if (showHighlight) {
-                    fillPaint.color = gunHighlight
-                    c.drawRect(5f, -2.2f, 25f, -0.6f, fillPaint)
-                }
-                fillPaint.color = trimAccent
-                c.drawRect(10f, -1.4f, 16.5f, 1.3f, fillPaint)
-            }
+            fillPaint.shader = null
+            fillPaint.color = overchargeCyanArgb
+            c.drawCircle(accentX, 0f, 1.35f, fillPaint)
         }
     }
 
@@ -1135,6 +1330,13 @@ internal object Stage1OperatorRenderer {
         var diff = (to - from) % TWO_PI
         if (diff > PI.toFloat()) diff -= TWO_PI
         if (diff < -PI.toFloat()) diff += TWO_PI
+        return diff
+    }
+
+    private fun shortestAngleDeg(fromDeg: Float, toDeg: Float): Float {
+        var diff = (toDeg - fromDeg) % 360f
+        if (diff > 180f) diff -= 360f
+        if (diff < -180f) diff += 360f
         return diff
     }
 }

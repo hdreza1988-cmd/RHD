@@ -101,6 +101,13 @@ class GameViewModel(
     private val _screen = MutableStateFlow(GameScreen.LOADING)
     val screen: StateFlow<GameScreen> = _screen.asStateFlow()
 
+    private val _isFullMapOpen = MutableStateFlow(false)
+    val isFullMapOpen: StateFlow<Boolean> = _isFullMapOpen.asStateFlow()
+    private var wasPlayingBeforeFullMap = false
+
+    private val _isCosmeticPreviewOpen = MutableStateFlow(false)
+    val isCosmeticPreviewOpen: StateFlow<Boolean> = _isCosmeticPreviewOpen.asStateFlow()
+
     private val _loadingState = MutableStateFlow<LoadingState>(LoadingState.CheckingConnection)
     val loadingState: StateFlow<LoadingState> = _loadingState.asStateFlow()
 
@@ -2717,6 +2724,9 @@ class GameViewModel(
         if (!isTestRun) {
             flushEconomyDelta(forcePersist = true)
         }
+        _isFullMapOpen.value = false
+        wasPlayingBeforeFullMap = false
+        _isCosmeticPreviewOpen.value = false
         _screen.value = GameScreen.PLAYING
         _hud.value = buildCurrentHudSnapshot()
         _renderTick.value = _renderTick.value + 1L
@@ -2748,7 +2758,69 @@ class GameViewModel(
         pendingSupplyDropsBuffer.clear()
     }
 
+    fun openFullMap() {
+        if (_screen.value == GameScreen.PLAYING && !engine.isPlayerDying && !engine.isPlayerCelebrating) {
+            _isCosmeticPreviewOpen.value = false
+            wasPlayingBeforeFullMap = true
+            clearGameplayInputs()
+            _isFullMapOpen.value = true
+        }
+    }
+
+    fun closeFullMap() {
+        if (!_isFullMapOpen.value) return
+        _isFullMapOpen.value = false
+        clearGameplayInputs()
+        if (wasPlayingBeforeFullMap && _screen.value == GameScreen.PLAYING) {
+            _hud.value = buildCurrentHudSnapshot()
+        }
+        wasPlayingBeforeFullMap = false
+    }
+
+    fun openCosmeticPreview() {
+        if (_screen.value == GameScreen.PLAYING &&
+            engine.canUseSandboxCosmeticPreview() &&
+            !engine.isPlayerDying &&
+            !engine.isPlayerCelebrating
+        ) {
+            _isFullMapOpen.value = false
+            wasPlayingBeforeFullMap = false
+            clearGameplayInputs()
+            _isCosmeticPreviewOpen.value = true
+            _hud.value = buildCurrentHudSnapshot()
+        }
+    }
+
+    fun closeCosmeticPreview() {
+        if (!_isCosmeticPreviewOpen.value) return
+        _isCosmeticPreviewOpen.value = false
+        clearGameplayInputs()
+        if (_screen.value == GameScreen.PLAYING) {
+            _hud.value = buildCurrentHudSnapshot()
+        }
+    }
+
+    fun selectSandboxCosmeticWeapon(weapon: WeaponType?) {
+        if (!engine.canUseSandboxCosmeticPreview()) return
+        engine.setSandboxCosmeticWeapon(weapon)
+        _hud.value = buildCurrentHudSnapshot()
+        _renderTick.value = _renderTick.value + 1L
+    }
+
+    private fun clearGameplayInputs() {
+        engine.moveInputX = 0f
+        engine.moveInputY = 0f
+        engine.aimInputX = 0f
+        engine.aimInputY = 0f
+        engine.isFiringInput = false
+    }
+
     fun pause() {
+        if (_isFullMapOpen.value) {
+            _isFullMapOpen.value = false
+            wasPlayingBeforeFullMap = false
+        }
+        _isCosmeticPreviewOpen.value = false
         if (_screen.value == GameScreen.PLAYING && !engine.isPlayerDying && !engine.isPlayerCelebrating) {
             pauseEngineUiOnly()
             flushEconomyDelta(forcePersist = true)
@@ -2757,11 +2829,7 @@ class GameViewModel(
 
     private fun pauseEngineUiOnly() {
         if (_screen.value == GameScreen.PLAYING) {
-            engine.moveInputX = 0f
-            engine.moveInputY = 0f
-            engine.aimInputX = 0f
-            engine.aimInputY = 0f
-            engine.isFiringInput = false
+            clearGameplayInputs()
             _screen.value = GameScreen.PAUSED
         }
     }
@@ -2778,17 +2846,16 @@ class GameViewModel(
     }
 
     fun returnToMenu() {
+        _isFullMapOpen.value = false
+        wasPlayingBeforeFullMap = false
+        _isCosmeticPreviewOpen.value = false
         if (_isStageOverrideTestRun.value) {
             discardTestRunBuffers()
             _isStageOverrideTestRun.value = false
         } else {
             flushEconomyDelta(forcePersist = true)
         }
-        engine.moveInputX = 0f
-        engine.moveInputY = 0f
-        engine.aimInputX = 0f
-        engine.aimInputY = 0f
-        engine.isFiringInput = false
+        clearGameplayInputs()
         _screen.value = GameScreen.MENU
     }
 
@@ -2797,20 +2864,33 @@ class GameViewModel(
     }
 
     fun updateMoveStick(x: Float, y: Float) {
+        if (_isFullMapOpen.value || _isCosmeticPreviewOpen.value) return
         engine.moveInputX = x
         engine.moveInputY = y
     }
 
     fun setFiring(firing: Boolean) {
+        if (_isFullMapOpen.value || _isCosmeticPreviewOpen.value) return
         engine.isFiringInput = firing
     }
 
-    fun triggerDash() = engine.triggerDash()
-    fun throwGrenade() = engine.throwGrenade()
-    fun switchWeapon() = engine.switchWeapon()
+    fun triggerDash() {
+        if (_isFullMapOpen.value || _isCosmeticPreviewOpen.value) return
+        engine.triggerDash()
+    }
+
+    fun throwGrenade() {
+        if (_isFullMapOpen.value || _isCosmeticPreviewOpen.value) return
+        engine.throwGrenade()
+    }
+
+    fun switchWeapon() {
+        if (_isFullMapOpen.value || _isCosmeticPreviewOpen.value) return
+        engine.switchWeapon()
+    }
 
     fun tickFrame(dtSeconds: Float) {
-        if (_screen.value != GameScreen.PLAYING || _connectionLost.value || !isPlayUnlocked()) return
+        if (_screen.value != GameScreen.PLAYING || _isFullMapOpen.value || _isCosmeticPreviewOpen.value || _connectionLost.value || !isPlayUnlocked()) return
         if (!_isStageOverrideTestRun.value && !engine.isPlayerDying && !engine.isPlayerCelebrating) {
             pendingPlaytimeSecondsBuffer += dtSeconds.coerceIn(0f, 0.25f)
             _totalPlaytimeSeconds.value = _activeProfile.value.totalPlaytimeSeconds +

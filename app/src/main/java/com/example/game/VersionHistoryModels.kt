@@ -2590,6 +2590,259 @@ object VersionHistoryCatalog {
                     technicalNotes = "Default 8400x5400 configurable via SandboxWorldConfig. 692 deterministic decor items across 42 owner chunks (0 empty chunks); 4/42 chunks visible at 1280x720. Zero full-world bitmaps. Session-only discovery leaves saves unchanged."
                 )
             )
+        ),
+        VersionRecord(
+            versionName = "2.1.1",
+            versionCode = 53,
+            releaseDate = "2026-12-27",
+            publicSummary = "Moved the top-down camera 20% closer so your operator details read more clearly on phone screens.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Closer Camera Framing",
+                    description = "Adjusted the default camera zoom from 1.15x to 1.38x while keeping movement speed, collision size, controls, minimap, and the full Sandbox Lab world unchanged."
+                )
+            ),
+            summary = "Increased shared default 2D top-down camera zoom multiplier from 1.15x to 1.38x (exact 1.20x linear scale increase) while preserving player collision radius, movement speed, HUD/minimap/touch control sizes, and the 8400x5400 Sandbox Lab world.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Increase default camera zoom by 20% to 1.38x",
+                    description = "Increased shared default 2D top-down camera zoom multiplier from 1.15x to 1.38x (exact 1.20x linear scale increase) while preserving player collision radius, movement speed, HUD/minimap/touch control sizes, and the 8400x5400 Sandbox Lab world.",
+                    affectedFeatures = listOf("camera"),
+                    changedFiles = listOf(
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Updated GameEngine.DEFAULT_STAGE1_CAMERA_ZOOM and StageVisualConfig.DEFAULT_CAMERA_ZOOM from 1.15f to 1.38f; zoom remains applied once in applyEffectiveWorldScale and configurable per stage. Verified with native Robolectric before/after PNG renders and 9-point touch transform round-trips."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.2.0",
+            versionCode = 54,
+            releaseDate = "2026-12-27",
+            publicSummary = "Track your surroundings closely and tap the minimap to explore the full 8400×5400 map.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Local Minimap & Full World Map",
+                    description = "The corner minimap now follows your character closely and clamps smoothly near world edges. Tap it anytime to open the full world map showing all five landmarks, your camera view, and discovery progress—complete with zoom, pan, and recenter controls."
+                )
+            ),
+            summary = "Upgraded the corner minimap to smoothly track the local area around the player (~2x gameplay viewport) with boundary clamping, and added an expandable full-world map overlay with pinch-zoom, pan, recenter, and gameplay pause/isolation.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Local Tracking Minimap & Expandable World Map",
+                    description = "Upgraded the corner minimap to smoothly track the local area around the player (~2x gameplay viewport) with boundary clamping, and added an expandable full-world map overlay with pinch-zoom, pan, recenter, and gameplay pause/isolation.",
+                    affectedFeatures = listOf("Local Minimap", "Full World Map", "Exploration UX"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/MinimapViewportMath.kt",
+                        "app/src/main/java/com/example/ui/Stage1TacticalMinimap.kt",
+                        "app/src/main/java/com/example/ui/FullWorldMapOverlay.kt",
+                        "app/src/main/java/com/example/game/SandboxWorld.kt",
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/game/GameViewModel.kt",
+                        "app/src/main/java/com/example/ui/GameHud.kt",
+                        "app/src/main/java/com/example/ui/Stage1GameHud.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/main/res/values/strings.xml",
+                        "app/src/test/java/com/example/LocalAndFullMapTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Added MinimapViewportMath for shared local window (~2.0x configurable viewport span, clamped to world edges) and aspect-locked full map fitting/recenter/pan clamping. Cached static normalized zone, path, and micro-landmark lists on SandboxWorldData to prevent per-frame allocations. Added isFullMapOpen gating to pause simulation and isolate gameplay controls without showing PauseOverlay. Preserved 1.38x camera zoom and 8400x5400 Sandbox Lab."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.3.0",
+            versionCode = 55,
+            releaseDate = "2026-12-27",
+            publicSummary = "Redesigned the main operator with a cleaner, sharper top-down silhouette and improved readability on bright and dark terrain.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.NEW_FEATURES,
+                    title = "Player Character Redesign",
+                    description = "Separated head, shoulders, collar, vest, arms, compact backpack, and striding boots with natural proportions, soft contact shadows, and smooth movement animations."
+                )
+            ),
+            summary = "Redesigned the RHD 2D main playable character with clearer top-down silhouette separation, peaked patrol cap headwear, charcoal/olive/warm-brown/amber palette, compact beveled rucksack, soft contact shadows, and clean striding leg animations.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.NEW_FEATURES,
+                    title = "Main Player Character Visual Redesign",
+                    description = "Redesigned the RHD 2D main playable character with clearer top-down silhouette separation, peaked patrol cap headwear, charcoal/olive/warm-brown/amber palette, compact beveled rucksack, soft contact shadows, and clean striding leg animations.",
+                    affectedFeatures = listOf("Player Visuals", "Animation"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/test/java/com/example/PlayerRedesignVisualTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Re-authored 4x supersampled Stage1OperatorSpriteCache layers and synchronized Stage1OperatorRenderer IK arm reach, 0.90x head scale, flared striding gait, and soft contours; verified across 8 directions, idle/walk/run poses, 1.38x gameplay zoom, and old-vs-new Robolectric PNG renders."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.3.1",
+            versionCode = 56,
+            releaseDate = "2026-12-27",
+            publicSummary = "Refined the main character silhouette with natural shoulders, sculpted tactical gloves, and cleaner weapon artwork.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Character Artwork & Animation Polish",
+                    description = "Improved upper body proportions, smoothed sleeve transitions across movement and reload animations, replaced round hand shapes with sculpted gloves, and refined held weapon silhouettes while keeping gameplay feel unchanged."
+                )
+            ),
+            summary = "Replaced geometric circle hands, cut shoulder caps, and blocky weapon bars with sculpted top-down gloves, continuous rounded IK sleeves, integrated torso shoulders, asymmetrical boots, and cohesive multi-part weapon silhouettes.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Refine player operator anatomy and weapon silhouettes",
+                    description = "Replaced geometric circle hands, cut shoulder caps, and blocky weapon bars with sculpted top-down gloves, continuous rounded IK sleeves, integrated torso shoulders, asymmetrical boots, and cohesive multi-part weapon silhouettes.",
+                    affectedFeatures = listOf("player-character", "rendering"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/test/java/com/example/PlayerRedesignVisualTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.3.2",
+            versionCode = 57,
+            releaseDate = "2026-12-27",
+            publicSummary = "Upgraded the character's held weapons with cohesive 2D silhouettes, crisp shading, and natural hand alignment.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Polished Held-Item Artwork",
+                    description = "Refined every weapon's top-down silhouette with olive and amber highlights that stand out cleanly from the character's clothing at mobile gameplay zoom while preserving all mechanics, animations, collisions, and camera settings."
+                )
+            ),
+            summary = "Replaced flat held-item strokes with pre-baked 4x supersampled cohesive 2D weapon silhouettes across all 15 weapon types matching the operator charcoal, olive, warm-brown, and amber palette with drop shadows, brushed metal highlights, and natural hand-grip alignment.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Polish held-item 2D artwork and hand grip alignment",
+                    description = "Replaced flat held-item strokes with pre-baked 4x supersampled cohesive 2D weapon silhouettes across all 15 weapon types matching the operator charcoal, olive, warm-brown, and amber palette with drop shadows, brushed metal highlights, and natural hand-grip alignment.",
+                    affectedFeatures = listOf("held-items", "rendering"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/Stage1WeaponSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/test/java/com/example/PlayerRedesignVisualTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.3.3",
+            versionCode = 58,
+            releaseDate = "2026-12-27",
+            publicSummary = "Unified equipment catalog thumbnails and in-game held-item artwork with free cosmetic previewing inside Sandbox Lab.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Sandbox Cosmetic Preview & Visual Consistency",
+                    description = "All 15 equipment entries now share matching top-down artwork between the catalog and the operator's hands, with a Sandbox preview panel for side-by-side comparison without changing combat stats or progression."
+                )
+            ),
+            summary = "Unified all 15 equipment catalog thumbnails and top-down held-item sprites under shared persistent assets with stable cosmeticAssetId identifiers, added free Sandbox-only cosmetic switching without affecting credits, progression, combat stats, camera zoom, or collision size, and built a side-by-side comparison preview overlay.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Sandbox Cosmetic Asset Consistency & Preview Panel",
+                    description = "Unified all 15 equipment catalog thumbnails and top-down held-item sprites under shared persistent assets with stable cosmeticAssetId identifiers, added free Sandbox-only cosmetic switching without affecting credits, progression, combat stats, camera zoom, or collision size, and built a side-by-side comparison preview overlay.",
+                    affectedFeatures = listOf("Shared Cosmetic Visual Assets", "Free Sandbox Cosmetic Preview", "Side-by-Side Comparison Overlay"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/game/GameModels.kt",
+                        "app/src/main/java/com/example/game/GameEngine.kt",
+                        "app/src/main/java/com/example/game/GameViewModel.kt",
+                        "app/src/main/java/com/example/ui/Stage1WeaponSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorSpriteCache.kt",
+                        "app/src/main/java/com/example/ui/ArmoryArtwork.kt",
+                        "app/src/main/java/com/example/ui/Stage1OperatorRenderer.kt",
+                        "app/src/main/java/com/example/ui/SandboxCosmeticPreviewOverlay.kt",
+                        "app/src/main/java/com/example/ui/Stage1GameHud.kt",
+                        "app/src/main/java/com/example/ui/GameHud.kt",
+                        "app/src/main/java/com/example/MainActivity.kt",
+                        "app/src/main/res/values/strings.xml",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
+        ),
+        VersionRecord(
+            versionName = "2.3.4",
+            versionCode = 59,
+            releaseDate = "2026-12-27",
+            publicSummary = "All 15 weapon preview cards in Sandbox Lab now immediately select and display upon tap.",
+            publicPreservedSummary = "Preserved all 150 campaign stages, artwork, combat, controls, progression, inventory, saves, music, sound effects, and read-only Version History.",
+            publicChanges = listOf(
+                PlayerFacingChangeItem(
+                    category = PlayerFacingCategory.GAMEPLAY_IMPROVEMENTS,
+                    title = "Sandbox Cosmetic Selection UI Fix",
+                    description = "Fixed preview card interaction in the Sandbox cosmetic overlay so tapping any equipment entry immediately switches the operator's held appearance without unlocking locks."
+                )
+            ),
+            summary = "Fixed Sandbox cosmetic preview selection UI click handler in SandboxCosmeticPreviewOverlay.kt so tapping any of the 15 equipment cards immediately selects and previews the item without toggling back to equipped weapon. Added comprehensive UI test tapping all 15 cards individually with screenshot capture.",
+            preservedSystemsSummary = "Preserved Stages 2..150, campaign progression, combat, collisions, inventory, saves, music, SFX mixer, Firebase/Auth, Local Development Sandbox, and read-only Version History.",
+            changes = listOf(
+                VersionChangeEntry(
+                    category = ChangeCategory.IMPROVEMENTS,
+                    title = "Sandbox Cosmetic Preview UI Selection Fix",
+                    description = "Fixed Sandbox cosmetic preview selection UI click handler in SandboxCosmeticPreviewOverlay.kt so tapping any of the 15 equipment cards immediately selects and previews the item without toggling back to equipped weapon. Added comprehensive UI test tapping all 15 cards individually with screenshot capture.",
+                    affectedFeatures = listOf("Sandbox Cosmetic Preview Selection UI", "15-Card Interactive Tap Verification"),
+                    changedFiles = listOf(
+                        "app/src/main/java/com/example/ui/SandboxCosmeticPreviewOverlay.kt",
+                        "app/src/test/java/com/example/CosmeticAssetConsistencyTest.kt",
+                        "version.properties",
+                        "VERSIONING.md",
+                        "app/src/main/java/com/example/game/VersionHistoryModels.kt"
+                    ),
+                    dependencies = listOf("Uses existing RHD 2D pure 2D engine and single-source version.properties pipeline."),
+                    technicalNotes = "Automated version update via scripts/update_version.py."
+                )
+            )
         )
     ).sortedBy { it.versionCode }
 
